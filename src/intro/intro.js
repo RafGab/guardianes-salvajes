@@ -31,6 +31,7 @@ const HERO = {
   kyra: { face: [0.5, 0.2], s: 0.97 },
   jago: { face: [0.49, 0.155], s: 1.0 },
   kairo: { face: [0.42, 0.14], s: 1.05 },
+  voya: { face: [0.5, 0.2], s: 1.0 }, // solo modelo 3D (no tiene ilustración en la intro)
 };
 const ORDER = ['nilo', 'halley', 'ambar', 'kyra', 'jago', 'kairo', 'lira'];
 const LINE = ['halley', 'kairo', 'kyra', 'jago', 'lira', 'ambar_grupo', 'nilo']; // plano final del grupo
@@ -40,7 +41,8 @@ const easeInOut = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 // guardianes que aparecen con SU MODELO 3D DEL JUEGO (el resto conserva su ilustración con relieve)
-const REAL3D = ['halley', 'jago', 'kairo'];
+const LIGHT3 = { voya: 0.5, kyra: 0.8, ambar: 0.85 }; // luz de cine relativa (los de pelaje blanco o armadura muy brillante, menos)
+const REAL3D = ['lira', 'voya', 'nilo', 'halley', 'ambar', 'kyra', 'jago', 'kairo'];
 function blobTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -117,9 +119,17 @@ void main(){
   gl_FragColor = vec4(col, vis * uAlpha * smoothstep(0.0, 0.2, uExp));
 }`;
 
-// fondo: niebla de color animada con una luz principal detrás del personaje
-const BG_FS = `uniform float uT; uniform vec3 uA; uniform vec3 uB; uniform vec3 uKey; uniform vec2 uKeyPos; uniform float uKeyI; uniform vec2 uOff; uniform float uLevel; varying vec2 vUv;
+// fondo: niebla de color animada con una luz principal detrás del personaje y, encima, la COMPOSICIÓN DE SU
+// ELEMENTO (uMode): 1 tormenta de arena en remolino · 2 fuego y brasas · 3 roca: grietas de magma y polvo ·
+// 4 tormenta eléctrica · 5 hielo: cristales, escarcha y aurora · 6 agua: cáusticas, rayos de luz y ondas ·
+// 7 eclipse con corona y relámpagos · 8 gravedad del Éter: lente que curva el espacio y anillos
+const BG_FS = `uniform float uT; uniform vec3 uA; uniform vec3 uB; uniform vec3 uKey; uniform vec2 uKeyPos; uniform float uKeyI; uniform vec2 uOff; uniform float uLevel; uniform float uMode; uniform float uModeK; uniform vec2 uAsp; varying vec2 vUv;
 ${SNOISE}
+float h1(float x){ return fract(sin(x * 91.7) * 43758.5453); }
+float vor(vec2 p, out vec2 cid){ vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 o = vec2(h1(dot(i + g, vec2(7.1, 157.3))), h1(dot(i + g, vec2(113.2, 31.7))));
+    float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; cid = i + g; } else if (d < d2) d2 = d; }
+  return d2 - d1; }
 void main(){
   vec2 p = vUv * vec2(2.2, 1.2) + uOff;
   float n = fbm(vec3(p * 1.6, uT * 0.05));
@@ -128,6 +138,64 @@ void main(){
   vec2 dk = (vUv - uKeyPos) * vec2(1.8, 1.0);
   float k = exp(-dot(dk, dk) * 7.0);
   col += uKey * (k * 0.32 + pow(k, 6.0) * 0.35) * uKeyI * (0.7 + 0.6 * n2);
+  // composición del elemento (centrada detrás del personaje, con la proporción real de la pantalla)
+  vec2 q = (vUv - vec2(0.5, 0.5)) * uAsp + uOff * 2.0; float r = length(q), a = atan(q.y, q.x);
+  vec3 e = vec3(0.0); float M = uMode;
+  if (abs(M - 1.0) < 0.5) { // ARENA: remolino de arena en capas
+    float sw = fbm(vec3(a * 1.6 + r * 5.0 - uT * 0.9, r * 3.0, uT * 0.1));
+    float band = smoothstep(0.45, 0.9, sw) * smoothstep(1.6, 0.25, r);
+    float streak = smoothstep(0.6, 1.0, fbm(vec3(q.x * 1.2 - uT * 0.7, q.y * 9.0, 2.0)));
+    e = uKey * band * 0.55 + vec3(1.0, 0.75, 0.45) * (streak * 0.22 + pow(band, 3.0) * 0.3);
+  } else if (abs(M - 2.0) < 0.5) { // FUEGO: llamas que suben y brasas
+    float f = fbm(vec3(q.x * 2.4, q.y * 1.6 - uT * 0.9, uT * 0.15));
+    float fl = clamp(f * 1.6 - (q.y + 0.25) * 1.15, 0.0, 1.0);
+    float emb = smoothstep(0.82, 1.0, snoise(vec3(q * 22.0 + vec2(0.0, -uT * 2.5), uT)));
+    e = mix(vec3(0.8, 0.1, 0.0), vec3(1.0, 0.62, 0.15), fl) * fl * fl * 1.2 + vec3(1.0, 0.6, 0.2) * emb * 0.5;
+  } else if (abs(M - 3.0) < 0.5) { // ROCA: suelo agrietado con magma y polvo suspendido
+    vec2 cid; float cr = vor(q * vec2(9.0, 16.0) + vec2(0.0, 3.0), cid);
+    float crack = smoothstep(0.045, 0.0, cr) * smoothstep(-0.12, -0.5, q.y) * (0.5 + 0.5 * fbm(vec3(q * 4.0, 2.0))) * (0.6 + 0.4 * sin(uT * 2.0 + h1(dot(cid, vec2(3.1, 7.7))) * 6.0));
+    float dust = fbm(vec3(q * 2.5 + vec2(uT * 0.05, uT * 0.03), uT * 0.05));
+    e = vec3(1.0, 0.45, 0.1) * crack * 0.9 + uKey * pow(dust, 2.0) * 0.35;
+  } else if (abs(M - 4.0) < 0.5) { // ELECTRICIDAD: rayos que caen entre nubes de tormenta
+    float cloud = fbm(vec3(q * 2.0 + vec2(uT * 0.04, 0.0), uT * 0.06)) * smoothstep(-0.1, 0.5, q.y);
+    float bolt = 0.0;
+    for (int i = 0; i < 3; i++) { float fi = float(i); float slot = floor(uT * 1.3 + fi * 0.37);
+      float on = step(0.55, h1(slot * 3.1 + fi * 17.0)) * exp(-fract(uT * 1.3 + fi * 0.37) * 6.0);
+      float bx = (h1(slot + fi * 5.0) - 0.5) * 1.8 + (snoise(vec3(q.y * 6.0, slot, fi)) * 0.08 + snoise(vec3(q.y * 22.0, slot, fi + 3.0)) * 0.025);
+      bolt += on * (smoothstep(0.012, 0.0, abs(q.x - bx)) + smoothstep(0.08, 0.0, abs(q.x - bx)) * 0.25) * smoothstep(-0.6, 0.5, q.y); }
+    e = uKey * cloud * 0.35 + vec3(0.85, 0.92, 1.0) * bolt * 1.4 + uKey * bolt * 0.6;
+  } else if (abs(M - 5.0) < 0.5) { // HIELO: pared de cristales, escarcha y aurora
+    vec2 cid; float ed = vor(q * vec2(9.0, 12.0), cid);
+    float fac = smoothstep(0.05, 0.0, ed) * smoothstep(0.7, -0.4, q.y) * (0.4 + 0.6 * fbm(vec3(q * 3.0, 4.0)));
+    float glint = pow(max(0.0, sin(uT * 1.5 + h1(dot(cid, vec2(1.7, 9.2))) * 30.0)), 20.0) * step(0.6, h1(dot(cid, vec2(4.1, 2.3))));
+    float au = smoothstep(0.1, 0.9, sin(q.x * 3.0 + fbm(vec3(q.x, 0.0, uT * 0.1)) * 6.0 + uT * 0.3) * 0.5 + 0.5) * exp(-pow((q.y - 0.42) * 4.0, 2.0));
+    float frost = smoothstep(0.55, 1.0, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)) * 2.0) * fbm(vec3(q * 9.0, 1.0));
+    e = vec3(0.7, 0.9, 1.0) * (fac * 0.16 * smoothstep(0.3, -0.3, q.y) + glint * fac * 1.6) + mix(vec3(0.3, 0.9, 1.0), vec3(1.0, 0.45, 0.85), sin(q.x * 2.0 + uT * 0.2) * 0.5 + 0.5) * au * 0.4 + vec3(0.85, 0.95, 1.0) * frost * 0.4;
+  } else if (abs(M - 6.0) < 0.5) { // AGUA: cáusticas, rayos de luz desde la superficie y ondas
+    float c1 = fbm(vec3(q * 4.0, uT * 0.25)), c2 = fbm(vec3(q * 4.0 + 3.0, uT * 0.2 + 5.0));
+    float caus = smoothstep(0.55, 0.9, c1) * smoothstep(0.3, 0.7, c2) * 0.8; // manchas de luz que ondulan (luz filtrada por el agua)
+    float shaft = pow(max(0.0, sin(q.x * 6.0 + q.y * 1.5 + sin(uT * 0.3))), 10.0) * smoothstep(-0.4, 0.6, q.y);
+    float wave = smoothstep(0.9, 1.0, sin(q.y * 30.0 - uT * 1.5 + sin(q.x * 5.0 + uT) * 1.4)) * smoothstep(0.2, -0.5, q.y);
+    col = mix(col, col * vec3(0.55, 0.75, 1.0), 0.45 * uModeK);
+    e = vec3(0.3, 0.75, 1.0) * (caus * 0.35 + shaft * 0.4 + wave * 0.3);
+  } else if (abs(M - 7.0) < 0.5) { // ECLIPSE: disco oscuro con corona, filamentos y destellos eléctricos
+    vec2 c = q - vec2(0.0, 0.12); float rr = length(c), aa = atan(c.y, c.x);
+    float corona = exp(-max(0.0, rr - 0.34) * 9.0) * step(0.34, rr) * (0.6 + 0.4 * fbm(vec3(aa * 3.0, rr * 4.0, uT * 0.3)));
+    float fil = pow(fbm(vec3(aa * 6.0, rr * 2.0 - uT * 0.4, 1.0)), 3.0) * exp(-max(0.0, rr - 0.34) * 4.0) * step(0.34, rr);
+    float disc = smoothstep(0.345, 0.33, rr);
+    col *= 1.0 - disc * 0.85 * uModeK;
+    e = mix(uKey, vec3(1.0), 0.35) * (corona * 0.9 + fil * 1.2) + vec3(1.0, 0.95, 0.7) * smoothstep(0.012, 0.0, abs(rr - 0.345)) * 0.8;
+  } else if (abs(M - 8.0) < 0.5) { // GRAVEDAD: el espacio se curva hacia el centro (lente), anillos y estrellas
+    float lens = 0.18 / (r + 0.18);
+    vec2 w = q * (1.0 - lens * 0.6) + vec2(cos(a + uT * 0.2), sin(a + uT * 0.2)) * lens * 0.08;
+    float stars = smoothstep(0.985, 1.0, snoise(vec3(w * 40.0, 1.0))) * 1.2;
+    float rings = 0.0;
+    for (int i = 0; i < 4; i++) { float fi = float(i); float rr = fract(uT * 0.18 + fi * 0.25); rings += smoothstep(0.012, 0.0, abs(r - (1.0 - rr) * 1.2)) * rr; }
+    float arc = smoothstep(0.01, 0.0, abs(length(q * vec2(1.0, 3.2)) - 0.62)) * (0.5 + 0.5 * sin(a * 3.0 - uT * 1.4));
+    float swirl = pow(fbm(vec3(a * 2.0 - uT * 0.3 + lens * 4.0, r * 3.0, 2.0)), 2.0) * smoothstep(1.4, 0.2, r);
+    e = vec3(0.85, 0.92, 1.0) * stars + uKey * (rings * 0.8 + arc * 0.9 + swirl * 0.8) + vec3(1.0, 0.88, 0.62) * arc * 0.25;
+  }
+  col += e * uModeK;
   col *= 0.35 + 0.65 * smoothstep(1.1, 0.2, vUv.y) ;
   gl_FragColor = vec4(col * uLevel, 1.0);
 }`;
@@ -241,13 +309,14 @@ class Particles {
 // cada plano: personajes, ambiente (colores, luz, haces, partículas) y movimiento de cámara
 const ATM = {
   void: { a: '#020306', b: '#0a1220', key: '#3a6aaa', keyI: 0.25, keyPos: [0.5, 1.0], rim: '#7ab8ff', beam: '#6a9ad8', beamI: 0.12, fog: '#4a6a9a', fogI: 0.12, emit: ['dust'] },
-  lira: { a: '#03060e', b: '#0d2038', key: '#2a6aff', keyI: 0.8, keyPos: [0.5, 0.62], rim: '#5aa8ff', beam: '#4a8aff', beamI: 0.35, fog: '#2a4a8a', fogI: 0.25, emit: ['dust', 'bolts'] },
-  nilo: { a: '#020c16', b: '#0a3352', key: '#ff2a1a', keyI: 0.9, keyPos: [0.5, 0.6], rim: '#ff6a5a', beam: '#ff3a2a', beamI: 0.45, fog: '#1a6a9a', fogI: 0.3, emit: ['bubbles', 'dust'] },
-  halley: { a: '#0c0612', b: '#2e1438', key: '#a050ff', keyI: 0.85, keyPos: [0.4, 0.6], rim: '#c890ff', beam: '#ffa040', beamI: 0.4, fog: '#6a3a5a', fogI: 0.3, emit: ['sand'] },
-  ambar: { a: '#100902', b: '#3e2806', key: '#ffb030', keyI: 1.0, keyPos: [0.5, 0.75], rim: '#ffe090', beam: '#ffd070', beamI: 0.6, fog: '#8a6a2a', fogI: 0.25, emit: ['gold', 'wind'] },
-  kyra: { a: '#08050f', b: '#26123a', key: '#ff5ad0', keyI: 0.8, keyPos: [0.35, 0.6], rim: '#9ad0ff', beam: '#6ab0ff', beamI: 0.4, fog: '#6a4a9a', fogI: 0.3, emit: ['snow', 'petals', 'leaves'] },
-  jago: { a: '#0e0602', b: '#36180a', key: '#ff7020', keyI: 1.0, keyPos: [0.5, 0.55], rim: '#ffa050', beam: '#ff8a3a', beamI: 0.5, fog: '#7a4a2a', fogI: 0.35, emit: ['dust', 'sparks'] },
-  kairo: { a: '#120302', b: '#480e04', key: '#20ff40', keyI: 1.1, keyPos: [0.5, 0.45], rim: '#80ff70', beam: '#3aff5a', beamI: 0.55, fog: '#8a2a0a', fogI: 0.35, emit: ['embers'] },
+  lira: { a: '#03060e', b: '#0d2038', key: '#2a6aff', keyI: 0.8, keyPos: [0.5, 0.62], rim: '#5aa8ff', beam: '#4a8aff', beamI: 0.35, fog: '#2a4a8a', fogI: 0.25, emit: ['dust', 'bolts'], mode: 7 },
+  nilo: { a: '#020c16', b: '#0a3352', key: '#ff2a1a', keyI: 0.9, keyPos: [0.5, 0.6], rim: '#ff6a5a', beam: '#ff3a2a', beamI: 0.45, fog: '#1a6a9a', fogI: 0.3, emit: ['bubbles', 'dust'], mode: 6 },
+  halley: { a: '#0c0612', b: '#2e1438', key: '#a050ff', keyI: 0.85, keyPos: [0.4, 0.6], rim: '#c890ff', beam: '#ffa040', beamI: 0.4, fog: '#6a3a5a', fogI: 0.3, emit: ['sand'], mode: 1 },
+  ambar: { a: '#100902', b: '#3e2806', key: '#ffb030', keyI: 1.0, keyPos: [0.5, 0.75], rim: '#ffe090', beam: '#ffd070', beamI: 0.6, fog: '#8a6a2a', fogI: 0.25, emit: ['gold', 'wind', 'bolts'], mode: 4 },
+  kyra: { a: '#08050f', b: '#26123a', key: '#ff5ad0', keyI: 0.8, keyPos: [0.35, 0.6], rim: '#9ad0ff', beam: '#6ab0ff', beamI: 0.4, fog: '#6a4a9a', fogI: 0.3, emit: ['snow', 'petals', 'leaves'], mode: 5 },
+  jago: { a: '#0e0602', b: '#36180a', key: '#ff7020', keyI: 1.0, keyPos: [0.5, 0.55], rim: '#ffa050', beam: '#ff8a3a', beamI: 0.5, fog: '#7a4a2a', fogI: 0.35, emit: ['dust', 'sparks'], mode: 3 },
+  kairo: { a: '#120302', b: '#480e04', key: '#20ff40', keyI: 1.1, keyPos: [0.5, 0.45], rim: '#80ff70', beam: '#3aff5a', beamI: 0.55, fog: '#8a2a0a', fogI: 0.35, emit: ['embers'], mode: 2 },
+  voya: { a: '#02040e', b: '#0c1a40', key: '#8ab4ff', keyI: 0.9, keyPos: [0.5, 0.55], rim: '#dfe8ff', beam: '#9fc0ff', beamI: 0.45, fog: '#3a4a8a', fogI: 0.3, emit: ['ether', 'dust'], mode: 8 },
   lineup: { a: '#05040b', b: '#1c1232', key: '#ff8a3a', keyI: 0.9, keyPos: [0.5, 0.55], rim: '#ffd0a0', beam: '#8ab0ff', beamI: 0.45, fog: '#4a3a6a', fogI: 0.3, emit: ['multi'] },
   logo: { a: '#01030a', b: '#081a3a', key: '#2a70ff', keyI: 1.0, keyPos: [0.5, 0.52], rim: '#6ab0ff', beam: '#3a8aff', beamI: 0.0, fog: '#1a3a7a', fogI: 0.25, emit: ['logo'] },
 };
@@ -329,7 +398,7 @@ export class CinematicIntro {
     const texs = await Promise.all(names.map(load));
     this.tex = {}; names.forEach((n, i) => { this.tex[n] = texs[i]; });
     // fondo pegado a la cámara (siempre llena el encuadre)
-    this.bgU = { uT: { value: 0 }, uA: { value: C('#000') }, uB: { value: C('#000') }, uKey: { value: C('#000') }, uKeyPos: { value: new THREE.Vector2(0.5, 0.6) }, uKeyI: { value: 0 }, uOff: { value: new THREE.Vector2() }, uLevel: { value: 1 } };
+    this.bgU = { uT: { value: 0 }, uA: { value: C('#000') }, uB: { value: C('#000') }, uKey: { value: C('#000') }, uKeyPos: { value: new THREE.Vector2(0.5, 0.6) }, uKeyI: { value: 0 }, uOff: { value: new THREE.Vector2() }, uLevel: { value: 1 }, uMode: { value: 0 }, uModeK: { value: 0 }, uAsp: { value: new THREE.Vector2(1.78, 1) } };
     const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.bgU, vertexShader: VS, fragmentShader: BG_FS, depthWrite: false, depthTest: false }));
     bg.position.z = -150; bg.renderOrder = -10; this.cam.add(bg); this.bg = bg;
     // suelo
@@ -410,23 +479,26 @@ export class CinematicIntro {
     this.composer.setSize(w, h);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     this.cine.uniforms.uAspect.value = w / h;
+    this.bgU.uAsp.value.set(w / h, 1);
     // el fondo pegado a la cámara llena el encuadre
     const d = 150, hh = 2 * d * Math.tan(THREE.MathUtils.degToRad(70) / 2);
     this.bg.scale.set(hh * (w / h) * 0.6, hh * 0.6, 1);
   }
 
   reset() {
-    this.shot = null; this.cut = -1; this.emitAcc = {}; this.shake = 0; this.flash = 0; this.lastT = 0;
+    this.shot = null; this.cut = -1; this.emitAcc = {}; this.shake = 0; this.flash = 0; this.lastT = 0; this.withVoya = null;
     this.glow.clear(); this.solid.clear();
     for (const n in this.cards) { const c = this.cards[n]; c.main.m.visible = false; if (c.refl) c.refl.m.visible = false; }
     this.cine.uniforms.uFade.value = 1;
   }
 
-  /* ---------------- MODELOS 3D REALES DEL JUEGO (Bada, Kairo y Jaglion) ----------------
+  /* ---------------- MODELOS 3D REALES DEL JUEGO (los ocho guardianes) ----------------
      Son los MISMOS objetos que controla el jugador (getHeroModel): mismo modelo, materiales, texturas, esqueleto y
-     animaciones (idle, walk, run, jump, power). La intro solo los coloca, los ilumina, los anima con sus propios clips
-     y añade encima movimiento secundario (orejas, cola, tronco, cabeza). Al terminar vuelven al juego tal como
-     estaban. Si un modelo aún no ha cargado (o sus texturas ya no están en memoria), se usa su ilustración. */
+     animaciones (idle, walk, run, jump). La intro solo los coloca, los ilumina, los anima con sus propios clips y añade
+     encima movimiento secundario con intención: respiración, cabeza que mira y se ladea, orejas que se sacuden,
+     cola con peso e inercia. Manos y brazos se quedan con la animación natural del modelo (sin gestos añadidos).
+     Al terminar vuelven al juego tal como estaban. Si un modelo aún no ha cargado (o sus texturas ya no están en
+     memoria), se usa su ilustración de siempre. */
   pollModels() {
     if (!this.getModel || this._m3dAll) return;
     let all = true;
@@ -457,6 +529,7 @@ export class CinematicIntro {
   // movimiento secundario tw(bones, rot, model)
   put3D(id, x, y, z, ry, st = {}, tw = null) {
     const e = this.m3d[id], r = e.model.root;
+    if (!this._used3D || this.shot && this.shot.id !== 'lineup') this.lightK = LIGHT3[id] ?? 1; // en la formación, la luz común
     this._used3D = true;
     if (r.parent !== this.scene) this.scene.add(r);
     r.visible = true;
@@ -481,13 +554,13 @@ export class CinematicIntro {
       if (sh) { const k = this.scale3D(id) * (m.height || 1.8); sh.visible = true; sh.position.set(r.position.x, 0.012, r.position.z); sh.scale.setScalar(k * 0.34 * (1 + r.position.y * 0.04)); sh.material.opacity = 0.62 * Math.max(0, 1 - r.position.y / 6); }
     }
     for (; si < this.shadows3.length; si++) this.shadows3[si].visible = false;
-    // luces de cine para los modelos (colores del ambiente del plano)
-    const A = this.atm || ATM.void, on = any ? 1 : 0;
+    // luces de cine para los modelos (colores del ambiente del plano); lit3: encendido gradual (Dona en la oscuridad)
+    const A = this.atm || ATM.void, on = (any ? 1 : 0) * (this.lit3 ?? 1) * (this.lightK ?? 1);
     const f = this.focus3 || new THREE.Vector3(0, 4, 0);
     const place = (l, dx, dy, dz) => { l.target.position.copy(f); l.position.set(f.x + dx, f.y + dy, f.z + dz); };
     place(this.key3, -7, 12, 13); place(this.rim3a, 9, 8, -11); place(this.rim3b, -10, 6, -9); place(this.fill3, 9, 2, 10);
     const W = new THREE.Color(1, 1, 1);
-    this.key3.intensity = 2.5 * on; this.rim3a.color.set(A.rim).lerp(W, 0.35); this.rim3a.intensity = 2.6 * on;
+    this.key3.intensity = 2.5 * on; this.rim3a.color.set(A.rim).lerp(W, 0.35); this.rim3a.intensity = 2.6 * on * (1 + (this.rimBoost || 0));
     this.rim3b.color.set(A.key).lerp(W, 0.55); this.rim3b.intensity = 1.3 * on;
     this.fill3.color.set(A.key).lerp(W, 0.7); this.fill3.intensity = 0.45 * on;
     this.hemi3.intensity = 0.75 * on;
@@ -510,39 +583,151 @@ export class CinematicIntro {
     s.v += ((target - s.x) * k - s.v * d) * dt; s.x += s.v * dt;
     return s.x;
   }
-  // cola: se balancea siguiendo el giro y la velocidad, con un poco de retraso en cada vértebra
+  // cola: peso e inercia (amt viene de un muelle) y un balanceo que recorre las vértebras con retraso
   tail3D(rot, bones, amt, t, sway = 0.12) {
     for (let i = 1; i <= 6; i++) { const b = bones['tail_' + i]; if (b) rot(b, 0, 1, 0, (amt * 0.55 + Math.sin(t * 2.2 - i * 0.5) * sway) * (0.5 + i * 0.12)); }
+    for (let i = 1; i <= 6; i++) { const b = bones['tail_' + i]; if (b) rot(b, 1, 0, 0, Math.sin(t * 1.4 - i * 0.6) * sway * 0.35); }
+  }
+  /* VIDA (capa común): respiración del pecho, cabeza que atiende (pequeños giros y ladeos), orejas que se sacuden de
+     vez en cuando y reaccionan (o.ear: inclinación extra), cola con inercia (o.tail). o.look: cuánto mira alrededor;
+     o.yaw/o.pitch: hacia dónde dirige la mirada. Nada de brazos ni manos. */
+  life3D(B, rot, t, o = {}) {
+    const br = Math.sin(t * (o.breath || 1.7));
+    rot(B.chest, 1, 0, 0, -br * 0.03 * (o.chest ?? 1)); rot(B.spine, 1, 0, 0, br * 0.012);
+    const look = o.look ?? 1;
+    const hy = (Math.sin(t * 0.83 + 1.3) * 0.1 + Math.sin(t * 2.1) * 0.025) * look + (o.yaw || 0);
+    const hp = (Math.sin(t * 1.13 + 0.4) * 0.035) * look + (o.pitch || 0);
+    const tilt = Math.sin(t * 0.67 + 2.0) * 0.06 * (o.tilt ?? 1);
+    rot(B.head, 0, 1, 0, hy); rot(B.head, 1, 0, 0, hp); rot(B.head, 0, 0, 1, tilt);
+    rot(B.neck, 0, 1, 0, hy * 0.35);
+    // orejas: dos sacudidas rápidas cada pocos segundos (izquierda y derecha desfasadas) + reacción
+    const tw = (ph) => { const c = (t * 0.55 + ph) % 1; return c < 0.06 ? Math.sin(c / 0.06 * Math.PI * 2) : 0; };
+    const eL = -0.3 * tw(0.1) + (o.ear || 0), eR = -0.3 * tw(0.55) + (o.ear || 0);
+    rot(B.ear_L_1, 1, 0, 0, eL); rot(B.ear_R_1, 1, 0, 0, eR);
+    rot(B.ear_L_2, 1, 0, 0, eL * 0.6); rot(B.ear_R_2, 1, 0, 0, eR * 0.6);
+    if (o.tail !== undefined) this.tail3D(rot, B, o.tail, t, o.sway ?? 0.12);
   }
 
-  /* --- PRESENTACIONES --- */
+  /* --- PRESENTACIONES (una por guardián, con su personalidad) --- */
+  // DONA (lince): en la oscuridad se encienden sus ojos (primerísimo plano); la luz crece, la cámara retrocede y la
+  // descubre entera: gira la cabeza hacia nosotros, las orejas se yerguen y la cola se mueve despacio.
+  shotDona(lt, len, dt, P, L) {
+    const eyesEnd = Math.min(3.4, len * 0.55);
+    this.lit3 = 0.08 + 0.92 * clamp01((lt - 0.5) / 2.4);
+    const rev = clamp01((lt - eyesEnd) / (len - eyesEnd - 0.4));
+    const ear = this.spring('dona_ear', lt < eyesEnd ? -0.25 : 0.12, dt, 90, 7);
+    const tail = this.spring('dona_tail', Math.sin(lt * 1.3) * 0.25, dt, 30, 5);
+    this.put3D('lira', 0, 0, 0, -0.12, { speed: 0 }, (B, rot) => {
+      this.life3D(B, rot, lt, { look: 0.5 + rev * 0.5, yaw: 0.25 * (1 - easeOut(rev)), pitch: 0.06 * (1 - rev), ear, tail, breath: 1.4 });
+    });
+    const hd = this.head3D('lira');
+    this.focus3 = new THREE.Vector3(0, hd.y * 0.75, 0);
+    if (lt < eyesEnd) { const k = easeInOut(lt / eyesEnd); P.set(hd.x + 0.4 - 0.25 * k, hd.y + 0.05, hd.z + 3.6 - 0.7 * k); L.set(hd.x, hd.y + 0.05, hd.z); }
+    else { const k = easeInOut(rev); P.set(lerp(hd.x + 0.15, 1.6, k), lerp(hd.y + 0.05, 5.4, k), lerp(hd.z + 2.9, 21, k)); L.set(lerp(hd.x, 0, k), lerp(hd.y + 0.05, 4.6, k), lerp(hd.z, 0, k)); }
+    return { x: 0, z: 0 };
+  }
+  // VOYA (león blanco): el espacio se curva y Voya se materializa flotando, gira despacio en el aire y se posa con una
+  // onda de gravedad; la melena y la cola se asientan y queda erguido, sereno y majestuoso.
+  shotVoya(lt, len, dt, P, L) {
+    const TL = Math.min(1.05, len * 0.62);
+    const k = clamp01(lt / TL);
+    const y = 3.2 * (1 - easeOut(k)), ry = lerp(Math.PI * 0.85, -0.15, easeOut(k));
+    this.lit3 = clamp01(lt / 0.5);
+    if (lt >= TL && !this._voyaLand) {
+      this._voyaLand = true; this.shake = 0.35; this.flash = 0.4; this.cine.uniforms.uFlashCol.value.set('#cfe0ff');
+      this.burst({ x: 0, y: 0.4, z: 0 }, ['#bfd4ff', '#ffffff', '#ffe2a8'], 160, 9);
+    }
+    if (lt < TL) for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28, rr = 2 + Math.random() * 4; this.glow.spawn([Math.cos(a) * rr, y + Math.random() * 7, Math.sin(a) * rr * 0.6], [-Math.sin(a) * 3, -0.5, Math.cos(a) * 2], C(Math.random() < 0.6 ? '#cfe0ff' : '#ffe2a8'), 0.8, 0.05 + Math.random() * 0.05, 0.7 + Math.random() * 0.5, 1); }
+    const tail = this.spring('voya_tail', lt < TL ? 0.45 : 0, dt, 25, 3.5);
+    this.put3D('voya', 0, y, 0, ry, lt < TL ? { grounded: false, vy: -1 } : { speed: 0 }, (B, rot) => {
+      this.life3D(B, rot, lt, { look: 0.4, pitch: lt < TL ? -0.1 : -0.04, ear: lt < TL ? -0.2 : 0, tail, breath: 1.2, chest: 1.3 });
+    });
+    const hd = this.head3D('voya');
+    this.focus3 = new THREE.Vector3(0, 4.5, 0);
+    const c = easeInOut(clamp01(lt / len));
+    P.set(lerp(-1.5, hd.x + 1.6, c), lerp(4.2, hd.y - 1.1, c), lerp(20, hd.z + 12, c)); L.set(lerp(0, hd.x, c), lerp(5.2, hd.y - 0.9, c), lerp(0, hd.z, c));
+    return { x: 0, z: 0 };
+  }
+  // NILO (nutria): llega caminando con paso alegre, se detiene, sacude las orejas, ladea la cabeza con curiosidad y su
+  // cola larga se balancea; la cámara sube desde sus botas hasta su cara.
+  shotNilo(lt, len, dt, P, L) {
+    const TW = 1.9, walking = lt < TW;
+    const k = clamp01(lt / TW), x = lerp(8, 0, k * 0.5 + easeOut(k) * 0.5);
+    const turn = easeOut(clamp01((lt - TW + 0.35) / 0.5));
+    const ry = lerp(-Math.PI / 2 + 0.25, -0.1, turn);
+    const step = Math.floor(lt / 0.42);
+    if (walking && step !== this._nStep) { this._nStep = step; for (let i = 0; i < 14; i++) this.glow.spawn([x + (Math.random() - 0.5) * 1.5, 0.15, (Math.random() - 0.5) * 1.2], [(Math.random() - 0.5) * 2, 1 + Math.random() * 2, (Math.random() - 0.5)], C('#9ae0ff'), 0.7, 0.04 + Math.random() * 0.05, 0.6 + Math.random() * 0.5, 2); }
+    const tail = this.spring('nilo_tail', walking ? Math.sin(lt * 7) * 0.4 : 0, dt, 22, 3);
+    const ear = this.spring('nilo_ear', walking ? 0 : (lt < TW + 0.5 ? -0.35 : 0), dt, 110, 6);
+    const curious = clamp01((lt - TW - 0.3) / 0.6);
+    this.put3D('nilo', x, 0, 0, ry, walking ? { speed: 0.45 } : { speed: 0 }, (B, rot) => {
+      this.life3D(B, rot, lt, { look: walking ? 0.3 : 0.8, tilt: 1 + curious * 2.2, yaw: 0.1 * curious, ear, tail, sway: 0.18 });
+    });
+    const hd = this.head3D('nilo');
+    this.focus3 = new THREE.Vector3(x, 3.5, 0);
+    const c = easeInOut(k);
+    P.set(x * 0.6 + 0.8, lerp(1.2, hd.y - 0.3, easeInOut(clamp01(lt / len))), lerp(13, 11, c)); L.set(x * 0.85, lerp(1.5, hd.y - 0.2, easeInOut(clamp01(lt / len))), 0);
+    return { x, z: 0 };
+  }
+  // ÁMBAR (águila): desciende del cielo entre la tormenta eléctrica, se posa con una ráfaga de viento y gira la cabeza
+  // con los movimientos rápidos y precisos de un ave rapaz; la cámara, en contrapicado, la hace más imponente.
+  shotAmbar(lt, len, dt, P, L) {
+    const TL = 1.25, airborne = lt < TL;
+    const k = clamp01(lt / TL), y = 13 * Math.pow(1 - easeOut(k), 1.4);
+    if (!airborne && !this._aLand) {
+      this._aLand = true; this.shake = 0.3; this.flash = 0.3; this.cine.uniforms.uFlashCol.value.set('#fff0c0');
+      this.dustCloud({ x: 0, z: 0 }, '#c8a860', 50);
+      for (let i = 0; i < 120; i++) { const a = Math.random() * 6.28, s = 6 + Math.random() * 8; this.glow.spawn([0, 0.3 + Math.random(), 0], [Math.cos(a) * s, 0.4 + Math.random(), Math.sin(a) * s * 0.6], C(Math.random() < 0.5 ? '#fff4d0' : '#ffd070'), 0.8, 0.03 + Math.random() * 0.04, 0.5 + Math.random() * 0.4, 3); }
+    }
+    // giros de cabeza de ave: cambios rápidos de mirada que se mantienen
+    const slot = Math.floor(lt / 0.55), tgt = [0, 0.35, -0.25, 0.1, -0.4, 0.2, 0][slot % 7];
+    const hy = this.spring('ambar_head', airborne ? 0 : tgt, dt, 260, 18);
+    const wing = this.spring('ambar_wing', airborne ? 0.35 : 0, dt, 40, 7);
+    this.put3D('ambar', 0, y, 0, -0.1, airborne ? { grounded: false, vy: -2 } : { speed: 0 }, (B, rot) => {
+      this.life3D(B, rot, lt, { look: 0.1, yaw: hy, pitch: airborne ? -0.12 : -0.03, chest: 1.4 });
+      for (let i = 1; i <= 2; i++) { rot(B['wing_L_' + i], 0, 0, 1, wing * (0.6 / i)); rot(B['wing_R_' + i], 0, 0, 1, -wing * (0.6 / i)); }
+    });
+    const hd = this.head3D('ambar');
+    this.focus3 = new THREE.Vector3(0, 4.5 + y * 0.5, 0);
+    const c = easeOut(clamp01((lt - TL) / (len - TL)));
+    P.set(lerp(0.6, 1.2, c), lerp(0.8, 2.2, c), lerp(20, 14, c)); L.set(0, Math.max(hd.y - 1.2, 5.5) + (airborne ? y * 0.2 : 0), 0);
+    return { x: 0, z: 0 };
+  }
+  // KYRA (zorra ártica): avanza con paso sereno entre los cristales de hielo y se detiene; la cámara la rodea, ella la
+  // sigue con la mirada, ladea la cabeza y sus orejas y su cola esponjosa se mecen con elegancia.
+  shotKyra(lt, len, dt, P, L) {
+    const TW = 1.7, walking = lt < TW;
+    const z = lerp(-4.5, 0, easeOut(clamp01(lt / TW)));
+    const a = -0.35 + 0.7 * easeInOut(clamp01(lt / len)), d = 16 - clamp01(lt / len) * 2.5;
+    const tail = this.spring('kyra_tail', walking ? Math.sin(lt * 5) * 0.3 : Math.sin(lt * 1.6) * 0.2, dt, 26, 4);
+    this.put3D('kyra', 0, 0, z, a * 0.45, walking ? { speed: 0.4 } : { speed: 0 }, (B, rot) => {
+      this.life3D(B, rot, lt, { look: 0.35, yaw: a * 0.35, tilt: 1.6, tail, sway: 0.16 });
+    });
+    this.focus3 = new THREE.Vector3(0, 4.5, z);
+    P.set(Math.sin(a) * d, 5.6, z + Math.cos(a) * d); L.set(0, 5.2, z);
+    return { x: 0, z };
+  }
   // BADA (fénec): entra corriendo a toda velocidad, derrapa, sus orejas y su cola reaccionan y queda en una pose
-  // segura y carismática; la cámara la acompaña de lado y termina en un primer plano de su cara.
+  // segura y carismática (pecho fuera, cabeza ladeada); la cámara termina en un primer plano de su cara.
   shotBada(lt, len, dt, P, L) {
-    const T1 = 1.05; // fin de la carrera
+    const T1 = 1.05;
     const k = clamp01(lt / T1), x = -15 + 15 * easeOut(k);
-    const vx = lt < T1 ? 15 * 3 * Math.pow(1 - k, 2) / T1 : 0;
     const turn = clamp01((lt - T1 + 0.1) / 0.45);
-    const ry = Math.PI / 2 * (1 - easeOut(turn)) + 0.32 * easeOut(turn); // de perfil corriendo → de tres cuartos a cámara
+    const ry = Math.PI / 2 * (1 - easeOut(turn)) + 0.32 * easeOut(turn);
     const running = lt < T1 - 0.05;
     const settle = clamp01((lt - 1.6) / 0.5);
-    const st = running ? { speed: 1.5 } : { speed: 0, power: lt > 1.75 && lt < 2.6 ? 0.6 : 0 };
     if (Math.abs(lt - T1) < dt * 1.5 && !this._badaSkid) { this._badaSkid = true; this.dustCloud({ x: 0.5, z: 0 }, '#a87a50', 70); this.burst({ x: 0.5, y: 0.4, z: 0 }, ['#ffc070', '#d090ff', '#ffe0a0'], 90, 7); this.shake = Math.max(this.shake, 0.25); }
     if (running && Math.random() < 0.9) for (let i = 0; i < 3; i++) this.glow.spawn([x - 0.8 + Math.random(), Math.random() * 0.8, (Math.random() - 0.5) * 1.5], [-2 - Math.random() * 3, Math.random() * 1.5, (Math.random() - 0.5)], C(Math.random() < 0.7 ? '#ffc070' : '#d090ff'), 0.6, 0.05 + Math.random() * 0.05, 0.8 + Math.random() * 0.6, 3);
-    const earT = running ? -0.75 : (lt < T1 + 0.4 ? 0.35 : 0.05 * Math.sin(lt * 3));
+    const earT = running ? -0.75 : (lt < T1 + 0.4 ? 0.35 : 0);
     const ear = this.spring('bada_ear', earT, dt, 140, 7);
     const tailT = running ? -0.6 : 0.5 * Math.exp(-(lt - T1) * 2.5) * Math.cos((lt - T1) * 9);
     const tail = this.spring('bada_tail', tailT, dt, 70, 6);
-    const head = settle * 0.22 * Math.sin(Math.min(1, (lt - 1.6) / 0.8) * Math.PI * 0.5); // ladea la cabeza hacia la cámara
-    this.put3D('halley', x, 0, 0, ry, st, (B, rot) => {
-      for (const n of ['ear_L_1', 'ear_R_1']) rot(B[n], 1, 0, 0, ear);
-      for (const n of ['ear_L_2', 'ear_R_2']) rot(B[n], 1, 0, 0, ear * 0.5);
-      this.tail3D(rot, B, tail, lt, running ? 0.05 : 0.1);
-      rot(B.head, 0, 0, 1, head); rot(B.head, 0, 1, 0, -0.25 * settle);
+    this.put3D('halley', x, 0, 0, ry, running ? { speed: 1.5 } : { speed: 0 }, (B, rot) => {
+      this.life3D(B, rot, lt, { look: running ? 0 : 0.4, ear, tail, sway: running ? 0.05 : 0.1, yaw: -0.25 * settle, tilt: 1 + settle * 3, chest: 1 + settle });
+      rot(B.chest, 1, 0, 0, -0.06 * settle); // pecho fuera: segura de sí misma
       if (!running && lt < T1 + 0.5) rot(B.spine, 1, 0, 0, 0.25 * Math.exp(-(lt - T1) * 6)); // frenazo: el tronco sigue por inercia
     });
     this.focus3 = new THREE.Vector3(x, 4, 0);
-    // cámara: travelling lateral que la acompaña · se frena con ella · se acerca a su cara
     const hd = this.head3D('halley');
     if (lt < T1 + 0.3) { P.set(x * 0.85 + 1.5, 3.2, 21); L.set(x * 0.95, 3.6, 0); }
     else {
@@ -553,9 +738,9 @@ export class CinematicIntro {
     return { x, z: 0 };
   }
   // JAGLION (líder): salta desde lo alto, aterriza con un impacto que levanta polvo y rocas, absorbe la caída con el
-  // tronco y se yergue en su pose dominante mirando a cámara; la cola reacciona al golpe.
+  // tronco y se yergue en su pose dominante (pecho fuera, mentón alto) mirando a cámara; la cola reacciona al golpe.
   shotJago(lt, len, dt, P, L) {
-    const TL = 0.62; // aterrizaje
+    const TL = 0.62;
     const k = clamp01(lt / TL);
     const x = lerp(-9, 0, easeOut(k)), z = lerp(-7, 0, easeOut(k)), y = lt < TL ? 9 * Math.sin(Math.PI * (0.45 + 0.55 * k)) : 0;
     const airborne = lt < TL;
@@ -569,19 +754,14 @@ export class CinematicIntro {
     const sinceL = lt - TL;
     const ry = airborne ? Math.atan2(9, 7) : lerp(Math.atan2(9, 7), -0.18, easeOut(clamp01(sinceL / 0.7)));
     const crouch = airborne ? -0.15 : 0.55 * Math.exp(-sinceL * 4.5) * (sinceL < 0.08 ? sinceL / 0.08 : 1);
-    const rise = clamp01((sinceL - 0.9) / 0.6);
-    const st = airborne ? { grounded: false, vy: y > 4 ? 2 : -3 } : { speed: 0, power: sinceL > 0.35 && sinceL < 1.3 ? 0.7 : 0 };
+    const rise = clamp01((sinceL - 0.5) / 0.7);
     const tail = this.spring('jag_tail', airborne ? -0.5 : 0, dt, 50, 4);
-    const earT = airborne ? -0.5 : 0.1 * Math.sin(lt * 2.5);
-    const ear = this.spring('jag_ear', earT, dt, 120, 8);
-    this.put3D('jago', x, y, z, ry, st, (B, rot) => {
-      rot(B.spine, 1, 0, 0, crouch); rot(B.chest, 1, 0, 0, crouch * 0.6 - 0.06 * rise); rot(B.head, 1, 0, 0, -crouch * 0.9 - 0.05 * rise);
-      rot(B.head, 0, 1, 0, 0.2 * rise);
-      for (const n of ['ear_L_1', 'ear_R_1']) rot(B[n], 1, 0, 0, ear);
-      this.tail3D(rot, B, tail, lt, 0.12);
+    const ear = this.spring('jag_ear', airborne ? -0.5 : 0, dt, 120, 8);
+    this.put3D('jago', x, y, z, ry, airborne ? { grounded: false, vy: y > 4 ? 2 : -3 } : { speed: 0 }, (B, rot) => {
+      this.life3D(B, rot, lt, { look: 0.3 * rise, ear, tail, pitch: -0.08 * rise, yaw: 0.15 * rise, chest: 1.3 });
+      rot(B.spine, 1, 0, 0, crouch); rot(B.chest, 1, 0, 0, crouch * 0.6 - 0.08 * rise); rot(B.head, 1, 0, 0, -crouch * 0.9);
     });
     this.focus3 = new THREE.Vector3(x, 4.5, z);
-    // cámara baja que recibe el salto · temblor del impacto · empuje hasta su cara
     const hd = this.head3D('jago');
     if (airborne || sinceL < 0.5) { P.set(5, 3, 24); L.set(x * 0.6, Math.max(4.5, y * 0.9 + 4), z * 0.5); }
     else {
@@ -592,29 +772,25 @@ export class CinematicIntro {
     return { x: 0, z: 0 };
   }
   // KAIRO (komodo): avanza hacia la cámara con pasos pesados que hacen temblar el suelo, se detiene, toma aire
-  // (anticipación) y lanza su gesto de poder con una explosión de fuego; termina en postura de combate.
+  // (anticipación) y lanza la cabeza y el pecho hacia delante en un gesto intimidante mientras estalla el fuego.
   shotKairo(lt, len, dt, P, L) {
-    const TW = 1.55; // fin de la marcha
-    const walking = lt < TW;
+    const TW = 1.55, walking = lt < TW;
     const z = lerp(-9, 0, easeOut(clamp01(lt / TW)) * 0.6 + clamp01(lt / TW) * 0.4);
-    // pasos: temblor y polvo en cada pisada
     const step = Math.floor(lt / 0.52);
     if (walking && step !== this._kStep) { this._kStep = step; if (step > 0) { this.shake = Math.max(this.shake, 0.32); this.dustCloud({ x: step % 2 ? 1.2 : -1.2, z }, '#5a2a14', 26); for (let i = 0; i < 30; i++) this.glow.spawn([(Math.random() - 0.5) * 4, 0.2, z + (Math.random() - 0.5) * 2], [(Math.random() - 0.5) * 3, 1 + Math.random() * 3, (Math.random() - 0.5) * 2], C(Math.random() < 0.5 ? '#ff6a1a' : '#ffb030'), 0.9, 0.04 + Math.random() * 0.05, 0.6 + Math.random() * 0.8, 4); } }
-    const TP = 2.0; // gesto de poder
+    const TP = 2.0;
     if (lt >= TP && !this._kPow) {
       this._kPow = true;
       this.burst({ x: 0, y: 4, z: 0.5 }, ['#ff6a1a', '#ffb030', '#fff0a0'], 240, 11); this.shake = 0.55; this.flash = 0.45; this.cine.uniforms.uFlashCol.value.set('#ffc080');
     }
-    const antic = clamp01((lt - TW) / (TP - TW)) * (lt < TP ? 1 : Math.exp(-(lt - TP) * 7));
-    const st = walking ? { speed: 0.42 } : { speed: 0, power: lt > TP - 0.05 && lt < TP + 1.1 ? 0.8 : 0 };
-    const tail = this.spring('kai_tail', walking ? Math.sin(lt * 6) * 0.35 : 0, dt, 30, 4);
-    this.put3D('kairo', 0, 0, z, -0.12, st, (B, rot) => {
-      rot(B.spine, 1, 0, 0, -0.22 * antic); rot(B.chest, 1, 0, 0, -0.12 * antic); rot(B.head, 1, 0, 0, -0.18 * antic); // toma aire
-      if (lt > TP + 0.9) rot(B.head, 1, 0, 0, 0.08); // postura final: mirada amenazante, un poco hacia abajo
-      this.tail3D(rot, B, tail, lt, 0.1);
+    const antic = clamp01((lt - TW) / (TP - TW)) * (lt < TP ? 1 : 0);
+    const thrust = lt < TP ? 0 : Math.sin(clamp01((lt - TP) / 0.9) * Math.PI) ; // embestida de cabeza y pecho
+    const tail = this.spring('kai_tail', walking ? Math.sin(lt * 6) * 0.35 : (lt > TP ? 0.4 * Math.sin((lt - TP) * 7) * Math.exp(-(lt - TP) * 2) : 0), dt, 30, 4);
+    this.put3D('kairo', 0, 0, z, -0.12, walking ? { speed: 0.42 } : { speed: 0 }, (B, rot) => {
+      this.life3D(B, rot, lt, { look: 0.2, tail, chest: 1.5, breath: 1.2, pitch: lt > TP + 0.9 ? 0.08 : 0 });
+      rot(B.spine, 1, 0, 0, -0.22 * antic + 0.16 * thrust); rot(B.chest, 1, 0, 0, -0.12 * antic + 0.1 * thrust); rot(B.head, 1, 0, 0, -0.2 * antic - 0.12 * thrust);
     });
     this.focus3 = new THREE.Vector3(0, 4.5, z);
-    // cámara en contrapicado que retrocede con sus pasos · empujón en el rugido · encuadre final de cara y torso
     const hd = this.head3D('kairo');
     if (lt < TP) { P.set(3.2, 1.4, z + 15); L.set(0, 5.6, z); }
     else {
@@ -629,7 +805,7 @@ export class CinematicIntro {
   // Devuelve el plano activo y su progreso
   shotAt(t) {
     const S = [
-      ['void', 0, 3], ['lira', 3, 10], ['nilo', 10, 14.5], ['halley', 14.5, 19], ['ambar', 19, 23.5], ['kyra', 23.5, 28],
+      ...(this.withVoya ? [['void', 0, 3], ['lira', 3, 8.4], ['voya', 8.4, 10]] : [['void', 0, 3], ['lira', 3, 10]]), ['nilo', 10, 14.5], ['halley', 14.5, 19], ['ambar', 19, 23.5], ['kyra', 23.5, 28],
       ['jago', 28, 31.5], ['kairo', 31.5, 35], ['montage', 35, 37.38], ['lineup', 37.38, 40], ['pause', 40, 41.2], ['logo', 41.2, DUR],
     ];
     for (const s of S) if (t >= s[1] && t < s[2]) return { id: s[0], t0: s[1], t1: s[2], k: (t - s[1]) / (s[2] - s[1]), lt: t - s[1] };
@@ -640,6 +816,7 @@ export class CinematicIntro {
     const A = ATM[name] || ATM.void;
     this.atm = A;
     const u = this.bgU;
+    u.uMode.value = A.mode || 0;
     u.uA.value.set(A.a); u.uB.value.set(A.b); u.uKey.value.set(A.key); u.uKeyI.value = A.keyI; u.uKeyPos.value.set(...A.keyPos);
     for (const b of this.beams) { b.u.uCol.value.set(A.beam); b.u.uI.value = A.beamI; }
     for (const f of this.fogs) { f.u.uCol.value.set(A.fog); f.u.uI.value = A.fogI * (f.z > 0 ? 0.6 : 1); }
@@ -686,6 +863,7 @@ export class CinematicIntro {
       if (e === 'sparks') rate('spk', 60, () => this.glow.spawn([cx + R(-6, 6), R(0, 2), cz + R(-3, 4)], [R(-1, 1), R(1.5, 4), R(-0.5, 0.5)], col(Math.random() < 0.6 ? '#ff9a3a' : '#ffd080'), R(0.6, 1), R(0.03, 0.07), R(1.5, 3), 4));
       if (e === 'embers') rate('emb', 200, () => this.glow.spawn([cx + R(-9, 9), R(-0.5, 2), cz + R(-5, 6)], [R(-0.8, 0.8), R(2.5, 6.5), R(-0.6, 0.6)], col(Math.random() < 0.5 ? '#ff6a1a' : (Math.random() < 0.6 ? '#ffb030' : '#fff0a0')), R(0.6, 1), R(0.03, 0.09), R(1.5, 3.2), 4));
       if (e === 'multi') rate('mul', 160, () => { const cs = ['#ff7a2a', '#3ab8ff', '#c070ff', '#ffd060', '#ff6ad0', '#ff4010', '#4a8aff']; this.glow.spawn([cx + R(-22, 22), R(-0.5, 3), cz + R(-12, 6)], [R(-0.5, 0.5), R(2, 5), R(-0.4, 0.4)], col(cs[(Math.random() * 7) | 0]), R(0.5, 0.9), R(0.04, 0.09), R(2, 3.5), 4); });
+      if (e === 'ether') rate('eth', 90, () => { const a0 = Math.random() * 6.28, rr = R(3, 9); this.glow.spawn([cx + Math.cos(a0) * rr, R(0, 12), cz + Math.sin(a0) * rr * 0.6], [-Math.sin(a0) * 2.5, R(-0.3, 0.6), Math.cos(a0) * 1.5], col(Math.random() < 0.6 ? '#cfe0ff' : '#ffe2a8'), R(0.5, 0.9), R(0.03, 0.08), R(2, 4), 1); });
       if (e === 'logo') rate('lg', 80, () => this.glow.spawn([R(-16, 16), R(-2, 3), R(-8, 6)], [R(-0.4, 0.4), R(1, 2.6), R(-0.2, 0.2)], col(Math.random() < 0.65 ? '#5aa8ff' : '#ff9a3a'), R(0.4, 0.8), R(0.03, 0.07), R(3, 5.5), 4));
     }
   }
@@ -710,7 +888,8 @@ export class CinematicIntro {
     if (t < 0) t = 0;
     if (t >= DUR) { if (debugT == null) this.finish(false); return; }
     this.pollModels();
-    this._used3D = false;
+    this._used3D = false; this.lightK = 1;
+    if (t < 3 || this.withVoya == null) this.withVoya = this.is3D('voya'); // el guion se decide antes del plano de Dona
     const S = this.shotAt(t);
     const cine = this.cine.uniforms;
     cine.uT.value = t;
@@ -734,6 +913,7 @@ export class CinematicIntro {
         break;
       }
       case 'lira': {
+        if (this.is3D('lira')) { center = this.shotDona(lt, len, dt, P, L); focus = P.distanceTo(L); fade = clamp01(1 - lt / 1.2) * 0.4; break; }
         const [fx, fy] = faceXY('lira', card('lira'));
         // 3–7 s: los ojos se encienden en la oscuridad (empuje lento) · 7–10 s: retroceso revelando a Lira
         if (lt < 4.2) set([fx + 0.5, fy + 0.05, 4.4], [fx, fy - 0.05, 0], [fx + 0.1, fy, 3.5], [fx, fy, 0], easeInOut(lt / 4.2));
@@ -750,7 +930,12 @@ export class CinematicIntro {
         fade = clamp01(1 - lt / 1.2) * 0.4;
         break;
       }
+      case 'voya': {
+        center = this.shotVoya(lt, len, dt, P, L); focus = P.distanceTo(L); fov = 34;
+        break;
+      }
       case 'nilo': {
+        if (this.is3D('nilo')) { center = this.shotNilo(lt, len, dt, P, L); focus = P.distanceTo(L); break; }
         const [fx, fy] = faceXY('nilo', card('nilo'));
         set([0.6, 1.4, 10], [0.2, 1.6, 0], [0, fy - 0.4, 9.2], [fx, fy, 0], easeInOut(k)); // panorámica vertical: de las botas a la cara
         const u = heroU('nilo'); u.uExp.value = inOut(0.45, 0.4); card('nilo').refl.u.uExp.value = u.uExp.value; u.uRim.value = 0.35;
@@ -767,6 +952,7 @@ export class CinematicIntro {
         break;
       }
       case 'ambar': {
+        if (this.is3D('ambar')) { center = this.shotAmbar(lt, len, dt, P, L); focus = P.distanceTo(L); fov = 36 - k * 3; break; }
         set([0, 0.7, 21], [0, 6.2, 0], [0.6, 2.6, 12.5], [-0.2, 7.4, 0], easeOut(k)); // contrapicado heroico
         fov = 35 - k * 3;
         const u = heroU('ambar'); u.uExp.value = inOut(0.35, 0.35); card('ambar').refl.u.uExp.value = u.uExp.value; u.uRim.value = 0.45;
@@ -775,6 +961,7 @@ export class CinematicIntro {
         break;
       }
       case 'kyra': {
+        if (this.is3D('kyra')) { center = this.shotKyra(lt, len, dt, P, L); focus = P.distanceTo(L); break; }
         const a = -0.3 + 0.6 * easeInOut(k), d = 15.5 - k * 2; // cámara envolvente
         set([Math.sin(a) * d, 6.2, Math.cos(a) * d], [0, 6.0, 0], [Math.sin(a) * d, 6.2, Math.cos(a) * d], [0, 6.0, 0], 0);
         card('kyra').main.m.rotation.y = a * 0.85; card('kyra').refl.m.rotation.y = a * 0.85; // el personaje sigue de frente a la cámara
@@ -803,10 +990,11 @@ export class CinematicIntro {
         break;
       }
       case 'montage': {
-        const i = Math.min(6, Math.floor(lt / 0.34)), n = ORDER[i], sub = (lt - i * 0.34) / 0.34;
+        const ord = this.is3D('voya') ? [...ORDER, 'voya'] : ORDER, cutL = len / ord.length;
+        const i = Math.min(ord.length - 1, Math.floor(lt / cutL)), n = ord[i], sub = (lt - i * cutL) / cutL;
         if (i !== this.cut) { this.cut = i; this.setAtmosphere(n); this.showOnly([n]); if (this.is3D(n)) this.hideCard(n); this.flash = 0.55; this.glow.clear(); }
         if (this.is3D(n)) {
-          this.put3D(n, 0, 0, 0, -0.15, { speed: 0 });
+          this.put3D(n, 0, 0, 0, -0.15, { speed: 0 }, (B, rot) => this.life3D(B, rot, t, { look: 0.6, tail: 0 }));
           const hd = this.head3D(n); this.focus3 = new THREE.Vector3(0, hd.y, 0);
           set([hd.x + 0.6, hd.y - 0.2, hd.z + 7], [hd.x, hd.y + 0.2, hd.z], [hd.x + 0.25, hd.y, hd.z + 6], [hd.x, hd.y + 0.2, hd.z], sub);
           emitName = n; focus = 4;
@@ -826,8 +1014,10 @@ export class CinematicIntro {
           u.uSweep.value = -0.6 + clamp01((lt - 1.2) / 1.2) * 2.4; u.uSweepCol.value.set('#ffffff');
           const ry = Math.atan2(P.x - c.main.m.position.x, P.z - c.main.m.position.z) * 0.8;
           c.main.m.rotation.y = ry; c.refl.m.rotation.y = ry;
-          if (REAL3D.includes(n) && this.is3D(n)) { const mp = c.main.m.position; this.put3D(n, mp.x, 0, mp.z, ry * 0.7, { speed: 0 }); }
+          const n3 = n === 'ambar_grupo' ? 'ambar' : n;
+          if (this.is3D(n3)) { const mp = c.main.m.position; this.put3D(n3, mp.x, 0, mp.z, ry * 0.7, { speed: 0 }, (B, rot) => this.life3D(B, rot, t + mp.x, { look: 0.5, tail: 0 })); }
         }
+        if (this.is3D('voya')) { const vx = 18.5 * 0.95, ry = Math.atan2(P.x - vx, P.z + 7.8) * 0.56; this.put3D('voya', vx, 0, -7.8, ry, { speed: 0 }, (B, rot) => this.life3D(B, rot, t + 4, { look: 0.5, tail: 0 })); }
         center = { x: 0, z: -4 }; focus = 22; this.focus3 = new THREE.Vector3(0, 4.5, -4);
         fade = clamp01((lt - (len - 0.18)) / 0.18);
         break;
@@ -870,6 +1060,7 @@ export class CinematicIntro {
     // fondo, haces, niebla y suelo
     this.bgU.uT.value = t; this.bgU.uOff.value.set(P.x * 0.004, P.y * 0.004);
     this.bgU.uLevel.value = S.id === 'pause' ? 0 : 1;
+    this.bgU.uModeK.value = S.id === 'montage' ? 0.8 : (this.bgU.uMode.value > 0 ? clamp01(lt / 0.6) * clamp01((len - lt) / 0.3) : 0);
     this.beams.forEach((b) => {
       b.u.uT.value = t;
       b.m.position.set(center.x + (b.k - 1) * 4.5, 14, center.z - 5 - b.k * 1.5);
@@ -905,9 +1096,9 @@ export class CinematicIntro {
     const card = (n) => this.cards[n];
     this.cut = -1;
     this.raysU.uI.value = 0; this.ring.material.opacity = 0;
-    this._badaSkid = this._jagLand = this._kPow = false; this._kStep = -1; this.springs = {};
+    this._badaSkid = this._jagLand = this._kPow = this._voyaLand = this._aLand = false; this._kStep = this._nStep = -1; this.springs = {}; this.lit3 = 1;
     const use3D = REAL3D.includes(S.id) && this.is3D(S.id);
-    const solo = ['lira', 'nilo', 'halley', 'ambar', 'kyra', 'jago', 'kairo'];
+    const solo = ['lira', 'voya', 'nilo', 'halley', 'ambar', 'kyra', 'jago', 'kairo'];
     if (S.id === 'void') { this.setAtmosphere('void'); this.showOnly([]); }
     else if (solo.includes(S.id)) {
       this.setAtmosphere(S.id); this.showOnly([S.id]);
@@ -927,7 +1118,7 @@ export class CinematicIntro {
       const place = {};
       line.forEach((n, i) => { place[n] = { x: xs[i] * 0.95, z: -Math.abs(i - 3) * 2.6, s: HERO[n].s }; });
       this.showOnly(line, place);
-      for (const n of REAL3D) if (this.is3D(n)) this.hideCard(n);
+      for (const n of LINE) if (this.is3D(n === 'ambar_grupo' ? 'ambar' : n)) this.hideCard(n);
       this.flash = 0.6; this.cine.uniforms.uFlashCol.value.set('#ffffff');
       this.glow.clear();
     } else if (S.id === 'pause') { this.showOnly([]); this.glow.clear(); this.solid.clear(); }

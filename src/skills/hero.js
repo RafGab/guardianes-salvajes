@@ -252,6 +252,33 @@ class TailSkill extends Skill {
 }
 
 /* ====================================================================== */
+// HABOOB · capas cinematográficas: ONDA DE ARENA que se expande al formarse la tormenta y RAYOS DE LUZ que la atraviesan
+const SAND_NOISE = `float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+  float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * vn(p); p = p * 2.03 + 1.7; a *= 0.5; } return v; }`;
+function sandShockMat() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uOp: { value: 1 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uT; uniform float uOp; varying vec2 vUv; ${SAND_NOISE}
+      void main(){ float n = fbm(vec2(vUv.x * 18.0 - uT * 2.0, vUv.y * 3.0 - uT * 1.5));
+        float a = smoothstep(0.3, 0.75, n) * smoothstep(1.0, 0.25, vUv.y) * smoothstep(0.0, 0.12, vUv.y) * uOp;
+        vec3 c = mix(vec3(0.55, 0.38, 0.2), vec3(0.95, 0.78, 0.5), n);
+        gl_FragColor = vec4(c, a); }`,
+  });
+}
+function sandRayMat() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uOp: { value: 0 }, uSeed: { value: Math.random() * 10 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uT; uniform float uOp; uniform float uSeed; varying vec2 vUv; ${SAND_NOISE}
+      void main(){ float across = 1.0 - abs(vUv.x - 0.5) * 2.0;
+        float dust = fbm(vec2(vUv.x * 4.0 + uSeed, vUv.y * 2.0 - uT * 0.6));
+        float a = pow(max(across, 0.0), 2.5) * smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.6, vUv.y) * (0.4 + 0.6 * dust) * uOp;
+        gl_FragColor = vec4(vec3(1.0, 0.82, 0.5) * a, a); }`,
+  });
+}
+
 /*  FENECO — Haboob Auricular                                              */
 /* ====================================================================== */
 class HaboobSkill extends Skill {
@@ -300,6 +327,7 @@ class HaboobSkill extends Skill {
       } },
       { name: 'tormenta', dur: d.exec, enter: this.enterStorm, tick: this.tickStorm, exit: this.exitStorm },
       { name: 'recuperacion', dur: d.recover, tick: (dt, k) => {
+        if (this.rays) for (const m of this.rays) m.material.uniforms.uOp.value *= 1 - Math.min(1, dt * 4);
         pose.sy = lerp(0.9, 1, k); pose.rx = lerp(0.25, 0, k); this.flap(this.t, 0.5 * (1 - k));
         this.advance(dt * (1 - k));
         this.storm.update(dt, { grow: 1, fade: this.fadeAt * (1 - k), yaw: this.yaw });
@@ -329,6 +357,14 @@ class HaboobSkill extends Skill {
       fx.mist(p.pos.x + Math.cos(a) * r, p.pos.y + 0.2 + k * 0.8, p.pos.z + Math.sin(a) * r, 0xe0bd7a, 0.6 + 0.4 * k);
     }
     if (Math.random() < 0.6) this.g.fx.dustPuff(this.pos.x + rnd(-1.5, 1.5), this.pos.y, this.pos.z + rnd(-1.5, 1.5), 1.2 + k);
+    // ACUMULACIÓN: granos que giran en espiral y se cierran sobre Bada (capas finas y rápidas)
+    for (let i = 0; i < 3 + Math.round(4 * k); i++) {
+      const a = rnd(0, TAU), r = rnd(1.2, 3.2), x = p.pos.x + Math.cos(a) * r, z = p.pos.z + Math.sin(a) * r;
+      const tx = -Math.sin(a), tz = Math.cos(a), sp = 3 + 4 * k;
+      fx.spark.emit(x, p.pos.y + rnd(0.05, 0.9), z, tx * sp - Math.cos(a) * 1.5, rnd(0.2, 1.2), tz * sp - Math.sin(a) * 1.5, rnd(0.4, 0.8), 0.05, 0.015, Math.random() < 0.6 ? 0xffd890 : 0xc89a5a, 0x8a6a3a, 0.9, 0, 0, 1);
+    }
+    this.swirlT = (this.swirlT || 0) - dt;
+    if (this.swirlT <= 0) { this.swirlT = 0.18; this.vfx.ring(p.pos.x, null, p.pos.z, { r0: 2.6 - 1.4 * k, r1: 0.6, dur: 0.35, color: 0xd8b070, opacity: 0.45, additive: false }); }
   }
   advance(dt) {
     const d = this.def;
@@ -338,7 +374,16 @@ class HaboobSkill extends Skill {
   }
   enterStorm() {
     audio.noiseBurst(0.9, 500, 0.3, 'bandpass');
-    this.shake(0.2);
+    this.shake(0.32);
+    this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 7); // la cámara se abre: sensación de escala
+    // ONDA DE ARENA: un muro bajo de arena que sale disparado en círculo desde la tormenta
+    const shockMat = sandShockMat(), shock = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.15, 1, 64, 1, true), shockMat);
+    shock.userData.own = true; shock.position.copy(this.pos); shock.renderOrder = 4;
+    const W = this.def.width;
+    this.vfx.add(shock, 1.0, (it) => { const k = it.t / 1.0, e = 1 - Math.pow(1 - k, 3); shock.scale.set(1 + W * 1.4 * e, 2.6 * (1 - 0.6 * k), 1 + W * 1.4 * e); shock.position.set(this.pos.x, this.pos.y + 1.3 * (1 - 0.6 * k) - 0.05, this.pos.z); shockMat.uniforms.uT.value = it.t; shockMat.uniforms.uOp.value = 0.85 * (1 - k); if (k >= 0.99) shock.geometry.dispose(); });
+    // RAYOS DE LUZ volumétricos que atraviesan la nube de arena
+    this.rays = [0, 1, 2].map((i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4 + i * 0.5, 9), sandRayMat()); m.userData.own = true; m.renderOrder = 6; this.prop(m); return m; });
+    this.track({ kill: () => { for (const m of this.rays) { m.geometry.dispose(); m.material.dispose(); } } });
     this.vfx.ring(this.pos.x, null, this.pos.z, { r0: 0.5, r1: this.def.width * 0.9, dur: 0.6, color: 0xe0bd7a, opacity: 0.6, additive: false });
   }
   tickStorm(dt, k) {
@@ -374,6 +419,23 @@ class HaboobSkill extends Skill {
       const B = V(this.pos.x + Math.cos(a2) * r2, this.pos.y + rnd(0.6, 3), this.pos.z + Math.sin(a2) * r2);
       this.vfx.bolt(A, B, { color: Math.random() < 0.5 ? 0xfff0c0 : 0xffc870, life: 0.12, jag: 0.6, segs: 8 });
       this.vfx.orb(B, { r: 0.35, color: 0xffe0a0, opacity: 0.8, life: 0.14, grow: 2 });
+    }
+    // rayos de luz: inclinados, giran despacio con la tormenta y miran siempre a la cámara
+    if (this.rays) {
+      const cam = this.g.chase && this.g.chase.camera ? this.g.chase.camera : null;
+      this.rays.forEach((m, i) => {
+        const a = this.t * 0.35 + i * 2.1, rr = r * 0.45;
+        m.position.set(this.pos.x + Math.cos(a) * rr, this.pos.y + 4.2, this.pos.z + Math.sin(a) * rr);
+        if (cam) { m.lookAt(cam.position.x, m.position.y, cam.position.z); }
+        m.rotateZ(0.35 - i * 0.3);
+        m.material.uniforms.uT.value = this.t; m.material.uniforms.uOp.value = 0.32 * this.fadeAt * Math.min(1, this.t / 0.4);
+      });
+    }
+    // CORRIENTES DE AIRE: granos rápidos que giran alrededor de la tormenta (capa fina) y polvo lento (capa gruesa)
+    for (let i = 0; i < 4; i++) {
+      const a = rnd(0, TAU), rr = r * rnd(0.6, 1.05), x = this.pos.x + Math.cos(a) * rr, z = this.pos.z + Math.sin(a) * rr, y = this.pos.y + rnd(0.2, 4.5);
+      const tx = -Math.sin(a), tz = Math.cos(a), sp = rnd(7, 12);
+      this.g.fx.spark.emit(x, y, z, tx * sp + this.dir.x * 3, rnd(-0.5, 1.5), tz * sp + this.dir.z * 3, rnd(0.3, 0.6), 0.045, 0.01, Math.random() < 0.5 ? 0xffe0a0 : 0xd8a860, 0x8a6a3a, 0.85 * this.fadeAt, 0, 0, 1);
     }
     for (let i = 0; i < 2; i++) { const a = rnd(0, TAU), rr = r * Math.sqrt(Math.random()); this.g.fx.sparkle(this.pos.x + Math.cos(a) * rr, this.pos.y + rnd(0.4, 4), this.pos.z + Math.sin(a) * rr, i ? 0xffd890 : 0xfff4d0, 1.2); }
     // polvo que levanta en la base y estela de arena detrás de la tormenta

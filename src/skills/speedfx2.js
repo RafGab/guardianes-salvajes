@@ -72,6 +72,65 @@ export function sandMaterial(src, U) {
   return m;
 }
 
+/* ---------- KAIRO: HUELLAS Y GRIETAS DE LAVA ----------
+   Cada pisada de la carrera deja una HUELLA INCANDESCENTE y, cuanto más acelera, GRIETAS DE MAGMA que se abren en
+   el suelo alrededor del pie. Se enfrían solas: blanco-amarillo → naranja → rojo oscuro → costra de roca → se
+   desvanecen (nada se queda en el escenario). Material propio por huella (mismo programa compartido). */
+const LAVA_GEO = (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })();
+const LAVA_FS = `uniform float uAge; uniform float uLife; uniform float uSeed; uniform float uKind; uniform float uHeat; varying vec2 vUv;
+  float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21) + uSeed); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+  float vcell(vec2 p){ vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 o = vec2(h21(i + g), h21(i + g + 7.7)); float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    return d2 - d1; }
+  void main(){
+    vec2 q = vUv * 2.0 - 1.0; float k = clamp(uAge / uLife, 0.0, 1.0);
+    float shape, cr;
+    if (uKind < 0.5) {
+      // HUELLA de garra: planta ovalada y tres dedos delante
+      float sole = smoothstep(0.62, 0.48, length((q + vec2(0.0, -0.18)) * vec2(1.25, 0.95)));
+      float toes = 0.0;
+      for (int i = 0; i < 3; i++) { float fi = float(i) - 1.0; toes = max(toes, smoothstep(0.2, 0.1, length(q - vec2(fi * 0.32, 0.62 - abs(fi) * 0.1)))); }
+      shape = max(sole, toes) * (0.75 + 0.25 * vn(q * 5.0));
+      cr = smoothstep(0.08, 0.0, vcell(q * 3.2)) * shape;
+    } else {
+      // GRIETA DE MAGMA: rayos irregulares que salen del centro
+      float a = atan(q.y, q.x), r = length(q);
+      float jag = vn(vec2(a * 3.0, r * 6.0)) * 0.6;
+      float rays = pow(abs(sin(a * 3.0 + uSeed * 6.2831 + jag)), 26.0) + pow(abs(sin(a * 5.0 - uSeed * 4.0 + jag)), 40.0) * 0.8;
+      shape = clamp(rays * smoothstep(1.0, 0.15, r) * (0.6 + 0.4 * vn(q * 7.0)) + smoothstep(0.32, 0.0, r) * 0.9, 0.0, 1.0);
+      cr = shape;
+    }
+    // se enfría: el calor se retira de los bordes hacia las grietas y luego se apaga
+    float heat = clamp(1.0 - k * 1.25, 0.0, 1.0) * (0.75 + 0.25 * uHeat);
+    float h = heat * (0.55 + 0.45 * cr) + cr * 0.25 * (1.0 - k);
+    vec3 col = mix(vec3(0.07, 0.05, 0.045), vec3(0.45, 0.04, 0.0), smoothstep(0.05, 0.3, h));
+    col = mix(col, vec3(1.0, 0.38, 0.03), smoothstep(0.3, 0.6, h));
+    col = mix(col, vec3(1.0, 0.85, 0.45), smoothstep(0.62, 0.95, h));
+    col *= 1.0 + 2.2 * smoothstep(0.35, 1.0, h); // incandescente (brilla con el resplandor del juego)
+    float alpha = shape * (1.0 - smoothstep(0.72, 1.0, k));
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(col, alpha);
+  }`;
+function lavaMark(sk, x, y, z, ang, { kind = 0, size = 1, life = 2.6, heat = 1 } = {}) {
+  const U = { uAge: { value: 0 }, uLife: { value: life }, uSeed: { value: Math.random() }, uKind: { value: kind }, uHeat: { value: heat } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: LAVA_FS });
+  const m = new THREE.Mesh(LAVA_GEO, mat);
+  m.userData.own = true; m.renderOrder = 2; m.frustumCulled = false;
+  y = sk.vfx.ground ? sk.vfx.ground(x, z) - 0.04 : y; // sobre el relieve real del suelo
+  m.position.set(x, y + 0.03, z); m.rotation.y = ang;
+  if (kind === 0) m.scale.set(0.8 * size, 1, 1.1 * size); else m.scale.set(size * 1.3, 1, size * 1.3);
+  const fx = sk.g.fx;
+  sk.vfx.add(m, life, (it) => {
+    U.uAge.value = it.t;
+    // brasas que saltan y bruma de calor mientras sigue al rojo
+    const hot = 1 - it.t / life;
+    if (hot > 0.45 && Math.random() < 0.18 * size) fx.spark.emit(x + rnd(-0.15, 0.15) * size, y + 0.05, z + rnd(-0.15, 0.15) * size, rnd(-0.4, 0.4), rnd(1, 2.6), rnd(-0.4, 0.4), rnd(0.3, 0.6), 0.05, 0.01, 0xfff0b0, 0xff4a10, 1, 0, 6, 1);
+    if (hot > 0.5 && Math.random() < 0.05 * size && fx.mist) fx.mist(x, y + 0.2, z, 0xffb070, 0.5 * size);
+  });
+}
+
 export const SPEED2 = {
   // ---------------- KAIRO: CARRERA SUPERSÓNICA CON DOS COMETAS DE FUEGO ----------------
   // Exactamente DOS cometas de fuego, uno bajo cada zapatilla, que siguen cada uno a su pie (huesos foot_L / foot_R):
@@ -90,6 +149,8 @@ export const SPEED2 = {
     const tr = trails(this, '_cometTr', 0xff3a08, 0xffb020, 22, 0.34);
     const C = this._comets || (this._comets = [0, 1].map(() => ({ d: cometDisc(this.g.scene, { disc: 0xff6a14, core: 0xffe08a, ring: 0xff8a20 }), flash: 0, prevY: null, k: 0 })));
     const gy0 = p.pos.y;
+    // ACELERACIÓN PROGRESIVA: el calor sube durante el primer segundo y medio (huellas y grietas cada vez mayores)
+    this.kHeat = on ? Math.min(1, (this.kHeat || 0) + dt / 1.5) : Math.max(0, (this.kHeat || 0) - dt * 2);
     this.burstCd = (this.burstCd ?? 0.4) - dt;
     this.burstGlow = Math.max(0, (this.burstGlow || 0) - dt * 2.2);
     // CHORRO DE COMBUSTIÓN continuo en la parte baja de la espalda (siempre por detrás: nunca tapa el cuerpo)
@@ -111,6 +172,13 @@ export const SPEED2 = {
         if (this.burstCd <= 0 && sp > 4 && k > 0.35) this.kairoBurst(bx, bz, k);
         for (let j = 0; j < 7; j++) { const a = rnd(0, TAU), v = rnd(1.5, 3.5); fx.spark.emit(f.x, gy0 + 0.05, f.z, Math.cos(a) * v + bx * 2, rnd(0.6, 2), Math.sin(a) * v + bz * 2, rnd(0.18, 0.35), 0.07, 0.015, 0xfff0b0, 0xff4a10, 1, 0, 6, 1); }
         if (this.vfx.ring) this.vfx.ring(f.x, gy0 + 0.04, f.z, { r0: 0.1, r1: 0.7, dur: 0.18, color: 0xff8a20, opacity: 0.8 });
+        // LAVA: huella incandescente de ese pie y, con el calor acumulado, grieta de magma que se abre en el suelo
+        if (sp > 1.5) {
+          const H = this.kHeat || 0, ang = Math.atan2(-bx, -bz);
+          lavaMark(this, f.x, gy0, f.z, ang, { kind: 0, size: 0.9 + 0.5 * H, life: 1.6 + 1.4 * H, heat: H });
+          if (H > 0.35 && Math.random() < 0.35 + 0.5 * H) lavaMark(this, f.x + bx * 0.2, gy0 - 0.005, f.z + bz * 0.2, rnd(0, TAU), { kind: 1, size: 0.8 + 1.4 * H * rnd(0.7, 1.1), life: 1.2 + 1.2 * H, heat: H });
+          if (H > 0.6 && this.vfx.ring) this.vfx.ring(f.x, gy0 + 0.05, f.z, { r0: 0.2, r1: 1.2 + H, dur: 0.35, color: 0xffb060, opacity: 0.25 }); // onda de calor
+        }
       }
       c.prevY = lift;
       c.flash = Math.max(0, c.flash - dt * 7);

@@ -60,11 +60,46 @@ function illusionize(m0, U) {
   return m;
 }
 
+// CLON REAL DE BADA: su mismo modelo (geometría, proporciones, cara, orejas y cola) con su material original; solo
+// cambia el color del TRAJE (los tonos morados del traje y de sus luces pasan al color del clon). Aparece y desaparece
+// disolviéndose en partículas de su color; uMDim lo atenúa durante la selección y uMFlash lo ilumina.
+const HSV_GLSL = `
+  vec3 cRgb2hsv(vec3 c){ vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g)); vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y); float e = 1.0e-10; return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x); }
+  vec3 cHsv2rgb(vec3 c){ vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0); vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www); return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y); }
+  float sMask = 0.0; // dónde está el TRAJE (se mide en el color base y se usa también para sus luces)
+  float suitAmt(vec3 c){ vec3 h = cRgb2hsv(c); return smoothstep(0.64, 0.7, h.x) * (1.0 - smoothstep(0.94, 0.99, h.x)) * smoothstep(0.15, 0.32, h.y); }
+  vec3 suitShift(vec3 c, float k){ vec3 h = cRgb2hsv(c); h.x = uHue; h.z = min(1.0, h.z * uVal); h.y = min(1.0, h.y * (uHue > 0.1 && uHue < 0.2 ? 0.92 : 1.08)); return mix(c, cHsv2rgb(h), k); }`;
+function cloneMat(m0, U) {
+  const m = m0.clone();
+  m.transparent = false; m.opacity = 1; m.depthWrite = true;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uMT: U.uMT, uMCol: U.uMCol, uMOp: U.uMOp, uMFlash: U.uMFlash, uMDim: U.uMDim, uHue: U.uHue, uVal: U.uVal });
+    const vp = sh.fragmentShader.includes('vViewPosition');
+    sh.fragmentShader = 'uniform float uMT; uniform vec3 uMCol; uniform float uMOp; uniform float uMFlash; uniform float uMDim; uniform float uHue; uniform float uVal;\n' + HSV_GLSL + '\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\n sMask = suitAmt(diffuseColor.rgb); diffuseColor.rgb = suitShift(diffuseColor.rgb, sMask);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance = suitShift(totalEmissiveRadiance, sMask);')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        float vis = clamp(uMOp / 0.9, 0.0, 1.0);
+        vec3 dp = ${vp ? 'vViewPosition * 34.0' : 'vec3(gl_FragCoord.xy * 0.08, 0.0)'};
+        float nz = fract(sin(dot(floor(dp), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        if (nz > vis) discard;
+        float edge = smoothstep(vis - 0.18, vis, nz) * step(vis, 0.999);
+        vec3 col = gl_FragColor.rgb * (1.0 - uMDim);
+        col = mix(col, uMCol * 2.2, edge);
+        col = mix(col, vec3(1.0), min(0.6, uMFlash));
+        gl_FragColor = vec4(col, 1.0);`);
+  };
+  m.customProgramCacheKey = () => 'bada-clone-' + (m0.type || '');
+  return m;
+}
+const CLONE_HUE = { power: [0.6, 1.0], rescue: [0.995, 1.05], shield: [0.125, 1.8] }; // azul · rojo · amarillo (tono, brillo)
+
 // Copia animada del héroe: un clon del esqueleto que copia la pose del original
 // (con un retraso propio, para que cada espejismo se mueva como un eco).
 class Echo {
-  constructor(src, tint, opacity, mix = 0.38) {
-    this.U = { uMT: { value: 0 }, uMCol: { value: new THREE.Color(tint) }, uMOp: { value: opacity }, uMFlash: { value: 0 }, uMMix: { value: mix } };
+  constructor(src, tint, opacity, mix = 0.38, real = null) {
+    this.U = { uMT: { value: 0 }, uMCol: { value: new THREE.Color(tint) }, uMOp: { value: opacity }, uMFlash: { value: 0 }, uMMix: { value: mix }, uMDim: { value: 0 }, uHue: { value: real ? real[0] : 0 }, uVal: { value: real ? real[1] : 1 } };
+    this.real = !!real;
     this.copy = SkeletonUtils.clone(src);
     this.mats = [];
     this.bones = [];
@@ -75,8 +110,9 @@ class Echo {
       o.castShadow = false; o.receiveShadow = false;
       o.renderOrder = 3;
       o.userData.own = true;
+      if (real) { o.castShadow = true; } // copia real: proyecta sombra como Bada
       const arr = Array.isArray(o.material) ? o.material : [o.material];
-      const nm = arr.map((m0) => { const m = illusionize(m0, this.U); this.mats.push(m); return m; });
+      const nm = arr.map((m0) => { const m = this.real ? cloneMat(m0, this.U) : illusionize(m0, this.U); this.mats.push(m); return m; });
       o.material = Array.isArray(o.material) ? nm : nm[0];
     });
     this.group = new THREE.Group();
@@ -113,7 +149,7 @@ export class MirageWard {
     this.mirrors = [];
     for (let i = 0; i < n; i++) {
       const role = roles && roles[i];
-      const main = new Echo(this.src, role ? role.color : tint, 0.9, role ? 0.74 : 0.38), trail = new Echo(this.src, role ? role.trail : gold, 0.32, role ? 0.55 : 0.38);
+      const main = new Echo(this.src, role ? role.color : tint, 0.9, role ? 0.74 : 0.38, role ? CLONE_HUE[role.id] : null), trail = new Echo(this.src, role ? role.trail : gold, 0.32, role ? 0.55 : 0.38);
       this.group.add(main.group, trail.group);
       const a = this.rot + (i / n) * TAU;
       this.mirrors.push({ i, role, main, trail, ang: a, tAng: a, trailAng: a, alive: true, state: 'spawn', st: 0, r: 0, blinkT: rnd(1.2, 2.2) + i * 0.4, delay: 3 + i * 4, x: p.pos.x, y: p.pos.y, z: p.pos.z, from: null, job: null, face: 0 });
@@ -296,7 +332,7 @@ export class MirageWard {
         E.group.visible = true;
         E.group.position.set(m.x, m.y, m.z);
         E.group.rotation.y = m.face;
-        E.copy.scale.set(E.base.x * (1 - (sy - 1) * 0.3), E.base.y * sy * (1 + 0.03 * Math.sin(t * 17 + m.i)), E.base.z);
+        if (E.real) E.copy.scale.copy(E.base); else E.copy.scale.set(E.base.x * (1 - (sy - 1) * 0.3), E.base.y * sy * (1 + 0.03 * Math.sin(t * 17 + m.i)), E.base.z);
         E.U.uMOp.value = op; E.U.uMFlash.value = flash + (m.glow || 0);
         if (m.mixer) m.mixer.update(dt); else E.pose(this.frame(m.poseDelay || 0));
         T.group.visible = false;
@@ -348,13 +384,17 @@ export class MirageWard {
       m.x = P.x + Math.sin(m.ang) * r; m.z = P.z + Math.cos(m.ang) * r;
       m.y = P.y + 0.06 * Math.sin(t * 2.6 + m.i);
       // distorsión óptica: la figura tiembla, se estira y se desplaza
-      const jit = 0.04 + flash * 0.08;
+      const jit = E.real ? 0 : 0.04 + flash * 0.08;
       E.group.position.set(m.x + rnd(-jit, jit) * 0.5, m.y, m.z + rnd(-jit, jit) * 0.5);
       E.group.rotation.y = m.ang; // mira hacia fuera: guarda a Halley desde su lado
-      E.copy.scale.set(E.base.x * (1 + 0.035 * Math.sin(t * 23 + m.i) - (stretch - 1) * 0.35), E.base.y * (1 + 0.05 * Math.sin(t * 17 + m.i * 3)) * stretch, E.base.z * (1 + 0.035 * Math.cos(t * 21)));
-      if (this.sel === m) { flash = Math.max(flash, 0.35 + 0.25 * Math.sin(t * 9)); E.copy.scale.multiplyScalar(1.14); op = Math.max(op, 0.95); }
-      else if (this.sel) op *= 0.55; // las demás se atenúan: se ve claramente cuál está elegida
-      E.U.uMOp.value = op; E.U.uMFlash.value = flash;
+      if (E.real) E.copy.scale.copy(E.base);
+      else E.copy.scale.set(E.base.x * (1 + 0.035 * Math.sin(t * 23 + m.i) - (stretch - 1) * 0.35), E.base.y * (1 + 0.05 * Math.sin(t * 17 + m.i * 3)) * stretch, E.base.z * (1 + 0.035 * Math.cos(t * 21)));
+      E.U.uMDim.value = 0;
+      if (this.sel === m) { flash = Math.max(flash, 0.25 + 0.2 * Math.sin(t * 9)); if (!E.real) E.copy.scale.multiplyScalar(1.14); op = Math.max(op, 0.95); }
+      else if (this.sel) { if (E.real) E.U.uMDim.value = 0.5; else op *= 0.55; } // las demás se atenúan: se ve claramente cuál está elegida
+      E.U.uMOp.value = op; E.U.uMFlash.value = E.real ? flash * 0.5 : flash;
+      // APARICIÓN: chispas de su color que convergen mientras se materializa
+      if (E.real && m.state === 'spawn' && Math.random() < 0.8) { const a = rnd(0, TAU); this.g.fx.sparkle(m.x + Math.cos(a) * 0.8, m.y + rnd(0.1, p.H), m.z + Math.sin(a) * 0.8, m.role.color, 1.4); }
       E.pose(this.frame(m.delay));
       // rastro: un eco dorado más tenue que llega con retraso
       m.trailAng += angDiff(m.trailAng, m.ang) * Math.min(1, dt * 3.2);

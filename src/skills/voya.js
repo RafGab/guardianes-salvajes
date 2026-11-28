@@ -153,9 +153,18 @@ function etherShadow(skill, lvl) {
   });
   skill.track({ kill: () => setTimeout(() => gh.dispose(), (life + 0.3) * 1000) });
 }
-// partida de cada salto: sombra, cuerpo que se deshace hacia atrás y destello (más fuerte en cada salto)
+// implosión: el espacio se cierra sobre el punto de partida (la SALIDA se distingue de la LLEGADA, que se abre)
+function etherImplode(skill, pos, r0, life = 0.3) {
+  const v2 = skill.v2;
+  if (!v2) return;
+  const sh = v2.shell(pos, { r: r0, color: ETHER.deep, rim: ETHER.white, opacity: 0.8, power: 3, core: 0.02, life, seg: 24 });
+  sh.onUpdate = (t, e) => { const k = Math.min(1, e); sh.mesh.scale.setScalar(Math.max(0.05, r0 * (1 - ease(k)))); sh.mat.uniforms.uOp.value = 0.8 * (1 - k * 0.6); };
+}
+// partida de cada salto: sombra, implosión, cuerpo que se deshace hacia atrás y destello (más fuerte en cada salto)
 function etherDepart(skill, lvl, bx, bz) {
   const p = skill.p, fx = skill.g.fx, c = p.pos;
+  etherImplode(skill, skill.center(0.5), 1.1 + 0.3 * lvl, 0.26);
+  skill._from = skill.center(0.5);
   skill.sfx('warp');
   skill.shake(0.06 + 0.03 * lvl);
   if (skill.g.playerHitT !== undefined) skill.g.playerHitT = Math.max(skill.g.playerHitT, 0.45); // en fase no se le puede golpear
@@ -165,9 +174,20 @@ function etherDepart(skill, lvl, bx, bz) {
   skill.vfx.ring(c.x, null, c.z, { r0: 0.3, r1: 2.2 + 0.5 * lvl, dur: 0.35, color: lvl === 3 ? ETHER.white : ETHER.sky, opacity: 0.8 });
   skill.vfx.orb(skill.center(0.5), { r: 0.4 + 0.06 * lvl, color: ETHER.sky, opacity: 0.55, life: 0.18, grow: 2 });
 }
+// estela de luz que une la salida y la llegada + columna de luz donde se rematerializa (cámara: zoom de velocidad)
+function etherStreak(skill, lvl) {
+  const v2 = skill.v2, p = skill.p;
+  if (!v2) return;
+  const to = skill.center(0.5);
+  if (skill._from && skill._from.distanceTo(to) > 0.5) v2.beam(skill._from, to, { r: 0.08 + 0.06 * lvl, color: lvl === 3 ? ETHER.white : ETHER.sky, opacity: 0.75, life: 0.3 + 0.08 * lvl });
+  const g = V(p.pos.x, p.pos.y, p.pos.z);
+  v2.beam(g, V(g.x, g.y + p.H * (1.6 + 0.4 * lvl), g.z), { r: 0.18 + 0.08 * lvl, color: ETHER.white, opacity: 0.8, life: 0.22 + 0.06 * lvl });
+  skill.g.chase.fovKick = Math.max(skill.g.chase.fovKick, 9 + 3 * lvl);
+}
 // reaparición normal (saltos 1 y 2)
 function etherArrive(skill, lvl) {
   const c = skill.p.pos;
+  etherStreak(skill, lvl);
   skill.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: 4.4 + 0.6 * lvl, dur: 0.5, color: ETHER.sky, opacity: 0.9 });
   skill.vfx.ring(c.x, null, c.z, { r0: 0.2, r1: 3 + 0.4 * lvl, dur: 0.4, color: lvl > 1 ? SILVER : ETHER.gold, opacity: 0.55 });
   etherWave(skill, skill.center(0.5), 3.4 + 0.5 * lvl, 0.45);
@@ -180,6 +200,11 @@ function etherArrive(skill, lvl) {
 // EXPLOSIÓN DE ÉTER: culminación de los tres saltos encadenados
 function etherBurst(skill) {
   const p = skill.p, c = p.pos, fx = skill.g.fx, ctr = skill.center(0.5);
+  etherStreak(skill, 3);
+  // acento de cine: destello azul blanco en toda la pantalla (muy breve, sin pausar el juego)
+  if (skill.v2 && skill.v2.ambience) skill.v2.ambience({ color: '#d8e6ff', alpha: 0.32, blend: 'screen', dur: 0.4, fin: 0.04, fout: 0.32 });
+  // salida espectacular: aura de Éter que envuelve a Voya y se apaga mientras sigue corriendo
+  if (skill.v2) { const au = skill.v2.shell(ctr, { r: p.H * 0.75, color: ETHER.sky, rim: ETHER.white, opacity: 0.55, power: 2.4, core: 0, life: 0.8, seg: 28 }); au.onUpdate = (t, e) => { au.mesh.position.copy(skill.center(0.5)); au.mesh.scale.set(p.H * 0.6, p.H * 0.8, p.H * 0.6); au.mat.uniforms.uOp.value = 0.55 * (1 - Math.min(1, e)); }; }
   // onda radial y anillos blancos y plateados a ras de suelo
   skill.vfx.ring(c.x, null, c.z, { r0: 0.5, r1: 9.5, dur: 0.7, color: ETHER.white, opacity: 0.95 });
   skill.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: 7, dur: 0.55, color: SILVER, opacity: 0.8 });
@@ -633,6 +658,89 @@ export class SaturnCrownSkill extends Skill {
    ONDA      · el espacio se libera en una poderosa onda de energía dimensional: gran daño y empuje en el radio.
    Todas las poses mueven el esqueleto (setBones).
    ====================================================================== */
+/* ---------- POZO GRAVITATORIO: el suelo se hunde en un embudo (rejilla del espacio-tiempo curvada) ----------
+   Disco subdividido cuyo centro baja según uDepth (forma de pozo gaussiano) con una rejilla polar luminosa,
+   ondas gravitacionales que viajan hacia fuera (uWaves) y un rebote al soltar (uDepth negativo). */
+function gravityWell(R, ground = null) {
+  // disco con muchos anillos (curvatura suave) que se adapta al relieve del terreno (ground(dx, dz) = altura relativa)
+  const g2 = new THREE.RingGeometry(0.02, R, 96, 40); g2.rotateX(-Math.PI / 2);
+  if (ground) { const pa = g2.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, ground(pa.getX(i), pa.getZ(i)) + 0.07); pa.needsUpdate = true; }
+  const pos = null;
+  const U = { uT: { value: 0 }, uDepth: { value: 0 }, uR: { value: R }, uOp: { value: 0 }, uWave: { value: 0 }, uA: { value: new THREE.Color(ETHER.deep) }, uB: { value: new THREE.Color(ETHER.sky) } };
+  const mat = new THREE.ShaderMaterial({
+    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: `uniform float uDepth; uniform float uR; varying vec2 vP; varying float vD;
+      void main(){ vec3 p = position; float r = length(p.xz) / uR; float w = exp(-r * r * 6.0); vP = p.xz; vD = w * max(uDepth, 0.0); // (el pozo no puede bajar del suelo: la curvatura se dibuja en la rejilla)
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+    fragmentShader: `uniform float uT; uniform float uR; uniform float uOp; uniform float uWave; uniform float uDepth; uniform vec3 uA; uniform vec3 uB; varying vec2 vP; varying float vD;
+      void main(){ float r = length(vP) / uR, a = atan(vP.y, vP.x);
+        // ESPACIO CURVADO: los anillos se apiñan hacia el centro y los radios se retuercen en espiral (cuanto más
+        // profundo el pozo, más), como la rejilla del espacio-tiempo deformada por una masa
+        float rr = pow(r, 1.0 + max(uDepth, -0.6) * 0.9);
+        float tw = a + max(uDepth, 0.0) * (1.0 - r) * 2.4 + uT * 0.2 * uDepth;
+        float rings = smoothstep(0.38, 0.47, abs(fract(rr * 8.0 - uT * 0.45 * sign(uDepth + 0.001)) - 0.5));
+        float spokes = smoothstep(0.4, 0.48, abs(fract(tw / 6.2831853 * 18.0) - 0.5)) * smoothstep(0.04, 0.2, r);
+        float grid = max(rings, spokes) * (0.35 + 0.65 * vD);
+        float wave = 0.0; for (int i = 0; i < 3; i++) { float k = fract(uWave + float(i) / 3.0); wave += smoothstep(0.04, 0.0, abs(r - k)) * (1.0 - k); }
+        float edge = smoothstep(1.0, 0.7, r);
+        // sobre cualquier suelo: el embudo se oscurece hacia el centro (sombra del pozo) y la rejilla brilla encima
+        vec3 c = mix(uA * 0.25, uB * 1.4, grid * (0.4 + 0.6 * vD)) + uB * wave * 1.6 + vec3(1.0) * pow(vD, 8.0) * 0.5;
+        float al = clamp(exp(-r * r * 6.0) * 0.6 * clamp(uDepth, 0.0, 1.5) + grid * 0.85 + wave * 0.9, 0.0, 1.0);
+        gl_FragColor = vec4(c, al * edge * uOp); }`,
+  });
+  const m = new THREE.Mesh(g2, mat); m.renderOrder = 3; m.userData.own = true; m.frustumCulled = false;
+  void pos;
+  return { m, U, dispose() { g2.dispose(); mat.dispose(); } };
+}
+// LENTE GRAVITATORIA: esfera de refracción real (el fondo se ve curvado a través de ella) con un tinte de Éter
+function gravityLens() {
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0xdfe8ff, metalness: 0, roughness: 0.02, transmission: 1, thickness: 2.4, ior: 1.75, attenuationColor: new THREE.Color(0x3a5cff), attenuationDistance: 3.5, specularIntensity: 1, envMapIntensity: 1.2, transparent: true, opacity: 1 });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat); m.userData.own = true; m.renderOrder = 6;
+  return { m, mat, dispose() { m.geometry.dispose(); mat.dispose(); } };
+}
+/* ---------- ESCUDO HEXAGONAL DE REGENERACIÓN ----------
+   Esfera de celdas hexagonales que se forman una a una de abajo arriba (uForm), con ondas de energía que recorren la
+   superficie, borde fresnel, pulsos de vida (uPulse) y disolución en celdas al terminar (uForm → 0). */
+function hexShield() {
+  const U = { uT: { value: 0 }, uForm: { value: 0 }, uPulse: { value: 0 }, uOp: { value: 1 }, uA: { value: new THREE.Color(ETHER.blue) }, uB: { value: new THREE.Color(ETHER.white) }, uG: { value: new THREE.Color(ETHER.gold) } };
+  const mat = new THREE.ShaderMaterial({
+    uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vL; void main(){ vL = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uT; uniform float uForm; uniform float uPulse; uniform float uOp; uniform vec3 uA; uniform vec3 uB; uniform vec3 uG; varying vec3 vN; varying vec3 vV; varying vec3 vL;
+      float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float hexD(vec2 p){ p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.732))), p.x); }
+      void main(){
+        vec3 n = normalize(vL); float lat = asin(clamp(n.y, -1.0, 1.0)), lon = atan(n.z, n.x);
+        vec2 uv = vec2(lon * 2.6, lat * 3.0) * 1.6;
+        vec2 s = vec2(1.0, 1.732), hh = s * 0.5; vec2 g1 = mod(uv, s) - hh, g2 = mod(uv - hh, s) - hh; vec2 g = dot(g1, g1) < dot(g2, g2) ? g1 : g2;
+        vec2 cid = uv - g; float rnd = h21(floor(cid * 3.1));
+        float edgeL = smoothstep(0.42, 0.49, hexD(g));
+        // formación: cada celda aparece cuando el frente (de abajo arriba, con desorden) la alcanza
+        float front = uForm * 1.35 - (n.y * 0.5 + 0.5) - rnd * 0.3;
+        float on = smoothstep(0.0, 0.06, front);
+        float spark = smoothstep(0.12, 0.0, abs(front)) * step(0.001, uForm);
+        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+        float band = smoothstep(0.92, 1.0, sin(n.y * 9.0 - uT * 4.0) * 0.5 + 0.5); // onda que recorre la superficie
+        float pulse = uPulse * (0.5 + 0.5 * sin(uT * 7.0 - n.y * 4.0));
+        float cell = 0.06 + 0.1 * rnd * (0.5 + 0.5 * sin(uT * 3.0 + rnd * 20.0));
+        vec3 c = mix(uA, uB, edgeL * 0.6 + band * 0.4) * (edgeL * 0.9 + cell + band * 0.5 + fres * 0.8) + uG * pulse * edgeL * 0.6 + uB * spark * 1.5;
+        float a = (edgeL * 0.55 + cell + band * 0.3 + fres * 0.6 + pulse * 0.2) * on + spark;
+        gl_FragColor = vec4(c * uOp, clamp(a * uOp, 0.0, 1.0));
+      }`,
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), mat); m.userData.own = true; m.renderOrder = 7;
+  return { m, U, dispose() { m.geometry.dispose(); mat.dispose(); } };
+}
+// cruces de vida que suben (lectura clara de la regeneración)
+let _crossTex = null;
+function crossTex() {
+  if (_crossTex) return _crossTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(160,200,255,0)');
+  x.fillStyle = g; x.fillRect(22, 6, 20, 52); x.fillRect(6, 22, 52, 20);
+  _crossTex = new THREE.CanvasTexture(c); return _crossTex;
+}
+
 const ROCK_GEOS = [new THREE.IcosahedronGeometry(1, 0), new THREE.DodecahedronGeometry(1, 0), new THREE.OctahedronGeometry(1, 0)];
 export class GravityRiftSkill extends Skill {
   begin() {
@@ -661,7 +769,15 @@ export class GravityRiftSkill extends Skill {
     const c = this.c;
     this.armK = 0; this.fist = 0; this.held = new Map(); this.rocks = [];
     // LENTE: esfera oscura con borde de luz (el espacio curvado) + núcleo
-    this.lens = this.v2.shell(c, { r: 0.1, color: ETHER.deep, rim: ETHER.sky, opacity: 0.85, power: 1.6, core: 0.22, additive: false, life: 99, seg: 40 });
+    this.lens = this.v2.shell(c, { r: 0.1, color: ETHER.deep, rim: ETHER.sky, opacity: 0.3, power: 1.6, core: 0.22, additive: false, life: 99, seg: 40 });
+    // LENTE DE REFRACCIÓN: a través de ella el escenario se ve curvado (distorsión real del espacio)
+    this.glass = gravityLens(); this.glass.m.position.copy(c); this.glass.m.scale.setScalar(0.01); this.prop(this.glass.m);
+    this.track({ kill: () => this.glass.dispose() });
+    // POZO: el suelo se hunde en un embudo de rejilla (el espacio-tiempo curvado por la masa)
+    const gy0 = this.gy(c.x, c.z);
+    this.well = gravityWell(this.def.radius * 1.6, (dx, dz) => this.gy(c.x + dx, c.z + dz) - gy0); this.well.m.position.set(c.x, gy0, c.z); this.prop(this.well.m);
+    this.track({ kill: () => this.well.dispose() });
+    this.depth = 0; this.wv = 0;
     this.halo = this.v2.shell(c, { r: 0.1, color: ETHER.violet, rim: ETHER.white, opacity: 0.6, power: 3.5, core: 0, life: 99, seg: 40 });
     this.track({ kill: () => { this.lens.kill(); this.halo.kill(); } });
     this.light = new THREE.PointLight(ETHER.blue, 0, 12, 1.6); this.light.position.copy(c); this.prop(this.light);
@@ -702,9 +818,22 @@ export class GravityRiftSkill extends Skill {
     }
   }
   // la lente del espacio curvado: tamaño, ondas y grietas de luz
+  // pozo gravitatorio: profundidad, ondas que salen y polvo que gira hacia el centro
+  drawWell(dt, depth, op, waveSpd = 0.5) {
+    const c = this.c, U = this.well.U;
+    this.depth += (depth - this.depth) * Math.min(1, dt * 7);
+    this.wv += dt * waveSpd;
+    U.uT.value = this.t; U.uDepth.value = this.depth; U.uWave.value = this.wv; U.uOp.value = op;
+    if (op > 0.2 && Math.random() < 0.9) {
+      const a = rnd(0, TAU), r = rnd(1.5, this.def.radius * 1.4), gx = c.x + Math.cos(a) * r, gz = c.z + Math.sin(a) * r, gy = this.gy(gx, gz) + 0.15;
+      const tx = -Math.sin(a), tz = Math.cos(a), sp = 2 + 2 * this.depth;
+      this.g.fx.spark.emit(gx, gy, gz, (c.x - gx) * 0.9 + tx * sp, 0.2, (c.z - gz) * 0.9 + tz * sp, rnd(0.5, 0.9), 0.06, 0.02, Math.random() < 0.6 ? ETHER.sky : 0xb8b0a0, ETHER.deep, 1, 0, 0, 1);
+    }
+  }
   drawLens(dt, size, wob = 1) {
     const c = this.c, t = this.t;
     this.lens.mesh.position.copy(c); this.halo.mesh.position.copy(c);
+    this.glass.m.position.copy(c); this.glass.m.scale.setScalar(Math.max(0.01, size * 1.25 * (1 + 0.04 * Math.sin(t * 7) * wob)));
     const s = size * (1 + 0.05 * Math.sin(t * 9) * wob);
     this.lens.mesh.scale.set(s, s * (1 + 0.04 * Math.sin(t * 13)), s);
     this.halo.mesh.scale.setScalar(s * 1.35);
@@ -729,11 +858,14 @@ export class GravityRiftSkill extends Skill {
   tickReach(dt, k) {
     this.armK = ease(Math.min(1, k * 1.6));
     this.drawLens(dt, ease(k) * 0.9);
+    this.drawWell(dt, 0.35 * ease(k), ease(k), 0.3); // anticipación: el suelo empieza a ceder
+    // la energía converge en su palma antes de soltarla
+    if (Math.random() < 0.8) { const h = this.hand(), a = rnd(0, TAU), r = rnd(0.6, 1.4), s = V(h.x + Math.cos(a) * r, h.y + rnd(-0.5, 0.7), h.z + Math.sin(a) * r); this.g.fx.spark.emit(s.x, s.y, s.z, (h.x - s.x) * 4, (h.y - s.y) * 4, (h.z - s.z) * 4, 0.25, 0.05, 0.02, ETHER.white, ETHER.blue, 1, 0, 0, 1); }
     // un hilo de Éter une la palma con la distorsión
     if (Math.random() < 0.7) this.vfx.bolt(this.hand(), this.c, { color: ETHER.sky, life: 0.08, jag: 0.25, segs: 8 });
     if (Math.random() < 0.9) cosmic(this.g, this.hand(), 1, 0.8, 0.1);
   }
-  enterGravity() { this.sfx('rumble'); this.shake(0.12); for (const r of this.rocks) r.m.visible = true; }
+  enterGravity() { this.sfx('rumble'); this.shake(0.18); for (const r of this.rocks) r.m.visible = true; const c = this.c; this.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: this.def.radius * 1.4, dur: 0.5, color: ETHER.sky, opacity: 0.8 }); }
   // atrapa y eleva a los enemigos ligeros (los jefes, demasiado pesados, solo quedan frenados y reciben el daño)
   holdTargets(dt, k) {
     const d = this.def, c = this.c;
@@ -756,6 +888,8 @@ export class GravityRiftSkill extends Skill {
     const d = this.def, c = this.c;
     this.armK = 1;
     this.drawLens(dt, 0.9 + 0.1 * Math.sin(this.t * 5));
+    this.drawWell(dt, 1 + 0.12 * Math.sin(this.t * 6), 1, 0.55);
+    if (Math.random() < dt * 3) this.shake(0.05); // la presión hace vibrar el suelo
     this.holdTargets(dt, k);
     // daño continuo de la gravedad
     this.zapT -= dt;
@@ -782,6 +916,7 @@ export class GravityRiftSkill extends Skill {
     this.fist = e;
     // el espacio se comprime: la lente se encoge y brilla, todo cae hacia el centro
     this.drawLens(dt, lerp(0.9, 0.3, e), 2);
+    this.drawWell(dt, 1 + 0.8 * e, 1, 1.2); // compresión: el pozo se hunde más
     this.lens.mat.uniforms.uOp.value = 0.85 + 0.15 * e;
     this.rocks.forEach((r, i) => { r.m.position.lerpVectors(this.from[i], c, e * 0.85); r.m.rotation.x += dt * 12; r.m.scale.multiplyScalar(1 - dt * 0.6); });
     for (const [t, h] of this.held) { if (t.dead || t.heavy) continue; t.liftY = h.lift * (1 - 0.4 * e); this.combat.pull(t, c, 6, 0.1); }
@@ -810,11 +945,13 @@ export class GravityRiftSkill extends Skill {
     this.drop = [...this.held.keys()].map((t) => ({ t, y: t.liftY || 0 }));
     this.held.clear();
     this.flying = this.rocks.map((r) => ({ r, v: V(rnd(-1, 1), rnd(0.3, 1.2), rnd(-1, 1)).normalize().multiplyScalar(rnd(9, 15)) }));
-    this.lens.mesh.visible = false; this.halo.mesh.visible = false;
+    this.lens.mesh.visible = false; this.halo.mesh.visible = false; this.glass.m.visible = false;
+    this.depth = -0.7; // el espacio rebota al soltarse
     void gy; void p;
   }
   tickWave(dt, k) {
     this.armK = 1 - ease(k); this.fist = 1 - ease(k);
+    this.drawWell(dt, 0, 1 - k, 2.2);
     for (const o of this.drop) { if (!o.t.dead) o.t.liftY = o.y * (1 - ease(Math.min(1, k * 3))); }
     for (const f of this.flying) { f.v.y -= 22 * dt; f.r.m.position.addScaledVector(f.v, dt); f.r.m.rotation.x += dt * 9; f.r.m.scale.multiplyScalar(Math.max(0, 1 - dt * 2.2)); }
     this.R.g.scale.setScalar(Math.max(0.01, (1 - k) * 2.8)); this.R.U.uK.value = 1 - k; this.R.U.uFlash.value = 1 - k;
@@ -883,6 +1020,16 @@ export class LegendaryRegenSkill extends Skill {
     const c = this.center(0.5);
     this.field = this.v2.shell(c, { r: 0.1, color: ETHER.blue, rim: ETHER.sky, opacity: 0.55, power: 2.2, core: 0.05, life: 99, seg: 40 });
     this.track({ kill: () => this.field.kill() });
+    // ESCUDO HEXAGONAL que se forma celda a celda + anillos de escaneo que recorren su cuerpo + cruces de vida
+    this.hex = hexShield(); this.prop(this.hex.m); this.track({ kill: () => this.hex.dispose() });
+    this.scanMat = new THREE.MeshBasicMaterial({ color: ETHER.sky, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    this.scanGeo = new THREE.TorusGeometry(1, 0.025, 6, 64);
+    this.scans = [0, 1].map(() => { const m = new THREE.Mesh(this.scanGeo, this.scanMat); m.rotation.x = Math.PI / 2; m.userData.own = true; this.prop(m); return m; });
+    this.track({ kill: () => { this.scanMat.dispose(); this.scanGeo.dispose(); } });
+    this.crossMat = new THREE.SpriteMaterial({ map: crossTex(), color: 0xd8ffe8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    this.track({ kill: () => this.crossMat.dispose() });
+    this.crosses = []; this.crossT = 0;
+    this.track({ kill: () => { for (const o of this.crosses) this.vfx.group.remove(o.sp); this.crosses.length = 0; } });
     this.R = saturnRing({ inner: 0.86, opacity: 0.75 }); this.prop(this.R.g); this.track({ kill: () => this.R.dispose() });
     this.bar = holoBar(); this.prop(this.bar.s); this.track({ kill: () => this.bar.dispose() });
     this.light = new THREE.PointLight(ETHER.sky, 0, 7, 1.8); this.prop(this.light);
@@ -902,7 +1049,17 @@ export class LegendaryRegenSkill extends Skill {
     const c = this.center(0.5), R = this.rad, t = this.t;
     this.field.mesh.position.copy(c);
     this.field.mesh.scale.set(R * size * 0.75, R * size * (1.05 + 0.02 * Math.sin(t * 5)), R * size * 0.75);
-    this.field.mat.uniforms.uOp.value = (0.35 + 0.45 * this.glow) * Math.min(1, size);
+    this.field.mat.uniforms.uOp.value = (0.12 + 0.2 * this.glow) * Math.min(1, size); // brillo que envuelve el cuerpo
+    this.hex.m.position.copy(c); this.hex.m.scale.set(R * 0.82, R * 1.1, R * 0.82);
+    this.hex.U.uT.value = t; this.hex.U.uPulse.value = this.glow;
+    // anillos de escaneo: suben por el cuerpo una y otra vez (la regeneración recorre a Voya)
+    const p = this.p;
+    this.scans.forEach((m, i) => { const u = (t * 0.9 + i * 0.5) % 1; m.position.set(p.pos.x, p.pos.y + u * p.H * 1.05, p.pos.z); m.scale.setScalar(R * 0.55 * (0.9 + 0.2 * Math.sin(u * Math.PI))); });
+    this.scanMat.opacity = Math.min(1, size) * (0.35 + 0.5 * this.glow);
+    // cruces de vida que suben y se desvanecen
+    this.crossT -= dt;
+    if (this.crossT <= 0 && size > 0.5 && this.healing) { this.crossT = 0.22; const sp = new THREE.Sprite(this.crossMat); const a = rnd(0, TAU); sp.position.set(p.pos.x + Math.cos(a) * 0.5, p.pos.y + rnd(0.3, p.H), p.pos.z + Math.sin(a) * 0.5); sp.scale.setScalar(0.22); sp.userData.own = true; this.vfx.group.add(sp); this.crosses.push({ sp, t: 0 }); }
+    this.crosses = this.crosses.filter((o) => { o.t += dt; o.sp.position.y += dt * 0.9; o.sp.material.opacity = 1; o.sp.scale.setScalar(0.22 * (1 - o.t)); if (o.t >= 1) { this.vfx.group.remove(o.sp); return false; } return true; });
     this.field.mat.uniforms.uRim.value.setHex(ETHER.sky).lerp(new THREE.Color(ETHER.white), this.glow * 0.6);
     this.R.g.position.copy(c).add(V(0, -this.p.H * 0.3 + this.p.H * 0.6 * (0.5 + 0.5 * Math.sin(t * 1.6)), 0)); // el anillo recorre el cuerpo arriba y abajo
     this.R.g.rotation.set(0.12 * Math.sin(t * 1.1), t * 0.8, 0.1 * Math.cos(t * 1.4));
@@ -929,6 +1086,7 @@ export class LegendaryRegenSkill extends Skill {
   }
   tickOn(dt, k) {
     this.openK = ease(k); this.glow = 0;
+    this.hex.U.uForm.value = ease(k); // las celdas se encienden de abajo arriba
     this.place(dt, ease(k));
     this.bar.s.material.opacity = k;
     this.bar.draw(this.hpPct(), this.t);
@@ -944,6 +1102,7 @@ export class LegendaryRegenSkill extends Skill {
     }
     this.openK = 1;
     this.glow = this.hpPct();
+    this.healing = true; this.hex.U.uForm.value = 1;
     this.place(dt, 1);
     this.bar.s.material.opacity = 1;
     this.bar.draw(this.hpPct(), this.t);
@@ -965,6 +1124,9 @@ export class LegendaryRegenSkill extends Skill {
     this.glow = 1;
   }
   tickDone(dt, k) {
+    this.healing = false;
+    this.hex.U.uForm.value = 1 - ease(k); // el escudo se deshace en celdas de arriba abajo
+    if (Math.random() < 0.8 * (1 - k)) { const c = this.center(0.5), a = rnd(0, TAU), b = rnd(-1, 1), R = this.rad; this.g.fx.spark.emit(c.x + Math.cos(a) * R * 0.8, c.y + b * R, c.z + Math.sin(a) * R * 0.8, Math.cos(a), 1.5, Math.sin(a), 0.6, 0.06, 0.02, ETHER.white, ETHER.blue, 1, 0, 0, 1); }
     this.openK = 1 - ease(k);
     this.glow = 1 - k;
     this.place(dt, 1 - ease(k));

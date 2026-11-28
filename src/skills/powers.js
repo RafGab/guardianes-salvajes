@@ -1095,6 +1095,92 @@ export function aimShow(sk, range, r, color) {
 export function aimHide(sk) {
   for (const k of ['aimStrip', 'aimDisc']) if (sk[k]) { sk[k].kill(); sk[k] = null; }
 }
+/* ---------- SOL DEL SOLSTICIO (Kyra) ----------
+   Sol con volumen y capas: NÚCLEO de plasma (granulación que hierve, manchas brillantes y oscurecimiento del borde),
+   CORONA en dos capas que fluye, LLAMARADAS y FILAMENTOS que se retuercen a su alrededor (billboard), anillos de
+   plasma inclinados que giran, DESTELLO de lente y ONDAS DE CALOR con refracción real del fondo (calima).
+   mesh = grupo (la habilidad lo mueve y lo escala como antes). */
+const SUN_NOISE = `
+  float sh21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh21(i), sh21(i + vec2(1, 0)), f.x), mix(sh21(i + vec2(0, 1)), sh21(i + vec2(1, 1)), f.x), f.y); }
+  float sfbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * sn(p); p = p * 2.07 + 3.1; a *= 0.5; } return v; }`;
+class SolarSun {
+  constructor(cam) {
+    this.cam = cam; this.t = 0; this.k = 0; this.flash = 0;
+    this.mesh = new THREE.Group(); this.mesh.userData.own = true;
+    this.U = { uT: { value: 0 }, uK: { value: 0 }, uFlash: { value: 0 } };
+    const U = this.U;
+    // NÚCLEO: plasma con granulación animada y borde oscurecido (sensación de esfera con volumen)
+    this.coreMat = new THREE.ShaderMaterial({ uniforms: U, toneMapped: false,
+      vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vL; void main(){ vL = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform float uT; uniform float uK; uniform float uFlash; varying vec3 vN; varying vec3 vV; varying vec3 vL; ${SUN_NOISE}
+        void main(){ vec3 n = normalize(vL); vec2 uv = vec2(atan(n.z, n.x) * 1.6, n.y * 2.4);
+          float g = sfbm(uv * 3.0 + vec2(uT * 0.25, -uT * 0.18)); float cells = sfbm(uv * 9.0 - uT * 0.6);
+          float spots = smoothstep(0.72, 0.9, sfbm(uv * 2.0 + uT * 0.1));
+          float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0); float limb = pow(mu, 0.45);
+          vec3 c = mix(vec3(0.95, 0.25, 0.02), vec3(1.0, 0.62, 0.16), g) * (0.65 + 0.6 * cells) + vec3(1.0, 0.9, 0.6) * spots * 0.6;
+          c *= mix(0.45, 1.25, limb) * (0.85 + 0.55 * uK); c += uFlash * 2.0;
+          gl_FragColor = vec4(c, 1.0); }` });
+    this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), this.coreMat);
+    // CORONA: dos capas aditivas con fresnel y plasma que fluye hacia fuera
+    this.coronaMats = [1.35, 1.8].map((s, i) => new THREE.ShaderMaterial({ uniforms: { ...U, uS: { value: i } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide, toneMapped: false,
+      vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vL; void main(){ vL = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform float uT; uniform float uK; uniform float uS; uniform float uFlash; varying vec3 vN; varying vec3 vV; varying vec3 vL; ${SUN_NOISE}
+        void main(){ vec3 n = normalize(vL); float mu = abs(dot(normalize(vN), normalize(vV)));
+          float flow = sfbm(vec2(atan(n.z, n.x) * 2.0 + uS * 3.0, n.y * 3.0 - uT * (0.5 + uS * 0.3)));
+          float a = pow(mu, 1.6 + uS) * (0.45 + 0.55 * flow) * (0.5 + 0.5 * uK) * (uS > 0.5 ? 0.45 : 0.85) + uFlash * mu;
+          gl_FragColor = vec4(mix(vec3(1.0, 0.45, 0.05), vec3(1.0, 0.85, 0.4), flow) * a * 1.6, a); }` }));
+    this.coronas = this.coronaMats.map((m, i) => { const o = new THREE.Mesh(new THREE.SphereGeometry(i ? 1.8 : 1.35, 40, 28), m); o.renderOrder = 8; return o; });
+    // LLAMARADAS + FILAMENTOS + rayos (plano que mira a la cámara)
+    this.flareMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uT; uniform float uK; uniform float uFlash; varying vec2 vUv; ${SUN_NOISE}
+        void main(){ vec2 q = (vUv - 0.5) * 2.0; float r = length(q) * 4.0, a = atan(q.y, q.x);
+          // prominencias: lenguas de plasma que salen del borde y se retuercen
+          float prom = sfbm(vec2(a * 3.0 + sin(uT * 0.5) * 0.5, r * 1.3 - uT * 0.9));
+          float tongue = smoothstep(0.55, 0.85, prom) * smoothstep(2.4, 1.0, r) * smoothstep(0.95, 1.1, r);
+          // filamentos finos que giran alrededor
+          float fil = pow(abs(sin(a * 7.0 + r * 2.0 - uT * 1.2 + prom * 4.0)), 30.0) * smoothstep(3.0, 1.1, r) * smoothstep(0.95, 1.2, r);
+          // rayos largos y halo
+          float rays = pow(abs(sin(a * 6.0 + uT * 0.15)), 18.0) * exp(-max(r - 1.0, 0.0) * 0.9) * 0.6 + pow(abs(sin(a * 11.0 - uT * 0.1)), 40.0) * exp(-max(r - 1.0, 0.0) * 0.6) * 0.5;
+          float halo = exp(-max(r - 0.9, 0.0) * 1.8) * 0.5;
+          float v = (tongue * 1.2 + fil * 0.9 + rays + halo) * (0.35 + 0.65 * uK) + uFlash * exp(-r * 0.5) * 1.5;
+          v *= smoothstep(4.0, 3.2, r);
+          gl_FragColor = vec4(mix(vec3(1.0, 0.4, 0.05), vec3(1.0, 0.9, 0.55), smoothstep(0.0, 1.2, v)) * v, v); }` });
+    this.flare = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), this.flareMat); this.flare.renderOrder = 9;
+    // destello de lente: estela anamórfica horizontal
+    this.glintMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uK; uniform float uFlash; uniform float uT; varying vec2 vUv;
+        void main(){ vec2 q = vUv - 0.5; float s = exp(-pow(q.y * 60.0, 2.0)) * exp(-abs(q.x) * 4.0) + exp(-pow(q.x * 60.0, 2.0)) * exp(-abs(q.y) * 7.0) * 0.5;
+          float v = s * (0.25 + 0.5 * uK + 0.15 * sin(uT * 3.0)) + uFlash * s * 2.0; gl_FragColor = vec4(vec3(1.0, 0.85, 0.6) * v, v); }` });
+    this.glint = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), this.glintMat); this.glint.renderOrder = 10;
+    // anillos de plasma inclinados que giran (campo magnético del sol)
+    this.loopMat = new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    this.loopGeo = new THREE.TorusGeometry(1.55, 0.025, 6, 90);
+    this.loops = [0, 1, 2].map((i) => { const m = new THREE.Mesh(this.loopGeo, this.loopMat); m.rotation.set(0.6 + i * 0.9, i * 1.3, 0.3 * i); m.scale.setScalar(1 + i * 0.18); return m; });
+    // ONDAS DE CALOR: capa de refracción real (el fondo tiembla alrededor del sol)
+    this.hazeMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.0, transmission: 1, thickness: 0.5, ior: 1.1, transparent: true, depthWrite: false, opacity: 1, specularIntensity: 0, envMapIntensity: 0 });
+    this.haze = new THREE.Mesh(new THREE.SphereGeometry(2.3, 32, 20), this.hazeMat); this.haze.renderOrder = 7;
+    this.mesh.add(this.haze, this.core, ...this.coronas, ...this.loops, this.flare, this.glint);
+    this.mesh.traverse((o) => { o.userData.own = true; o.castShadow = false; o.frustumCulled = false; });
+  }
+  update(dt, k) {
+    this.t += dt; this.k = k; this.flash = Math.max(0, this.flash - dt * 3);
+    const U = this.U; U.uT.value = this.t; U.uK.value = k; U.uFlash.value = this.flash;
+    this.core.rotation.y += dt * 0.25;
+    this.loops.forEach((m, i) => { m.rotation.z += dt * (0.6 + i * 0.35) * (i % 2 ? -1 : 1); m.rotation.x += dt * 0.15; });
+    this.loopMat.opacity = 0.25 + 0.45 * k;
+    if (this.cam) { this.flare.quaternion.copy(this.cam.quaternion); this.glint.quaternion.copy(this.cam.quaternion); }
+    this.flare.rotation.z += 0; // la orientación sigue a la cámara
+    this.haze.scale.setScalar(1 + 0.04 * Math.sin(this.t * 9));
+  }
+  dispose() {
+    for (const o of [this.core, ...this.coronas, this.flare, this.glint, this.haze]) { o.geometry.dispose(); o.material.dispose(); }
+    this.loopGeo.dispose(); this.loopMat.dispose();
+  }
+}
+
 export class SolsticeSkill extends Skill {
   begin() { this.start(); return true; }
   build() {
@@ -1135,6 +1221,7 @@ export class SolsticeSkill extends Skill {
     const x = lerp(a.x, b.x, e), z = lerp(a.z, b.z, e), y = lerp(a.y, b.y + 0.8, e) + Math.sin(k * Math.PI) * 1.6;
     this.ball.mesh.position.set(x, y, z);
     this.ball.mesh.scale.setScalar(this.ballS * (1 + 0.5 * k));
+    this.sunFx.update(dt, 1);
     this.pose.rx = 0.15; this.pose.dy = 0.6 * (1 - k * 0.3);
     if (Math.random() < 0.8) this.vfx.sparks(x, y, z, 0xffe080, 2, 1.4);
   }
@@ -1145,7 +1232,13 @@ export class SolsticeSkill extends Skill {
     // UN SOLO SOL: nace delante de ella y crece mientras acumula energía; es el mismo que después se lanza
     // (antes había además un sol en el cielo y una esfera solar alrededor de su cuerpo: ya no)
     this.sun = null; this.aura = null;
-    this.ball = this.track(this.v2.shell(this.sunPos(), { r: 0.2, color: 0xff8a10, rim: 0xffe070, opacity: 0.9, power: 1.6, core: 0.3, life: 0 }));
+    // EL SOL: núcleo de plasma, corona, llamaradas, filamentos, destello y calima (SolarSun)
+    this.sunFx = new SolarSun(this.g.chase && this.g.chase.camera);
+    this.sunFx.mesh.position.copy(this.sunPos()); this.sunFx.mesh.scale.setScalar(0.2);
+    this.prop(this.sunFx.mesh); this.track({ kill: () => this.sunFx.dispose() });
+    this.ball = { mesh: this.sunFx.mesh };
+    this.sunFx.flash = 0.8; // activación: destello y onda de energía
+    { const c = this.sunPos(); this.vfx.ring(c.x, null, c.z, { r0: 0.3, r1: 3.5, dur: 0.5, color: 0xffd060, opacity: 0.8 }); }
     this.ballS = 0.2;
     this.sfx('sun');
     this.rayA = 0;
@@ -1162,6 +1255,7 @@ export class SolsticeSkill extends Skill {
     this.ballS = 0.2 + 0.45 * ease(k) + 0.04 * Math.sin(this.t * 14);
     this.ball.mesh.position.copy(c);
     this.ball.mesh.scale.setScalar(this.ballS);
+    this.sunFx.update(dt, ease(k)); // anticipación → máxima intensidad mientras se contiene
     // rayos solares que giran a su alrededor
     this.rayA += dt * 2.5;
     if (Math.random() < 0.6) {
@@ -1175,7 +1269,9 @@ export class SolsticeSkill extends Skill {
     const d = this.def, p = this.at; // la expansión solar ocurre donde cae el sol lanzado (no alrededor de ella)
     this.shake(0.4); this.sfx('blast');
     this.g.chase.fovKick = 6;
-    if (this.ball) { this.ball.mesh.visible = false; }
+    // CULMINACIÓN: el sol estalla en un destello solar (se hincha y se apaga en un instante) y la pantalla se ilumina
+    this.sunFx.flash = 1.2; this.popT = 0;
+    if (this.v2.ambience) this.v2.ambience({ color: '#fff0c0', alpha: 0.45, blend: 'screen', dur: 0.55, fin: 0.03, fout: 0.5 });
     const bc = V(p.x, p.y + 0.8, p.z);
     this.dome = this.track(this.v2.shell(bc, { r: 1, color: 0xff7a10, rim: 0xfff0a0, opacity: 0.7, power: 1.6, core: 0.12, life: d.exec }));
     for (let i = 0; i < d.rays; i++) {
@@ -1195,6 +1291,13 @@ export class SolsticeSkill extends Skill {
   }
   tickBurst(dt, k) {
     const d = this.def;
+    // el sol se expande y se disipa en los primeros instantes de la explosión
+    if (this.sunFx && this.ball.mesh.visible) {
+      this.popT += dt; const e = Math.min(1, this.popT / 0.3);
+      this.ball.mesh.scale.setScalar(this.ballS * 1.5 * (1 + 2.2 * e));
+      this.sunFx.update(dt, 1 - e * 0.5);
+      if (e >= 1) this.ball.mesh.visible = false;
+    }
     this.p.evadeT = Math.max(this.p.evadeT, 0.15);
     this.pose.dy = 0.6; this.pose.rx = 0.15;
     this.dome.mesh.position.set(this.at.x, this.at.y + 0.6, this.at.z);
