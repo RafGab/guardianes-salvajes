@@ -22,6 +22,32 @@ const DUR = 52;
 const H = 10; // altura de cada personaje en el espacio 3D
 const IMG = '/img/intro/';
 // cara de cada guardián en su imagen (u, v desde arriba-izquierda) y escala relativa en la formación
+// ILUSTRACIONES HD ANIMADAS: en sus planos en solitario, Dona (fondo azul), Nilo (rojo), Ámbar (amarillo) y Jaglion
+// (naranja) aparecen con su ilustración original (carpeta «imagenes para crear 3D», recortada del fondo negro) y
+// cobran vida con una deformación suave por zonas: la cabeza mira y se ladea, las orejas se sacuden, la cola se mece
+// con su peso, las alas se abren y cierran un poco y el pecho respira. (Bada, Kyra y Kairo siguen como estaban.)
+const PNG_SHOT = { lira: 'dona_hd', nilo: 'nilo_hd', ambar: 'ambar_hd', jago: 'jago_hd' };
+// zonas en coordenadas de la imagen (u: izquierda→derecha, y: arriba→abajo). c: centro, r: radios (elipse de la zona),
+// p: punto de giro, bend: longitud de doblado (0 = giro rígido), kind: cómo se anima
+const PNG_ANIM = {
+  dona_hd: { breath: { c: [0.38, 0.36], r: 0.18, a: 0.012 }, zones: [
+    { kind: 'head', c: [0.36, 0.13], r: [0.32, 0.15], p: [0.36, 0.27], bend: 0, amp: 0.05 },
+    { kind: 'earL', c: [0.15, 0.05], r: [0.11, 0.07], p: [0.2, 0.1], bend: 0.08, amp: 0.16 },
+    { kind: 'earR', c: [0.55, 0.05], r: [0.11, 0.07], p: [0.5, 0.1], bend: 0.08, amp: 0.16 },
+    { kind: 'tail', c: [0.8, 0.7], r: [0.24, 0.18], p: [0.62, 0.66], bend: 0.28, amp: 0.12 } ] },
+  nilo_hd: { breath: { c: [0.5, 0.38], r: 0.2, a: 0.014 }, zones: [
+    { kind: 'head', c: [0.5, 0.13], r: [0.34, 0.16], p: [0.5, 0.29], bend: 0, amp: 0.06 },
+    { kind: 'earL', c: [0.2, 0.12], r: [0.08, 0.08], p: [0.27, 0.14], bend: 0.06, amp: 0.2 },
+    { kind: 'earR', c: [0.8, 0.12], r: [0.08, 0.08], p: [0.73, 0.14], bend: 0.06, amp: 0.2 },
+    { kind: 'tail', c: [0.15, 0.82], r: [0.22, 0.11], p: [0.37, 0.73], bend: 0.3, amp: 0.16 } ] },
+  ambar_hd: { breath: { c: [0.5, 0.27], r: 0.14, a: 0.012 }, zones: [
+    { kind: 'head', c: [0.5, 0.1], r: [0.18, 0.11], p: [0.5, 0.2], bend: 0, amp: 0.07 },
+    { kind: 'wingL', c: [0.16, 0.42], r: [0.22, 0.32], p: [0.36, 0.2], bend: 0.35, amp: 0.05 },
+    { kind: 'wingR', c: [0.84, 0.42], r: [0.22, 0.32], p: [0.64, 0.2], bend: 0.35, amp: 0.05 } ] },
+  jago_hd: { breath: { c: [0.45, 0.33], r: 0.18, a: 0.012 }, zones: [
+    { kind: 'head', c: [0.45, 0.12], r: [0.26, 0.14], p: [0.45, 0.25], bend: 0, amp: 0.05 },
+    { kind: 'tail', c: [0.85, 0.72], r: [0.2, 0.16], p: [0.7, 0.6], bend: 0.25, amp: 0.13 } ] },
+};
 const HERO = {
   lira: { face: [0.5, 0.235], s: 0.95 },
   nilo: { face: [0.5, 0.21], s: 0.9 },
@@ -32,6 +58,7 @@ const HERO = {
   jago: { face: [0.49, 0.155], s: 1.0 },
   kairo: { face: [0.42, 0.14], s: 1.05 },
   voya: { face: [0.5, 0.2], s: 1.0 }, // solo modelo 3D (no tiene ilustración en la intro)
+  dona_hd: { face: [0.36, 0.175], s: 0.95 }, nilo_hd: { face: [0.5, 0.15], s: 0.9 }, ambar_hd: { face: [0.5, 0.1], s: 1.06 }, jago_hd: { face: [0.45, 0.13], s: 1.0 },
 };
 const ORDER = ['nilo', 'halley', 'ambar', 'kyra', 'jago', 'kairo', 'lira'];
 const LINE = ['halley', 'kairo', 'kyra', 'jago', 'lira', 'ambar_grupo', 'nilo']; // plano final del grupo
@@ -87,7 +114,26 @@ float fbm(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a 
 // relief.js) + luz de contorno, barrido de luz y aparición (sin cambiar el diseño ni recolorear)
 const HERO_VS = `${RELIEF_VS_HEAD}
 varying vec2 vUv;
-void main(){ vUv = uv; ${RELIEF_VS_BODY} gl_Position = projectionMatrix * modelViewMatrix * vec4(rp, 1.0); }`;
+uniform float uAnim; uniform vec4 uRg[4]; uniform vec4 uRp[4]; uniform vec4 uBr; uniform float uAspU;
+// desplazamiento (en unidades de la imagen) de cada zona animada: giro alrededor de su punto, con caída suave en el
+// borde de la zona (nada se rompe ni se despega) y doblado progresivo para colas, orejas y alas
+vec2 animOff(vec2 q){
+  vec2 off = vec2(0.0); vec2 A = vec2(uAspU, 1.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 g = uRg[i]; vec4 pv = uRp[i];
+    if (g.z > 0.0) {
+      float w = 1.0 - smoothstep(0.55, 1.0, length((q - g.xy) / g.zw));
+      vec2 r = (q - pv.xy) * A; float dist = length(r);
+      float ang = pv.z * w * (pv.w > 0.0 ? clamp(dist / pv.w, 0.0, 1.0) : 1.0);
+      float c = cos(ang), s = sin(ang);
+      off += (vec2(c * r.x - s * r.y, s * r.x + c * r.y) - r) / A;
+    }
+  }
+  vec2 bd = (q - uBr.xy) / vec2(uBr.z / uAspU, uBr.z); float bw = 1.0 - smoothstep(0.3, 1.0, length(bd));
+  off += (q - uBr.xy) * uBr.w * bw;
+  return off;
+}
+void main(){ vUv = uv; ${RELIEF_VS_BODY} if (uAnim > 0.5) rp.xy += animOff(uv) * uSize; gl_Position = projectionMatrix * modelViewMatrix * vec4(rp, 1.0); }`;
 const HERO_FS = `${RELIEF_FS_HEAD}
 uniform sampler2D map; uniform vec2 uTexel; uniform float uExp; uniform float uAlpha; uniform float uRim; uniform vec3 uRimCol;
 uniform float uSweep; uniform vec3 uSweepCol; uniform float uFlash; uniform float uRefl; uniform float uReveal; uniform float uRevealOn; uniform float uGlint; varying vec2 vUv;
@@ -397,7 +443,7 @@ export class CinematicIntro {
     // texturas
     const loader = new THREE.TextureLoader();
     const load = (n) => new Promise((res) => loader.load(IMG + n + '.webp', (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; res(t); }, undefined, () => res(null)));
-    const names = [...ORDER, 'ambar_grupo', 'logo'];
+    const names = [...ORDER, 'ambar_grupo', 'logo', ...Object.values(PNG_SHOT)];
     const texs = await Promise.all(names.map(load));
     this.tex = {}; names.forEach((n, i) => { this.tex[n] = texs[i]; });
     // fondo pegado a la cámara (siempre llena el encuadre)
@@ -431,14 +477,20 @@ export class CinematicIntro {
     this.ring.position.set(0, 5, 0.5); this.scene.add(this.ring);
     // personajes (y su reflejo en el suelo)
     this.cards = {};
-    for (const n of [...ORDER, 'ambar_grupo', 'logo']) {
+    for (const n of [...ORDER, 'ambar_grupo', 'logo', ...Object.values(PNG_SHOT)]) {
       const t = this.tex[n]; if (!t) continue;
       const aspect = t.image.width / t.image.height;
+      const AN = PNG_ANIM[n];
+      const animU = { uAnim: { value: AN ? 1 : 0 }, uAspU: { value: aspect }, uBr: { value: new THREE.Vector4() },
+        uRg: { value: [0, 1, 2, 3].map((i) => { const z = AN && AN.zones[i]; return z ? new THREE.Vector4(z.c[0], 1 - z.c[1], z.r[0], z.r[1]) : new THREE.Vector4(0, 0, 0, 0); }) },
+        uRp: { value: [0, 1, 2, 3].map((i) => { const z = AN && AN.zones[i]; return z ? new THREE.Vector4(z.p[0], 1 - z.p[1], 0, z.bend) : new THREE.Vector4(); }) } };
+      if (AN) animU.uBr.value.set(AN.breath.c[0], 1 - AN.breath.c[1], AN.breath.r, 0);
       const mk = (refl) => {
         const u = { map: { value: t }, uTexel: { value: new THREE.Vector2(1 / t.image.width, 1 / t.image.height) }, uExp: { value: 0 }, uAlpha: { value: 1 }, uRim: { value: 0 }, uRimCol: { value: C('#fff') }, uSweep: { value: -2 }, uSweepCol: { value: C('#fff') }, uFlash: { value: 0 }, uRefl: { value: refl ? 0.22 : 0 }, uReveal: { value: 0 }, uRevealOn: { value: 0 }, uGlint: { value: -2 } };
         const w = n === 'logo' ? 18 : H * aspect, h = n === 'logo' ? 18 / aspect : H;
         // relieve 3D: la imagen se abomba según su silueta y recibe luz y sombra (el reflejo usa el mismo relieve)
         Object.assign(u, reliefUniforms(t, w, h, n === 'logo' ? 0.45 : 1.1, { size: 128, light: [-0.5, 0.55, 0.7], relief: 0.9 }));
+        Object.assign(u, animU); // zonas animadas (las mismas para la imagen y su reflejo)
         // LINCE (Lira): sin relieve 3D, se muestra con su imagen plana (el resto de la intro no cambia)
         if (n === 'lira') { u.uDepth.value = 0; u.uRelief.value = 0; }
         const geo = new THREE.PlaneGeometry(w, h, 110, 110); geo.translate(0, h / 2, 0);
@@ -448,7 +500,7 @@ export class CinematicIntro {
         return { m, u };
       };
       const main = mk(false), refl = n === 'logo' ? null : mk(true);
-      this.cards[n] = { main, refl, aspect, w: n === 'logo' ? 18 : H * aspect };
+      this.cards[n] = { main, refl, aspect, w: n === 'logo' ? 18 : H * aspect, anim: AN ? animU : null };
     }
     // partículas: luminosas (aditivas) y sólidas (escombros, polvo)
     this.glow = new Particles(2600, THREE.AdditiveBlending);
@@ -641,20 +693,22 @@ export class CinematicIntro {
       this.lit3 = 0;
       return { x: 0, z: 0 };
     }
-    // MODELO 3D: aparece tras el destello en primer plano de su cara y la cámara retrocede con suavidad hasta verla
-    // entera sobre el fondo azul; gira la cabeza hacia nosotros, las orejas se yerguen y la cola se mueve despacio
+    // ILUSTRACIÓN HD ANIMADA: aparece tras el destello en primer plano de su cara y la cámara retrocede con suavidad
+    // hasta verla entera sobre el fondo azul (respira, mira, sacude las orejas y mece la cola)
     c.main.m.visible = false; if (c.refl) c.refl.m.visible = false;
+    const d = this.cards.dona_hd;
+    if (!d) return { x: 0, z: 0 };
+    d.main.m.visible = true; if (d.refl) d.refl.m.visible = true;
+    for (const part of [d.main, d.refl]) { if (!part) continue; part.m.position.set(0, 0, 0); part.m.rotation.set(0, 0, 0); part.m.scale.set(HERO.dona_hd.s, part === d.refl ? -HERO.dona_hd.s : HERO.dona_hd.s, HERO.dona_hd.s); part.u.uRimCol.value.set(this.atm.rim); part.u.uRevealOn.value = 0; }
     const rev = clamp01((lt - TS) / (len - TS - 0.35));
-    this.lit3 = 0.35 + 0.65 * clamp01((lt - TS) / 0.5);
-    const ear = this.spring('dona_ear', 0.1, dt, 60, 9);
-    const tail = this.spring('dona_tail', Math.sin(lt * 1.2) * 0.22, dt, 25, 6);
-    this.put3D('lira', 0, 0, 0, lerp(-0.05, -0.3, easeInOut(rev)), { speed: 0 }, (B, rot) => {
-      this.life3D(B, rot, lt, { look: 0.35, yaw: 0.18 * (1 - easeInOut(rev)), ear, tail, breath: 1.3, arm: ARMS.lira, tilt: 0.7 });
-    });
-    const hd = this.head3D('lira');
-    this.focus3 = new THREE.Vector3(0, hd.y * 0.7, 0);
+    const u = d.main.u;
+    u.uExp.value = clamp01((lt - TS) / 0.35) * clamp01((len - lt) / 0.5); d.refl.u.uExp.value = u.uExp.value;
+    u.uRim.value = 0.35 + 0.2 * Math.exp(-(lt - TS) * 3); u.uSweep.value = -0.5 + clamp01((lt - TS - 0.3) / 1.6) * 2.0; u.uSweepCol.value.set('#9ad0ff');
+    this.animPNG('dona_hd', lt);
+    const [fx, fy] = faceXY('dona_hd', d);
+    const fy2 = fy * HERO.dona_hd.s, fx2 = fx * HERO.dona_hd.s;
     const k = easeInOut(rev);
-    P.set(lerp(hd.x + 0.2, 1.8, k), lerp(hd.y + 0.05, 5.0, k), lerp(hd.z + 3.2, 19.5, k)); L.set(lerp(hd.x, 0, k), lerp(hd.y, 4.6, k), lerp(hd.z, 0, k));
+    P.set(lerp(fx2 + 0.15, 1.3, k), lerp(fy2, 5.4, k), lerp(4.2, 18.5, k)); L.set(lerp(fx2, 0, k), lerp(fy2, 5.0, k), 0);
     return { x: 0, z: 0 };
   }
   // VOYA (león blanco): el espacio se curva y Voya se materializa flotando, gira despacio en el aire y se posa con una
@@ -872,6 +926,23 @@ export class CinematicIntro {
     }
   }
 
+  animPNG(n, t, o = {}) {
+    const c = this.cards[n], AN = PNG_ANIM[n];
+    if (!c || !c.anim || !AN) return;
+    const U = c.anim;
+    const tw = (ph, per = 3.1) => { const x = ((t + ph) % per) / per; return x < 0.07 ? Math.sin(x / 0.07 * Math.PI * 2) * (1 - x / 0.07) : 0; }; // sacudida rápida
+    AN.zones.forEach((z, i) => {
+      let a = 0;
+      if (z.kind === 'head') a = (Math.sin(t * 0.8 + 0.6) * 0.6 + Math.sin(t * 1.9) * 0.2) * z.amp + (o.headTilt || 0);
+      else if (z.kind === 'earL') a = (tw(0.3) * 0.9 + Math.sin(t * 1.3) * 0.15) * z.amp;
+      else if (z.kind === 'earR') a = -(tw(1.6) * 0.9 + Math.sin(t * 1.2 + 1) * 0.15) * z.amp;
+      else if (z.kind === 'tail') a = (Math.sin(t * 1.5) * 0.8 + Math.sin(t * 3.1 + 1.3) * 0.2) * z.amp;
+      else if (z.kind === 'wingL') a = -(Math.sin(t * 1.7) * 0.7 + 0.3) * z.amp * (o.wing ?? 1);
+      else if (z.kind === 'wingR') a = (Math.sin(t * 1.7) * 0.7 + 0.3) * z.amp * (o.wing ?? 1);
+      U.uRp.value[i].z = a;
+    });
+    U.uBr.value.w = Math.sin(t * 1.6) * AN.breath.a;
+  }
   hideCard(n) { const c = this.cards[n]; if (!c) return; c.main.m.visible = false; if (c.refl) c.refl.m.visible = false; }
 
   // emisores de partículas según el ambiente del plano
@@ -944,7 +1015,7 @@ export class CinematicIntro {
         break;
       }
       case 'lira': {
-        if (this.is3D('lira')) { center = this.shotDona(lt, len, dt, P, L); focus = P.distanceTo(L); fade = clamp01(1 - lt / 1.2) * 0.4; if (lt >= Math.min(4.2, len * 0.6)) focus = Math.max(focus, 6); break; }
+        if (this.cards.dona_hd) { center = this.shotDona(lt, len, dt, P, L); focus = P.distanceTo(L); fade = clamp01(1 - lt / 1.2) * 0.4; break; }
         const [fx, fy] = faceXY('lira', card('lira'));
         // 3–7 s: los ojos se encienden en la oscuridad (empuje lento) · 7–10 s: retroceso revelando a Lira
         if (lt < 4.2) set([fx + 0.5, fy + 0.05, 4.4], [fx, fy - 0.05, 0], [fx + 0.1, fy, 3.5], [fx, fy, 0], easeInOut(lt / 4.2));
@@ -966,10 +1037,12 @@ export class CinematicIntro {
         break;
       }
       case 'nilo': {
-        if (this.is3D('nilo')) { center = this.shotNilo(lt, len, dt, P, L); focus = P.distanceTo(L); break; }
-        const [fx, fy] = faceXY('nilo', card('nilo'));
+        const cn = this.cards.nilo_hd ? 'nilo_hd' : 'nilo';
+        if (cn === 'nilo' && this.is3D('nilo')) { center = this.shotNilo(lt, len, dt, P, L); focus = P.distanceTo(L); break; }
+        this.animPNG(cn, lt, { headTilt: 0.04 * Math.sin(clamp01((lt - 2.4) / 1.2) * Math.PI) });
+        const [fx, fy] = faceXY(cn, card(cn));
         set([0.6, 1.4, 10], [0.2, 1.6, 0], [0, fy - 0.4, 9.2], [fx, fy, 0], easeInOut(k)); // panorámica vertical: de las botas a la cara
-        const u = heroU('nilo'); u.uExp.value = inOut(0.45, 0.4); card('nilo').refl.u.uExp.value = u.uExp.value; u.uRim.value = 0.35;
+        const u = heroU(cn); u.uExp.value = inOut(0.45, 0.4); card(cn).refl.u.uExp.value = u.uExp.value; u.uRim.value = 0.35;
         u.uSweep.value = 1.6 - k * 2.2; u.uSweepCol.value.set('#7ad8ff');
         focus = 9.5;
         break;
@@ -983,10 +1056,12 @@ export class CinematicIntro {
         break;
       }
       case 'ambar': {
-        if (this.is3D('ambar')) { center = this.shotAmbar(lt, len, dt, P, L); focus = P.distanceTo(L); fov = 36 - k * 3; break; }
-        set([0, 0.7, 21], [0, 6.2, 0], [0.6, 2.6, 12.5], [-0.2, 7.4, 0], easeOut(k)); // contrapicado heroico
+        const ca = this.cards.ambar_hd ? 'ambar_hd' : 'ambar';
+        if (ca === 'ambar' && this.is3D('ambar')) { center = this.shotAmbar(lt, len, dt, P, L); focus = P.distanceTo(L); fov = 36 - k * 3; break; }
+        this.animPNG(ca, lt, { wing: 1 + 0.6 * Math.exp(-lt * 1.5) });
+        set([0, 0.7, 22], [0, 6.4, 0], [0.6, 2.8, 13], [-0.2, 7.8, 0], easeOut(k)); // contrapicado heroico
         fov = 35 - k * 3;
-        const u = heroU('ambar'); u.uExp.value = inOut(0.35, 0.35); card('ambar').refl.u.uExp.value = u.uExp.value; u.uRim.value = 0.45;
+        const u = heroU(ca); u.uExp.value = inOut(0.35, 0.35); card(ca).refl.u.uExp.value = u.uExp.value; u.uRim.value = 0.45;
         u.uSweep.value = -0.4 + k * 2; u.uSweepCol.value.set('#fff0b0');
         focus = 14;
         break;
@@ -1002,10 +1077,12 @@ export class CinematicIntro {
         break;
       }
       case 'jago': {
-        if (this.is3D('jago')) { center = this.shotJago(lt, len, dt, P, L); focus = P.distanceTo(L); fov = 36 - 4 * clamp01((lt - 1) / 2); break; }
+        const cj = this.cards.jago_hd ? 'jago_hd' : 'jago';
+        if (cj === 'jago' && this.is3D('jago')) { center = this.shotJago(lt, len, dt, P, L); focus = P.distanceTo(L); fov = 36 - 4 * clamp01((lt - 1) / 2); break; }
+        this.animPNG(cj, lt);
         set([0.4, 4.6, 9.5], [0, 6.4, 0], [0, 6.0, 15], [0, 6.0, 0], easeOut(clamp01(lt / 1.6))); // impacto: el líder llega y la cámara retrocede
         this.shake = Math.max(this.shake * Math.exp(-dt * 4), 0);
-        const u = heroU('jago'); u.uExp.value = clamp01(lt / 0.12) * clamp01((len - lt) / 0.3); card('jago').refl.u.uExp.value = u.uExp.value;
+        const u = heroU(cj); u.uExp.value = clamp01(lt / 0.12) * clamp01((len - lt) / 0.3); card(cj).refl.u.uExp.value = u.uExp.value;
         u.uRim.value = 0.5; u.uSweep.value = -0.3 + clamp01(lt / 1.4) * 1.8; u.uSweepCol.value.set('#ffb070');
         focus = P.distanceTo(L);
         break;
@@ -1127,12 +1204,13 @@ export class CinematicIntro {
     this.cut = -1;
     this.raysU.uI.value = 0; this.ring.material.opacity = 0;
     this._badaSkid = this._jagLand = this._kPow = this._voyaLand = this._aLand = false; this._kStep = this._nStep = -1; this.springs = {}; this.lit3 = 1;
-    const use3D = REAL3D.includes(S.id) && this.is3D(S.id);
+    const use3D = REAL3D.includes(S.id) && this.is3D(S.id) && !(PNG_SHOT[S.id] && this.cards && this.cards[PNG_SHOT[S.id]]);
     const solo = ['lira', 'voya', 'nilo', 'halley', 'ambar', 'kyra', 'jago', 'kairo'];
     if (S.id === 'void') { this.setAtmosphere('void'); this.showOnly([]); }
     else if (solo.includes(S.id)) {
       this.setAtmosphere(S.id); this.showOnly([S.id]);
       if (use3D && S.id !== 'lira') this.hideCard(S.id); // modelo 3D del juego en lugar de la ilustración (Dona: shotDona)
+      if (PNG_SHOT[S.id] && this.cards[PNG_SHOT[S.id]] && S.id !== 'lira') this.showOnly([PNG_SHOT[S.id]]); // ilustración HD animada
       if (S.id !== 'lira') this.flash = Math.max(this.flash, 0.35);
       if (S.id === 'jago' && !use3D) { // el líder cae: impacto, polvo y rocas
         this.shake = 0.9; this.flash = 0.8; this.cine.uniforms.uFlashCol.value.set('#ffd0a0');
