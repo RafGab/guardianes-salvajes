@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { HEROES, ELEMENTS, getHeroModel, preloadGLBHeroes } from './heroes.js';
+import { HEROES, ELEMENTS, getHeroModel, preloadGLBHeroes, hasGLB } from './heroes.js';
 import { preloadVictimModels } from './npcs.js';
 import { preloadProps } from './props.js';
 import { createWorld } from './world.js';
@@ -179,6 +179,8 @@ const worldSel = new WorldSelect();
 // Intro cinematográfica: se muestra al abrir el juego (mientras el juego carga detrás) y se puede repetir desde el título
 const intro = new CinematicIntro({
   onDone: () => { try { audio.startMusic(); } catch (e) { /* sin audio */ } },
+  // Bada, Kairo y Jaglion aparecen en la intro con SU MODELO 3D del juego (el mismo que controla el jugador)
+  getModel: (id) => (hasGLB(id) ? getHeroModel(id) : null),
 });
 window.__intro = intro; // acceso para pruebas
 if (URLQ.get('intro') !== '0') intro.showGate();

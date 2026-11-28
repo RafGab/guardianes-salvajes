@@ -124,77 +124,127 @@ function etherWave(skill, pos, r1, life = 0.45) {
 }
 
 /* ======================================================================
-   VELOCIDAD — DESFASE ÉTER (botón 1; lo llama SpeedFxSkill.tick como this.voya)
-   DESHACERSE · al pulsar, su cuerpo se vuelve translúcido (silueta de Éter en el punto de partida) y se descompone
-                en partículas que salen despedidas hacia atrás.
-   VIAJE      · durante una fracción de segundo es pura energía: no se le ve ni se le puede golpear; una estela de
-                luz y partículas con la forma de su cuerpo recorre el camino (player.js lo lanza ~10 m, sin
-                atravesar paredes).
-   REAPARECER · vuelve a materializarse con una onda expansiva dimensional y un destello, y sigue corriendo ×1,9
-                el resto del impulso con su estela de partículas cósmicas.
+   VELOCIDAD — DESFASE ÉTER · TELETRANSPORTE ENCADENADO (botón 1; lo llama SpeedFxSkill.tick como this.voya)
+   Con el mismo botón de velocidad, Voya encadena HASTA TRES SALTOS (player.js: etherHop y la ventana de ritmo
+   ETHER_WIN; cada salto ≈10 m en la dirección que indica el jugador, sin atravesar paredes).
+   CADA SALTO  · deja en el punto de partida una SOMBRA ILUSORIA de Éter (copia translúcida blanca, plateada y azul
+                 de su pose, que no es un clon ni tiene cuerpo) que se deshace en partículas; durante el viaje es pura
+                 energía (invisible e intocable) y reaparece con una onda. Cada salto es más intenso que el anterior.
+   TERCER SALTO· si se encadenan los tres a ritmo: EXPLOSIÓN DE ÉTER al reaparecer (onda radial, anillos blancos y
+                 plateados, lluvia de partículas, distorsión del espacio): la energía acumulada en los tres saltos.
    ====================================================================== */
+const SILVER = 0xdfe8f5;
+function etherShadow(skill, lvl) {
+  const p = skill.p;
+  const gh = etherGhost(p.model);
+  if (!gh) return;
+  p.model.root.updateMatrixWorld(true);
+  gh.g.position.copy(p.model.root.position); gh.g.quaternion.copy(p.model.root.quaternion); gh.g.scale.copy(p.model.root.scale);
+  const tint = new THREE.Color(lvl % 2 ? SILVER : ETHER.sky);
+  for (const m of gh.mats) { if (m.color) m.color.lerp(tint, 0.55); if (m.emissive) { m.emissive.set(lvl === 3 ? ETHER.white : ETHER.sky); m.emissiveIntensity = 0.7 + 0.25 * lvl; } }
+  const pts = bodyPoints(skill).map((q) => q.clone());
+  const life = 0.9 + 0.15 * lvl, op0 = 0.55 + 0.08 * lvl;
+  skill.vfx.add(gh.g, life, (it) => {
+    const e = Math.min(1, it.t / life);
+    gh.copy.scale.set(1 + 0.08 * e, 1 + 0.04 * e, 1 + 0.08 * e);
+    for (const m of gh.mats) m.opacity = op0 * Math.pow(1 - e, 1.4) * (0.85 + 0.15 * Math.sin(it.t * 40));
+    // se deshace en partículas de energía que suben
+    if (Math.random() < 0.6) { const q = pts[(Math.random() * pts.length) | 0]; skill.g.fx.spark.emit(q.x + rnd(-0.12, 0.12), q.y, q.z + rnd(-0.12, 0.12), rnd(-0.3, 0.3), rnd(0.6, 1.6), rnd(-0.3, 0.3), rnd(0.4, 0.8), 0.06, 0.02, Math.random() < 0.5 ? ETHER.white : SILVER, ETHER.blue, 1, 0, 0, 1); }
+  });
+  skill.track({ kill: () => setTimeout(() => gh.dispose(), (life + 0.3) * 1000) });
+}
+// partida de cada salto: sombra, cuerpo que se deshace hacia atrás y destello (más fuerte en cada salto)
+function etherDepart(skill, lvl, bx, bz) {
+  const p = skill.p, fx = skill.g.fx, c = p.pos;
+  skill.sfx('warp');
+  skill.shake(0.06 + 0.03 * lvl);
+  if (skill.g.playerHitT !== undefined) skill.g.playerHitT = Math.max(skill.g.playerHitT, 0.45); // en fase no se le puede golpear
+  etherShadow(skill, lvl);
+  const n = 2 + lvl;
+  for (const q of bodyPoints(skill)) for (let i = 0; i < n; i++) fx.spark.emit(q.x, q.y, q.z, bx * rnd(2, 6) + rnd(-1.5, 1.5), rnd(-0.5, 2), bz * rnd(2, 6) + rnd(-1.5, 1.5), rnd(0.35, 0.7), 0.08, 0.02, i % 2 ? ETHER.white : ETHER.sky, ETHER.deep, 1, 0, 0, 1);
+  skill.vfx.ring(c.x, null, c.z, { r0: 0.3, r1: 2.2 + 0.5 * lvl, dur: 0.35, color: lvl === 3 ? ETHER.white : ETHER.sky, opacity: 0.8 });
+  skill.vfx.orb(skill.center(0.5), { r: 0.4 + 0.06 * lvl, color: ETHER.sky, opacity: 0.55, life: 0.18, grow: 2 });
+}
+// reaparición normal (saltos 1 y 2)
+function etherArrive(skill, lvl) {
+  const c = skill.p.pos;
+  skill.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: 4.4 + 0.6 * lvl, dur: 0.5, color: ETHER.sky, opacity: 0.9 });
+  skill.vfx.ring(c.x, null, c.z, { r0: 0.2, r1: 3 + 0.4 * lvl, dur: 0.4, color: lvl > 1 ? SILVER : ETHER.gold, opacity: 0.55 });
+  etherWave(skill, skill.center(0.5), 3.4 + 0.5 * lvl, 0.45);
+  skill.vfx.orb(skill.center(0.55), { r: 0.5, color: ETHER.white, opacity: 0.95, life: 0.18, grow: 3 });
+  cosmic(skill.g, skill.center(0.5), 18 + 8 * lvl, 3.2, 0.5);
+  for (const t of skill.combat.inCircle(c.x, c.z, 2.4)) { const { dx, dz } = skill.awayFrom(t, c.x, c.z); skill.combat.push(t, dx, dz, 6); }
+  skill.shake(0.12 + 0.03 * lvl); skill.sfx('chime');
+  skill.g.chase.fovKick = Math.max(skill.g.chase.fovKick, 8 + 2 * lvl);
+}
+// EXPLOSIÓN DE ÉTER: culminación de los tres saltos encadenados
+function etherBurst(skill) {
+  const p = skill.p, c = p.pos, fx = skill.g.fx, ctr = skill.center(0.5);
+  // onda radial y anillos blancos y plateados a ras de suelo
+  skill.vfx.ring(c.x, null, c.z, { r0: 0.5, r1: 9.5, dur: 0.7, color: ETHER.white, opacity: 0.95 });
+  skill.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: 7, dur: 0.55, color: SILVER, opacity: 0.8 });
+  skill.vfx.ring(c.x, null, c.z, { r0: 0.3, r1: 11.5, dur: 0.9, color: ETHER.sky, opacity: 0.6 });
+  const R = saturnRing({ inner: 0.86, opacity: 0.9, color: SILVER, color2: ETHER.white, gold: ETHER.sky });
+  R.g.position.set(c.x, c.y + 0.25, c.z);
+  skill.vfx.add(R.g, 0.75, (it) => { const k = Math.min(1, it.t / 0.75); R.g.scale.setScalar(0.6 + 8.5 * ease(k)); R.spin.rotation.y += 0.2; R.U.uT.value = it.t; R.U.uK.value = 1 - k; R.U.uFlash.value = Math.max(0, 1 - k * 3); if (it.t >= 0.749) R.dispose(); });
+  // dos anillos verticales que se abren alrededor de Voya
+  for (let i = 0; i < 2; i++) {
+    const R2 = saturnRing({ inner: 0.92, opacity: 0.8, color: ETHER.white, color2: SILVER, gold: ETHER.sky });
+    R2.g.position.copy(ctr); R2.g.rotation.set(Math.PI / 2, 0, i ? 0.9 : -0.9);
+    skill.vfx.add(R2.g, 0.6, (it) => { const k = Math.min(1, it.t / 0.6); R2.g.scale.setScalar(0.4 + 3.2 * ease(k)); R2.U.uT.value = it.t; R2.U.uK.value = 1 - k; if (it.t >= 0.599) R2.dispose(); });
+  }
+  // distorsión del espacio: burbuja de Éter que se expande y una segunda que la sigue
+  etherWave(skill, ctr, 7.5, 0.6);
+  setTimeout(() => { if (skill.v2) etherWave(skill, skill.center(0.5), 4.8, 0.45); }, 90);
+  skill.vfx.orb(skill.center(0.55), { r: 0.45, color: ETHER.white, opacity: 0.6, life: 0.16, grow: 2.5 }); // destello corto: no tapa a Voya
+  // lluvia de partículas brillantes
+  for (let i = 0; i < 70; i++) {
+    const a = Math.random() * Math.PI * 2, sp = rnd(5, 11);
+    fx.spark.emit(ctr.x, ctr.y + rnd(-0.4, 0.5), ctr.z, Math.cos(a) * sp, rnd(0.5, 4), Math.sin(a) * sp, rnd(0.5, 0.9), 0.09, 0.02, i % 3 ? ETHER.white : i % 2 ? SILVER : ETHER.sky, ETHER.blue, 1, 0, 0, 1);
+  }
+  cosmic(skill.g, ctr, 46, 5, 0.8);
+  // la onda aparta a los enemigos cercanos (sin daño extra: es la recompensa visual de la cadena)
+  for (const t of skill.combat.inCircle(c.x, c.z, 4.5)) { const { dx, dz } = skill.awayFrom(t, c.x, c.z); skill.combat.push(t, dx, dz, 10); }
+  skill.shake(0.3); skill.sfx('boom'); skill.sfx('chime');
+  skill.g.chase.fovKick = Math.max(skill.g.chase.fovKick, 16);
+}
+
 export function speedVoya(dt, k, bx, bz, sp, step) {
   const p = this.p, pose = this.pose, fx = this.g.fx;
-  if (!this._voyaInit) {
-    this._voyaInit = true;
-    this._phase = p.dashT > 0 ? 'viaje' : 'normal';
-    this._phaseT = 0;
+  if (!this._voyaInit) { this._voyaInit = true; this._hopSeen = (p.etherHopN || 1) - 1; this._phase = 'normal'; this._prev = p.pos.clone(); }
+  // ¿nuevo salto de la cadena?
+  if ((p.etherHopN || 0) !== this._hopSeen) {
+    this._hopSeen = p.etherHopN || 0;
+    this._lvl = Math.min(3, (p.etherChain && p.etherChain.n) || 1);
+    this._phase = 'viaje'; this._phaseT = 0;
     this._prev = p.pos.clone();
-    const c = p.pos;
-    this.sfx('warp');
-    this.shake(0.1);
-    if (this.g.playerHitT !== undefined) this.g.playerHitT = Math.max(this.g.playerHitT, 0.45); // en fase no se le puede golpear
-    // la silueta translúcida se queda en el punto de partida y se deshace en partículas
-    const gh = etherGhost(p.model);
-    if (gh) {
-      p.model.root.updateMatrixWorld(true);
-      gh.g.position.copy(p.model.root.position); gh.g.quaternion.copy(p.model.root.quaternion); gh.g.scale.copy(p.model.root.scale);
-      const life = 0.45;
-      this.vfx.add(gh.g, life, (it) => {
-        const e = Math.min(1, it.t / life);
-        gh.copy.scale.set(1 + 0.25 * e, 1 + 0.1 * e, 1 + 0.25 * e);
-        for (const m of gh.mats) m.opacity = 0.7 * (1 - e) * (0.8 + 0.2 * Math.sin(it.t * 60));
-      });
-      this.track({ kill: () => setTimeout(() => gh.dispose(), 600) });
-    }
-    for (const q of bodyPoints(this)) for (let i = 0; i < 4; i++) fx.spark.emit(q.x, q.y, q.z, bx * rnd(2, 6) + rnd(-1.5, 1.5), rnd(-0.5, 2), bz * rnd(2, 6) + rnd(-1.5, 1.5), rnd(0.35, 0.7), 0.08, 0.02, i % 2 ? ETHER.white : ETHER.sky, ETHER.deep, 1, 0, 0, 1);
-    this.vfx.ring(c.x, null, c.z, { r0: 0.3, r1: 2.6, dur: 0.35, color: ETHER.sky, opacity: 0.8 });
-    this.vfx.orb(this.center(0.5), { r: 0.45, color: ETHER.sky, opacity: 0.55, life: 0.18, grow: 2 });
+    etherDepart(this, this._lvl, bx, bz);
   }
-  this._phaseT += dt;
+  this._phaseT = (this._phaseT || 0) + dt;
+  const lvl = this._lvl || 1;
   // VIAJE: invisible e invulnerable, convertido en una corriente de energía con la forma de su cuerpo
   if (this._phase === 'viaje') {
     pose.hidden = true;
     const from = this._prev, to = p.pos;
     for (const q of bodyPoints(this)) {
-      if (Math.random() < 0.55) cosmic(this.g, q, 1, 0.6, 0.08);
+      if (Math.random() < 0.45 + 0.1 * lvl) cosmic(this.g, q, 1, 0.6, 0.08);
       fx.spark.emit(q.x, q.y, q.z, bx * rnd(1, 3), rnd(-0.3, 0.3), bz * rnd(1, 3), rnd(0.2, 0.4), 0.06, 0.02, Math.random() < 0.5 ? ETHER.white : ETHER.sky, ETHER.blue, 1, 0, 0, 1);
     }
     // rayo de luz que une el tramo recorrido en este fotograma (la estela del teletransporte)
     const a = V(from.x, from.y + p.H * 0.55, from.z), b = V(to.x, to.y + p.H * 0.55, to.z);
-    if (a.distanceTo(b) > 0.05) this.vfx.bolt(a, b, { color: ETHER.white, life: 0.2, jag: 0.06, segs: 3 });
+    if (a.distanceTo(b) > 0.05) this.vfx.bolt(a, b, { color: lvl === 3 ? ETHER.white : ETHER.sky, life: 0.2 + 0.05 * lvl, jag: 0.06, segs: 3 });
     if (p.dashT <= 0 || this._phaseT > 0.5) {
-      // REAPARECE: onda expansiva dimensional y destello
       this._phase = 'aparecer'; this._phaseT = 0;
-      const c = p.pos;
-      this.vfx.ring(c.x, null, c.z, { r0: 0.4, r1: 5.2, dur: 0.5, color: ETHER.sky, opacity: 0.9 });
-      this.vfx.ring(c.x, null, c.z, { r0: 0.2, r1: 3.4, dur: 0.4, color: ETHER.gold, opacity: 0.55 });
-      etherWave(this, this.center(0.5), 3.8, 0.45);
-      this.vfx.orb(this.center(0.55), { r: 0.5, color: ETHER.white, opacity: 0.95, life: 0.18, grow: 3 });
-      cosmic(this.g, this.center(0.5), 26, 3.2, 0.5);
-      // la onda aparta a los enemigos que estén justo donde reaparece
-      for (const t of this.combat.inCircle(c.x, c.z, 2.4)) { const { dx, dz } = this.awayFrom(t, c.x, c.z); this.combat.push(t, dx, dz, 6); }
-      this.shake(0.16); this.sfx('chime');
-      this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 10);
+      if (lvl >= 3) { etherBurst(this); this._burstPose = true; } else etherArrive(this, lvl);
     }
     this._prev = p.pos.clone();
     return;
   }
-  // APARECER: se rematerializa en un instante (crece desde la energía)
+  // APARECER: se rematerializa en un instante (crece desde la energía; tras la explosión, con más impulso)
   if (this._phase === 'aparecer') {
-    const e = clamp(this._phaseT / 0.18, 0, 1);
-    pose.sc = lerp(0.82, 1, ease(e)); pose.sy = lerp(1.12, 1, ease(e));
-    if (e >= 1) this._phase = 'normal';
+    const d = this._burstPose ? 0.28 : 0.18, e = clamp(this._phaseT / d, 0, 1);
+    pose.sc = lerp(this._burstPose ? 0.75 : 0.82, 1, ease(e)); pose.sy = lerp(this._burstPose ? 1.18 : 1.12, 1, ease(e));
+    if (e >= 1) { this._phase = 'normal'; this._burstPose = false; }
   }
   this._prev = p.pos.clone();
   pose.rx = Math.max(pose.rx, 0.22 * k);

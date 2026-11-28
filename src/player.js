@@ -11,6 +11,8 @@ const G = 24;
 const STEP = 0.5;
 const MANTLE = 2.8;
 
+const ETHER_WIN = 0.9; // s para encadenar el siguiente salto de Éter de Voya tras reaparecer
+
 export class Player {
   constructor(world) {
     this.world = world;
@@ -105,7 +107,7 @@ export class Player {
     this.support = null;
     this.swimming = false;
     this.surfT = 0;
-    this.dashT = 0;
+    this.dashT = 0; this.etherChain = null;
     this.glideT = 0;
     this.gliding = false;
     this.cd = 0;
@@ -194,6 +196,14 @@ export class Player {
 
   /* ------------------------ poderes ------------------------ */
   usePower(fx) {
+    // VOYA — TELETRANSPORTE ENCADENADO DE ÉTER: mientras la cadena está abierta, el mismo botón de velocidad
+    // lanza el 2.º y el 3.er salto (sin gastar otra recarga). Pulsar durante el salto en curso lo deja preparado.
+    const ch = this.etherChain;
+    if (ch && this.hero.power.type === 'ether' && ch.n < 3 && !this.locked && this.rescueT <= 0 && !this.fly && (ch.win > 0 || this.dashT > 0)) {
+      if (this.dashT > 0) { ch.queued = true; return true; }
+      this.etherHop();
+      return true;
+    }
     if (this.cd > 0 || this.locked || this.rescueT > 0 || this.fly) return false;
     const type = this.hero.power.type;
     const w = this.world;
@@ -225,11 +235,10 @@ export class Player {
       // VOYA: DESFASE ÉTER — se convierte en energía y recorre ~10 m en un instante (0,24 s a 40 m/s, con las
       // colisiones normales: no atraviesa paredes), reaparece y sigue corriendo ×1,9 el resto del impulso.
       // Los efectos (cuerpo invisible, partículas, onda al reaparecer) los hace skills/voya.js (speedVoya).
+      // Primer salto de la cadena (hasta 3 encadenados: etherHop)
       this.speedBoost(sdur, 1.9, 0.5);
-      this.dashT = 0.24;
-      this.vx = (dx / len) * 40; this.vz = (dz / len) * 40;
-      this.vy = Math.max(this.vy, 0);
-      this.facing = Math.atan2(dx, dz);
+      this.etherChain = { n: 0, win: 0, queued: false };
+      this.etherHop(true);
     } else if (type === 'glide') {
       this.vy = 13.5;
       this.glideT = 5.5;
@@ -267,6 +276,21 @@ export class Player {
     return true;
   }
 
+  // Un salto de Éter: ~10 m en 0,24 s hacia donde apunta el jugador (con las colisiones normales: no atraviesa
+  // paredes). Al reaparecer se abre una ventana de ritmo (ETHER_WIN) para encadenar el siguiente.
+  etherHop(first = false) {
+    const ch = this.etherChain;
+    const dx = this.dirX || Math.sin(this.facing), dz = this.dirZ || Math.cos(this.facing);
+    const len = Math.hypot(dx, dz) || 1;
+    ch.n++; ch.win = 0; ch.queued = false; ch.armed = true;
+    this.dashT = 0.24;
+    this.vx = (dx / len) * 40; this.vz = (dz / len) * 40;
+    this.vy = Math.max(this.vy, 0);
+    this.facing = Math.atan2(dx, dz);
+    this.etherHopN = (this.etherHopN || 0) + 1; // contador que lee el efecto (skills/voya.js)
+    if (!first) { this.powerAnim = 1; this.events.push({ type: 'power', power: 'ether' }); }
+  }
+
   /* ------------------------ rescate ------------------------ */
   startRescue(victim) {
     this.rescueT = 0.001;
@@ -288,6 +312,12 @@ export class Player {
     this.mantleCd = Math.max(0, this.mantleCd - dt);
     this.mantling = Math.max(0, this.mantling - dt);
     this.dashT = Math.max(0, this.dashT - dt);
+    const ech = this.etherChain;
+    if (ech) { // cadena de Éter: al terminar cada salto se abre la ventana de ritmo para el siguiente
+      if (ech.armed && this.dashT <= 0) { ech.armed = false; ech.win = ech.n < 3 ? ETHER_WIN : 0; if (ech.queued && ech.n < 3) this.etherHop(); }
+      else if (ech.win > 0) { ech.win -= dt; if (ech.win <= 0) this.etherChain = null; }
+      else if (!ech.armed && ech.n >= 3) this.etherChain = null;
+    }
     this.glideT = Math.max(0, this.glideT - dt);
     this.surfT = Math.max(0, this.surfT - dt);
     this.boostT = Math.max(0, this.boostT - dt);

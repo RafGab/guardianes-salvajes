@@ -6,6 +6,8 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Score } from './score.js';
 import { RELIEF_VS_HEAD, RELIEF_VS_BODY, RELIEF_FS_HEAD, reliefUniforms } from '../relief.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { holdHeroTextures, heroTexturesOk } from '../glb.js';
 
 /* ======================================================================
    CATAC 7 · INTRO CINEMATOGRÁFICA
@@ -36,6 +38,16 @@ const ease = (k) => k * k * (3 - 2 * k);
 const easeOut = (k) => 1 - Math.pow(1 - k, 3);
 const easeInOut = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+// guardianes que aparecen con SU MODELO 3D DEL JUEGO (el resto conserva su ilustración con relieve)
+const REAL3D = ['halley', 'jago', 'kairo'];
+function blobTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
 const C = (h) => new THREE.Color(h);
 
 /* ---------------- shaders ---------------- */
@@ -242,8 +254,10 @@ const ATM = {
 function faceXY(id, img) { const f = HERO[id].face, w = H * img.aspect; return [(f[0] - 0.5) * w, (1 - f[1]) * H]; }
 
 export class CinematicIntro {
-  constructor({ onDone } = {}) {
+  constructor({ onDone, getModel } = {}) {
     this.onDone = onDone;
+    this.getModel = getModel; // modelos 3D del juego (Bada, Kairo, Jaglion)
+    this.m3d = {}; this.springs = {};
     this.active = false;
     this.buildDom();
   }
@@ -368,6 +382,13 @@ export class CinematicIntro {
     this.glow = new Particles(2600, THREE.AdditiveBlending);
     this.solid = new Particles(900, THREE.NormalBlending);
     this.scene.add(this.glow.points, this.solid.points);
+    // MODELOS 3D REALES: entorno PBR (reflejos de armaduras), luces de cine y sombras de contacto
+    try { const pm = new THREE.PMREMGenerator(r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); this.scene.environmentIntensity = 0.32; } catch (e) { /* sin entorno */ }
+    this.hemi3 = new THREE.HemisphereLight(0xdfe6ff, 0x1a120c, 0); this.scene.add(this.hemi3);
+    const dl = (c) => { const l = new THREE.DirectionalLight(c, 0); this.scene.add(l, l.target); return l; };
+    this.key3 = dl(0xfff1e2); this.rim3a = dl(0xffffff); this.rim3b = dl(0xffffff); this.fill3 = dl(0xffffff);
+    const blob = blobTexture();
+    this.shadows3 = REAL3D.map(() => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, opacity: 0 })); m.rotation.x = -Math.PI / 2; m.renderOrder = 1; m.visible = false; this.scene.add(m); return m; });
     // postproducción
     this.composer = new EffectComposer(r);
     this.composer.addPass(new RenderPass(this.scene, this.cam));
@@ -399,6 +420,209 @@ export class CinematicIntro {
     this.glow.clear(); this.solid.clear();
     for (const n in this.cards) { const c = this.cards[n]; c.main.m.visible = false; if (c.refl) c.refl.m.visible = false; }
     this.cine.uniforms.uFade.value = 1;
+  }
+
+  /* ---------------- MODELOS 3D REALES DEL JUEGO (Bada, Kairo y Jaglion) ----------------
+     Son los MISMOS objetos que controla el jugador (getHeroModel): mismo modelo, materiales, texturas, esqueleto y
+     animaciones (idle, walk, run, jump, power). La intro solo los coloca, los ilumina, los anima con sus propios clips
+     y añade encima movimiento secundario (orejas, cola, tronco, cabeza). Al terminar vuelven al juego tal como
+     estaban. Si un modelo aún no ha cargado (o sus texturas ya no están en memoria), se usa su ilustración. */
+  pollModels() {
+    if (!this.getModel || this._m3dAll) return;
+    let all = true;
+    for (const id of REAL3D) {
+      if (this.m3d[id]) continue;
+      let m = null;
+      try { m = this.getModel(id); } catch (e) { m = null; }
+      if (!m || !m.mixer || !m.bones) { all = false; continue; }
+      if (!heroTexturesOk(m.root)) { this.m3d[id] = { bad: true }; continue; }
+      holdHeroTextures(m.root, true);
+      const r = m.root;
+      const e = (this.m3d[id] = { model: m, ready: false, saved: { parent: r.parent, p: r.position.clone(), q: r.quaternion.clone(), s: r.scale.clone(), vis: r.visible } });
+      // precompilación (sin bloquear la intro): sombreadores y texturas en la GPU de la intro antes de su plano
+      const vis = r.visible; r.visible = true;
+      const done = () => {
+        try { r.traverse((o) => { const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const mt of mats) for (const k in mt) { const t = mt[k]; if (t && t.isTexture) this.r.initTexture(t); } }); } catch (er) { /* */ }
+        e.ready = true;
+      };
+      try { this.r.compileAsync(r, this.cam, this.scene).then(done, done); } catch (er) { done(); }
+      r.visible = vis;
+    }
+    if (all) this._m3dAll = true;
+  }
+  is3D(id) { const e = this.m3d[id]; return !!(e && e.ready && !e.bad); }
+  // escala del modelo en la intro (las ilustraciones miden H = 10)
+  scale3D(id) { const m = this.m3d[id].model; return (H * HERO[id].s * 0.86) / (m.height || 1.8); }
+  // coloca un modelo este fotograma: posición (unidades de la intro), giro, estado de animación del juego y capa de
+  // movimiento secundario tw(bones, rot, model)
+  put3D(id, x, y, z, ry, st = {}, tw = null) {
+    const e = this.m3d[id], r = e.model.root;
+    this._used3D = true;
+    if (r.parent !== this.scene) this.scene.add(r);
+    r.visible = true;
+    r.position.set(x, y, z); r.rotation.set(0, ry, 0); r.scale.setScalar(this.scale3D(id));
+    e.st = st; e.tw = tw; e.used = true;
+  }
+  head3D(id) { const m = this.m3d[id].model, b = m.bones.head || m.bones.neck; const v = new THREE.Vector3(); m.root.updateMatrixWorld(true); if (b) b.getWorldPosition(v); else v.copy(m.root.position).setY(H * 0.8); return v; }
+  // anima los modelos colocados este fotograma (y oculta los demás); luces y sombra de contacto
+  update3D(dt) {
+    let any = false, si = 0;
+    for (const id of REAL3D) {
+      const e = this.m3d[id];
+      if (!e || !e.model) continue;
+      const m = e.model, r = m.root;
+      if (!e.used) { if (r.parent === this.scene) r.visible = false; continue; }
+      any = true;
+      e.used = false;
+      m.update(dt, { grounded: true, ...e.st });
+      if (e.tw) { r.updateMatrixWorld(true); e.tw(m.bones, m.boneTools.rot, m); }
+      // sombra de contacto bajo sus pies (se aclara si está en el aire)
+      const sh = this.shadows3[si++];
+      if (sh) { const k = this.scale3D(id) * (m.height || 1.8); sh.visible = true; sh.position.set(r.position.x, 0.012, r.position.z); sh.scale.setScalar(k * 0.34 * (1 + r.position.y * 0.04)); sh.material.opacity = 0.62 * Math.max(0, 1 - r.position.y / 6); }
+    }
+    for (; si < this.shadows3.length; si++) this.shadows3[si].visible = false;
+    // luces de cine para los modelos (colores del ambiente del plano)
+    const A = this.atm || ATM.void, on = any ? 1 : 0;
+    const f = this.focus3 || new THREE.Vector3(0, 4, 0);
+    const place = (l, dx, dy, dz) => { l.target.position.copy(f); l.position.set(f.x + dx, f.y + dy, f.z + dz); };
+    place(this.key3, -7, 12, 13); place(this.rim3a, 9, 8, -11); place(this.rim3b, -10, 6, -9); place(this.fill3, 9, 2, 10);
+    const W = new THREE.Color(1, 1, 1);
+    this.key3.intensity = 2.5 * on; this.rim3a.color.set(A.rim).lerp(W, 0.35); this.rim3a.intensity = 2.6 * on;
+    this.rim3b.color.set(A.key).lerp(W, 0.55); this.rim3b.intensity = 1.3 * on;
+    this.fill3.color.set(A.key).lerp(W, 0.7); this.fill3.intensity = 0.45 * on;
+    this.hemi3.intensity = 0.75 * on;
+  }
+  // devuelve los modelos al juego exactamente como estaban
+  release3D() {
+    for (const id of REAL3D) {
+      const e = this.m3d[id];
+      if (!e || !e.model) continue;
+      const r = e.model.root, sv = e.saved;
+      if (r.parent === this.scene) this.scene.remove(r);
+      if (sv) { if (sv.parent) sv.parent.add(r); r.position.copy(sv.p); r.quaternion.copy(sv.q); r.scale.copy(sv.s); r.visible = sv.vis; }
+      holdHeroTextures(r, false);
+    }
+    this.m3d = {}; this._m3dAll = false;
+  }
+  // muelle sencillo para el movimiento secundario (cola, orejas): sigue a su objetivo con inercia y rebote
+  spring(key, target, dt, k = 60, d = 9) {
+    const s = (this.springs[key] ||= { x: target, v: 0 });
+    s.v += ((target - s.x) * k - s.v * d) * dt; s.x += s.v * dt;
+    return s.x;
+  }
+  // cola: se balancea siguiendo el giro y la velocidad, con un poco de retraso en cada vértebra
+  tail3D(rot, bones, amt, t, sway = 0.12) {
+    for (let i = 1; i <= 6; i++) { const b = bones['tail_' + i]; if (b) rot(b, 0, 1, 0, (amt * 0.55 + Math.sin(t * 2.2 - i * 0.5) * sway) * (0.5 + i * 0.12)); }
+  }
+
+  /* --- PRESENTACIONES --- */
+  // BADA (fénec): entra corriendo a toda velocidad, derrapa, sus orejas y su cola reaccionan y queda en una pose
+  // segura y carismática; la cámara la acompaña de lado y termina en un primer plano de su cara.
+  shotBada(lt, len, dt, P, L) {
+    const T1 = 1.05; // fin de la carrera
+    const k = clamp01(lt / T1), x = -15 + 15 * easeOut(k);
+    const vx = lt < T1 ? 15 * 3 * Math.pow(1 - k, 2) / T1 : 0;
+    const turn = clamp01((lt - T1 + 0.1) / 0.45);
+    const ry = Math.PI / 2 * (1 - easeOut(turn)) + 0.32 * easeOut(turn); // de perfil corriendo → de tres cuartos a cámara
+    const running = lt < T1 - 0.05;
+    const settle = clamp01((lt - 1.6) / 0.5);
+    const st = running ? { speed: 1.5 } : { speed: 0, power: lt > 1.75 && lt < 2.6 ? 0.6 : 0 };
+    if (Math.abs(lt - T1) < dt * 1.5 && !this._badaSkid) { this._badaSkid = true; this.dustCloud({ x: 0.5, z: 0 }, '#a87a50', 70); this.burst({ x: 0.5, y: 0.4, z: 0 }, ['#ffc070', '#d090ff', '#ffe0a0'], 90, 7); this.shake = Math.max(this.shake, 0.25); }
+    if (running && Math.random() < 0.9) for (let i = 0; i < 3; i++) this.glow.spawn([x - 0.8 + Math.random(), Math.random() * 0.8, (Math.random() - 0.5) * 1.5], [-2 - Math.random() * 3, Math.random() * 1.5, (Math.random() - 0.5)], C(Math.random() < 0.7 ? '#ffc070' : '#d090ff'), 0.6, 0.05 + Math.random() * 0.05, 0.8 + Math.random() * 0.6, 3);
+    const earT = running ? -0.75 : (lt < T1 + 0.4 ? 0.35 : 0.05 * Math.sin(lt * 3));
+    const ear = this.spring('bada_ear', earT, dt, 140, 7);
+    const tailT = running ? -0.6 : 0.5 * Math.exp(-(lt - T1) * 2.5) * Math.cos((lt - T1) * 9);
+    const tail = this.spring('bada_tail', tailT, dt, 70, 6);
+    const head = settle * 0.22 * Math.sin(Math.min(1, (lt - 1.6) / 0.8) * Math.PI * 0.5); // ladea la cabeza hacia la cámara
+    this.put3D('halley', x, 0, 0, ry, st, (B, rot) => {
+      for (const n of ['ear_L_1', 'ear_R_1']) rot(B[n], 1, 0, 0, ear);
+      for (const n of ['ear_L_2', 'ear_R_2']) rot(B[n], 1, 0, 0, ear * 0.5);
+      this.tail3D(rot, B, tail, lt, running ? 0.05 : 0.1);
+      rot(B.head, 0, 0, 1, head); rot(B.head, 0, 1, 0, -0.25 * settle);
+      if (!running && lt < T1 + 0.5) rot(B.spine, 1, 0, 0, 0.25 * Math.exp(-(lt - T1) * 6)); // frenazo: el tronco sigue por inercia
+    });
+    this.focus3 = new THREE.Vector3(x, 4, 0);
+    // cámara: travelling lateral que la acompaña · se frena con ella · se acerca a su cara
+    const hd = this.head3D('halley');
+    if (lt < T1 + 0.3) { P.set(x * 0.85 + 1.5, 3.2, 21); L.set(x * 0.95, 3.6, 0); }
+    else {
+      const c = easeInOut(clamp01((lt - T1 - 0.3) / (len - T1 - 0.6)));
+      P.set(lerp(1.5, hd.x + 1.8, c), lerp(3.2, hd.y - 0.2, c), lerp(21, hd.z + 10.5, c));
+      L.set(lerp(0, hd.x + 0.2, c), lerp(3.6, hd.y + 0.4, c), lerp(0, hd.z, c));
+    }
+    return { x, z: 0 };
+  }
+  // JAGLION (líder): salta desde lo alto, aterriza con un impacto que levanta polvo y rocas, absorbe la caída con el
+  // tronco y se yergue en su pose dominante mirando a cámara; la cola reacciona al golpe.
+  shotJago(lt, len, dt, P, L) {
+    const TL = 0.62; // aterrizaje
+    const k = clamp01(lt / TL);
+    const x = lerp(-9, 0, easeOut(k)), z = lerp(-7, 0, easeOut(k)), y = lt < TL ? 9 * Math.sin(Math.PI * (0.45 + 0.55 * k)) : 0;
+    const airborne = lt < TL;
+    if (!airborne && !this._jagLand) {
+      this._jagLand = true;
+      this.shake = 0.9; this.flash = 0.8; this.cine.uniforms.uFlashCol.value.set('#ffd0a0');
+      this.dustCloud({ x: 0, z: 0 }, '#6a4a34', 90);
+      this.burst({ x: 0, y: 0.5, z: 0 }, ['#4a3a2e', '#6a5040', '#2e241c'], 120, 10, true);
+      this.burst({ x: 0, y: 1, z: 0 }, ['#ff9a3a', '#ffd080'], 120, 9);
+    }
+    const sinceL = lt - TL;
+    const ry = airborne ? Math.atan2(9, 7) : lerp(Math.atan2(9, 7), -0.18, easeOut(clamp01(sinceL / 0.7)));
+    const crouch = airborne ? -0.15 : 0.55 * Math.exp(-sinceL * 4.5) * (sinceL < 0.08 ? sinceL / 0.08 : 1);
+    const rise = clamp01((sinceL - 0.9) / 0.6);
+    const st = airborne ? { grounded: false, vy: y > 4 ? 2 : -3 } : { speed: 0, power: sinceL > 0.35 && sinceL < 1.3 ? 0.7 : 0 };
+    const tail = this.spring('jag_tail', airborne ? -0.5 : 0, dt, 50, 4);
+    const earT = airborne ? -0.5 : 0.1 * Math.sin(lt * 2.5);
+    const ear = this.spring('jag_ear', earT, dt, 120, 8);
+    this.put3D('jago', x, y, z, ry, st, (B, rot) => {
+      rot(B.spine, 1, 0, 0, crouch); rot(B.chest, 1, 0, 0, crouch * 0.6 - 0.06 * rise); rot(B.head, 1, 0, 0, -crouch * 0.9 - 0.05 * rise);
+      rot(B.head, 0, 1, 0, 0.2 * rise);
+      for (const n of ['ear_L_1', 'ear_R_1']) rot(B[n], 1, 0, 0, ear);
+      this.tail3D(rot, B, tail, lt, 0.12);
+    });
+    this.focus3 = new THREE.Vector3(x, 4.5, z);
+    // cámara baja que recibe el salto · temblor del impacto · empuje hasta su cara
+    const hd = this.head3D('jago');
+    if (airborne || sinceL < 0.5) { P.set(5, 3, 24); L.set(x * 0.6, Math.max(4.5, y * 0.9 + 4), z * 0.5); }
+    else {
+      const c = easeInOut(clamp01((sinceL - 0.5) / (len - TL - 0.8)));
+      P.set(lerp(5, hd.x + 1.6, c), lerp(3, hd.y - 1.0, c), lerp(24, hd.z + 11, c));
+      L.set(lerp(0, hd.x, c), lerp(4.5, hd.y - 0.6, c), lerp(0, hd.z, c));
+    }
+    return { x: 0, z: 0 };
+  }
+  // KAIRO (komodo): avanza hacia la cámara con pasos pesados que hacen temblar el suelo, se detiene, toma aire
+  // (anticipación) y lanza su gesto de poder con una explosión de fuego; termina en postura de combate.
+  shotKairo(lt, len, dt, P, L) {
+    const TW = 1.55; // fin de la marcha
+    const walking = lt < TW;
+    const z = lerp(-9, 0, easeOut(clamp01(lt / TW)) * 0.6 + clamp01(lt / TW) * 0.4);
+    // pasos: temblor y polvo en cada pisada
+    const step = Math.floor(lt / 0.52);
+    if (walking && step !== this._kStep) { this._kStep = step; if (step > 0) { this.shake = Math.max(this.shake, 0.32); this.dustCloud({ x: step % 2 ? 1.2 : -1.2, z }, '#5a2a14', 26); for (let i = 0; i < 30; i++) this.glow.spawn([(Math.random() - 0.5) * 4, 0.2, z + (Math.random() - 0.5) * 2], [(Math.random() - 0.5) * 3, 1 + Math.random() * 3, (Math.random() - 0.5) * 2], C(Math.random() < 0.5 ? '#ff6a1a' : '#ffb030'), 0.9, 0.04 + Math.random() * 0.05, 0.6 + Math.random() * 0.8, 4); } }
+    const TP = 2.0; // gesto de poder
+    if (lt >= TP && !this._kPow) {
+      this._kPow = true;
+      this.burst({ x: 0, y: 4, z: 0.5 }, ['#ff6a1a', '#ffb030', '#fff0a0'], 240, 11); this.shake = 0.55; this.flash = 0.45; this.cine.uniforms.uFlashCol.value.set('#ffc080');
+    }
+    const antic = clamp01((lt - TW) / (TP - TW)) * (lt < TP ? 1 : Math.exp(-(lt - TP) * 7));
+    const st = walking ? { speed: 0.42 } : { speed: 0, power: lt > TP - 0.05 && lt < TP + 1.1 ? 0.8 : 0 };
+    const tail = this.spring('kai_tail', walking ? Math.sin(lt * 6) * 0.35 : 0, dt, 30, 4);
+    this.put3D('kairo', 0, 0, z, -0.12, st, (B, rot) => {
+      rot(B.spine, 1, 0, 0, -0.22 * antic); rot(B.chest, 1, 0, 0, -0.12 * antic); rot(B.head, 1, 0, 0, -0.18 * antic); // toma aire
+      if (lt > TP + 0.9) rot(B.head, 1, 0, 0, 0.08); // postura final: mirada amenazante, un poco hacia abajo
+      this.tail3D(rot, B, tail, lt, 0.1);
+    });
+    this.focus3 = new THREE.Vector3(0, 4.5, z);
+    // cámara en contrapicado que retrocede con sus pasos · empujón en el rugido · encuadre final de cara y torso
+    const hd = this.head3D('kairo');
+    if (lt < TP) { P.set(3.2, 1.4, z + 15); L.set(0, 5.6, z); }
+    else {
+      const c = easeOut(clamp01((lt - TP) / 0.6));
+      P.set(lerp(3.2, hd.x + 2.2, c), lerp(1.4, hd.y - 2.2, c), lerp(z + 15, hd.z + 12.5, c));
+      L.set(lerp(0, hd.x, c), lerp(5.6, hd.y - 1.2, c), lerp(z, hd.z, c));
+    }
+    return { x: 0, z };
   }
 
   /* ---------------- guion ---------------- */
@@ -439,6 +663,8 @@ export class CinematicIntro {
       }
     }
   }
+
+  hideCard(n) { const c = this.cards[n]; if (!c) return; c.main.m.visible = false; if (c.refl) c.refl.m.visible = false; }
 
   // emisores de partículas según el ambiente del plano
   emit(dt, t, name, center) {
@@ -483,6 +709,8 @@ export class CinematicIntro {
     let t = debugT ?? (this.score && this.score.ctx.state === 'running' ? this.score.time : now - this.clock0);
     if (t < 0) t = 0;
     if (t >= DUR) { if (debugT == null) this.finish(false); return; }
+    this.pollModels();
+    this._used3D = false;
     const S = this.shotAt(t);
     const cine = this.cine.uniforms;
     cine.uT.value = t;
@@ -531,6 +759,7 @@ export class CinematicIntro {
         break;
       }
       case 'halley': {
+        if (this.is3D('halley')) { center = this.shotBada(lt, len, dt, P, L); focus = P.distanceTo(L); fov = 34; break; }
         set([-8, 5.2, 19], [-1.2, 5.4, 0], [7, 5.6, 17], [0.9, 5.4, 0], easeInOut(k)); // travelling lateral
         const u = heroU('halley'); u.uExp.value = inOut(0.35, 0.35); card('halley').refl.u.uExp.value = u.uExp.value; u.uRim.value = 0.4;
         u.uSweep.value = -0.5 + k * 2.2; u.uSweepCol.value.set('#ffc080');
@@ -555,6 +784,7 @@ export class CinematicIntro {
         break;
       }
       case 'jago': {
+        if (this.is3D('jago')) { center = this.shotJago(lt, len, dt, P, L); focus = P.distanceTo(L); fov = 36 - 4 * clamp01((lt - 1) / 2); break; }
         set([0.4, 4.6, 9.5], [0, 6.4, 0], [0, 6.0, 15], [0, 6.0, 0], easeOut(clamp01(lt / 1.6))); // impacto: el líder llega y la cámara retrocede
         this.shake = Math.max(this.shake * Math.exp(-dt * 4), 0);
         const u = heroU('jago'); u.uExp.value = clamp01(lt / 0.12) * clamp01((len - lt) / 0.3); card('jago').refl.u.uExp.value = u.uExp.value;
@@ -563,6 +793,7 @@ export class CinematicIntro {
         break;
       }
       case 'kairo': {
+        if (this.is3D('kairo')) { center = this.shotKairo(lt, len, dt, P, L); focus = P.distanceTo(L); fov = 38 - 5 * clamp01((lt - 2) / 1); break; }
         const kk = easeOut(clamp01(lt / 1.2));
         set([-10, 5.4, 13], [-4, 6.5, 0], [0.8, 6.2, 12.5], [0.3, 6.8, 0], kk); // barrido rápido que se frena sobre Kairo
         set([P.x, P.y, P.z], [L.x, L.y, L.z], [0.6, 6.6, 10.5], [0.3, 7.2, 0], easeInOut(clamp01((lt - 1.2) / (len - 1.2))) * 0.6);
@@ -573,7 +804,14 @@ export class CinematicIntro {
       }
       case 'montage': {
         const i = Math.min(6, Math.floor(lt / 0.34)), n = ORDER[i], sub = (lt - i * 0.34) / 0.34;
-        if (i !== this.cut) { this.cut = i; this.setAtmosphere(n); this.showOnly([n]); this.flash = 0.55; this.glow.clear(); }
+        if (i !== this.cut) { this.cut = i; this.setAtmosphere(n); this.showOnly([n]); if (this.is3D(n)) this.hideCard(n); this.flash = 0.55; this.glow.clear(); }
+        if (this.is3D(n)) {
+          this.put3D(n, 0, 0, 0, -0.15, { speed: 0 });
+          const hd = this.head3D(n); this.focus3 = new THREE.Vector3(0, hd.y, 0);
+          set([hd.x + 0.6, hd.y - 0.2, hd.z + 7], [hd.x, hd.y + 0.2, hd.z], [hd.x + 0.25, hd.y, hd.z + 6], [hd.x, hd.y + 0.2, hd.z], sub);
+          emitName = n; focus = 4;
+          break;
+        }
         const [fx, fy] = faceXY(n, card(n));
         set([fx + 0.4, fy - 0.1, 4.6], [fx, fy, 0], [fx + 0.15, fy, 3.9], [fx, fy, 0], sub);
         const u = heroU(n); u.uExp.value = 1; card(n).refl.u.uExp.value = 1; u.uRim.value = 0.5; u.uSweep.value = -2;
@@ -588,8 +826,9 @@ export class CinematicIntro {
           u.uSweep.value = -0.6 + clamp01((lt - 1.2) / 1.2) * 2.4; u.uSweepCol.value.set('#ffffff');
           const ry = Math.atan2(P.x - c.main.m.position.x, P.z - c.main.m.position.z) * 0.8;
           c.main.m.rotation.y = ry; c.refl.m.rotation.y = ry;
+          if (REAL3D.includes(n) && this.is3D(n)) { const mp = c.main.m.position; this.put3D(n, mp.x, 0, mp.z, ry * 0.7, { speed: 0 }); }
         }
-        center = { x: 0, z: -4 }; focus = 22;
+        center = { x: 0, z: -4 }; focus = 22; this.focus3 = new THREE.Vector3(0, 4.5, -4);
         fade = clamp01((lt - (len - 0.18)) / 0.18);
         break;
       }
@@ -620,6 +859,8 @@ export class CinematicIntro {
       }
       default: break;
     }
+    // planos con modelo 3D en pantallas estrechas (móvil en vertical): la cámara se aleja para que quepa el personaje
+    if (this._used3D && cam.aspect < 1.5) { const kd = Math.min(3, 1.6 / cam.aspect); P.sub(L).multiplyScalar(kd).add(L); }
     // temblor de cámara
     if (this.shake > 0.001) { P.x += (Math.random() - 0.5) * this.shake; P.y += (Math.random() - 0.5) * this.shake; L.x += (Math.random() - 0.5) * this.shake * 0.5; this.shake *= Math.exp(-dt * 5); }
     // respiración de cámara (cámara al hombro muy sutil)
@@ -646,6 +887,7 @@ export class CinematicIntro {
     cine.uFlash.value = this.flash;
     cine.uFade.value = Math.max(fade, S.id === 'end' ? 1 : 0);
     if (S.id !== 'logo') cine.uStreak.value *= Math.exp(-dt * 4);
+    if (this.three) this.update3D(dt);
     this.composer.render(dt);
   }
 
@@ -663,18 +905,21 @@ export class CinematicIntro {
     const card = (n) => this.cards[n];
     this.cut = -1;
     this.raysU.uI.value = 0; this.ring.material.opacity = 0;
+    this._badaSkid = this._jagLand = this._kPow = false; this._kStep = -1; this.springs = {};
+    const use3D = REAL3D.includes(S.id) && this.is3D(S.id);
     const solo = ['lira', 'nilo', 'halley', 'ambar', 'kyra', 'jago', 'kairo'];
     if (S.id === 'void') { this.setAtmosphere('void'); this.showOnly([]); }
     else if (solo.includes(S.id)) {
       this.setAtmosphere(S.id); this.showOnly([S.id]);
+      if (use3D) this.hideCard(S.id); // modelo 3D del juego en lugar de la ilustración
       if (S.id !== 'lira') this.flash = Math.max(this.flash, 0.35);
-      if (S.id === 'jago') { // el líder cae: impacto, polvo y rocas
+      if (S.id === 'jago' && !use3D) { // el líder cae: impacto, polvo y rocas
         this.shake = 0.9; this.flash = 0.8; this.cine.uniforms.uFlashCol.value.set('#ffd0a0');
         this.dustCloud({ x: 0, z: 0 }, '#6a4a34', 90);
         this.burst({ x: 0, y: 0.5, z: 0 }, ['#4a3a2e', '#6a5040', '#2e241c'], 120, 10, true);
         this.burst({ x: 0, y: 1, z: 0 }, ['#ff9a3a', '#ffd080'], 120, 9);
       } else this.cine.uniforms.uFlashCol.value.set('#ffffff');
-      if (S.id === 'kairo') { this.burst({ x: 0, y: 2, z: 0 }, ['#ff6a1a', '#ffb030', '#fff0a0'], 220, 10); this.shake = 0.35; }
+      if (S.id === 'kairo' && !use3D) { this.burst({ x: 0, y: 2, z: 0 }, ['#ff6a1a', '#ffb030', '#fff0a0'], 220, 10); this.shake = 0.35; }
     } else if (S.id === 'montage') { this.glow.clear(); }
     else if (S.id === 'lineup') {
       this.setAtmosphere('lineup');
@@ -682,6 +927,7 @@ export class CinematicIntro {
       const place = {};
       line.forEach((n, i) => { place[n] = { x: xs[i] * 0.95, z: -Math.abs(i - 3) * 2.6, s: HERO[n].s }; });
       this.showOnly(line, place);
+      for (const n of REAL3D) if (this.is3D(n)) this.hideCard(n);
       this.flash = 0.6; this.cine.uniforms.uFlashCol.value.set('#ffffff');
       this.glow.clear();
     } else if (S.id === 'pause') { this.showOnly([]); this.glow.clear(); this.solid.clear(); }
@@ -699,6 +945,7 @@ export class CinematicIntro {
     if (!this.active) return;
     this.playing = false; this.active = false;
     if (this.raf) cancelAnimationFrame(this.raf);
+    this.release3D();
     if (this.score) { this.score.stop(skipped ? 0.4 : 0.2); this.score = null; }
     if (this.wakeAudio) { ['pointerdown', 'keydown', 'touchend'].forEach((n) => window.removeEventListener(n, this.wakeAudio)); this.wakeAudio = null; }
     try { localStorage.setItem('catac7_intro_seen', '1'); } catch (e) { /* */ }

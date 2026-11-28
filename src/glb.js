@@ -43,6 +43,27 @@ export function freeHeroTextures(root) {
     for (const m of mats) for (const k in m) { const t = m[k]; if (t && t.isTexture && !done.has(t)) { done.add(t); freeAfterUpload(t); } }
   });
 }
+const heroTextures = (root) => {
+  const out = new Set();
+  root.traverse((o) => {
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) for (const k in m) { const t = m[k]; if (t && t.isTexture) out.add(t); }
+  });
+  return out;
+};
+// La intro cinematográfica dibuja los MISMOS modelos con su propio renderizador: mientras los usa, sus texturas no
+// se sueltan al subirlas (móvil) para que el juego pueda subirlas después a su GPU; al terminar se restaura.
+export function holdHeroTextures(root, hold) {
+  for (const t of heroTextures(root)) {
+    if (hold) { if (t.onUpdate && !t.userData._freeHook) { t.userData._freeHook = t.onUpdate; t.onUpdate = null; } }
+    else if (t.userData._freeHook) { if (!t.onUpdate) t.onUpdate = t.userData._freeHook; delete t.userData._freeHook; }
+  }
+}
+// ¿Siguen las imágenes de sus texturas en memoria? (en el móvil se sueltan tras subirlas a la GPU del juego)
+export function heroTexturesOk(root) {
+  for (const t of heroTextures(root)) { const im = t.image; if (!im || (im.width || 0) <= 1) return false; }
+  return true;
+}
 function freeAfterUpload(t) {
   t.onUpdate = () => {
     const im = t.image;

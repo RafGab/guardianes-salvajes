@@ -13,7 +13,7 @@ import { hpTier } from './health.js';
 const $ = (id) => document.getElementById(id);
 export const HERO_ICON = { jago: '🐆', kairo: '🦎', lira: '🐈', halley: '🦊', nilo: '🦦', kyra: '❄️', ambar: '🦅', voya: '🦁' };
 const fmtH = (id) => `${HERO_SCALE[id].height.toFixed(2).replace('.', ',')} m`;
-export const HERO_ART = (id) => `/img/select/${id}.webp?v=s3`;
+export const HERO_ART = (id) => `/img/select/${id}.webp?v=s4`;
 // orden de la galería de selección (de izquierda a derecha y de arriba abajo)
 export const SELECT_ORDER = ['jago', 'kairo', 'ambar', 'halley', 'kyra', 'lira', 'nilo', 'voya'];
 export const selectOrder = () => [...SELECT_ORDER.map((id) => HEROES.findIndex((h) => h.id === id)).filter((i) => i >= 0), ...HEROES.map((h, i) => i).filter((i) => !SELECT_ORDER.includes(HEROES[i].id))]; // ilustración de cuerpo entero para la galería de selección

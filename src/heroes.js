@@ -90,7 +90,7 @@ export const HEROES = [
   },
   {
     id: 'voya', name: 'Voya', species: 'León blanco', element: 'eter',
-    power: { type: 'ether', icon: '✨', name: 'Desfase Éter', cd: 10, desc: 'Su cuerpo se descompone en partículas de energía etérea: desaparece, viaja convertido en luz y reaparece unos metros más allá con una onda expansiva dimensional; después sigue corriendo a gran velocidad.' },
+    power: { type: 'ether', icon: '✨', name: 'Desfase Éter', cd: 10, desc: 'Teletransporte encadenado: su cuerpo se vuelve energía etérea y reaparece unos metros más allá, dejando una sombra ilusoria de Éter. Vuelve a pulsar al reaparecer para encadenar hasta tres saltos; si completas los tres a ritmo, el último libera una explosión de Éter. Después sigue corriendo a gran velocidad.' },
     stats: { speed: 7.4, jump: 9.0, swim: 3.6, carry: 2 },
     bio: 'León blanco majestuoso, sereno y legendario. Guardián del Éter, la energía que mantiene unidos los mundos: se desfasa en energía, dobla el espacio y la gravedad, regenera su vida con el Éter y desata los anillos de Saturno. "Hasta la estrella más lejana gira alrededor de algo… yo protejo ese centro."',
   },
