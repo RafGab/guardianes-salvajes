@@ -42,7 +42,10 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 // guardianes que aparecen con SU MODELO 3D DEL JUEGO (el resto conserva su ilustración con relieve)
 const LIGHT3 = { voya: 0.5, kyra: 0.8, ambar: 0.85 }; // luz de cine relativa (los de pelaje blanco o armadura muy brillante, menos)
-const REAL3D = ['lira', 'voya', 'nilo', 'halley', 'ambar', 'kyra', 'jago', 'kairo'];
+const REAL3D = ['lira', 'nilo', 'halley', 'ambar', 'kyra', 'jago', 'kairo']; // (Voya no aparece en la intro)
+// SEPARACIÓN DE LOS BRAZOS: los brazos se abren un poco desde el hombro y el codo se dobla levemente, para que se lean
+// separados del torso (sin la sensación de extremidades pegadas). Bada y Kairo se quedan como estaban.
+const ARMS = { jago: 0.2, nilo: 0.3, ambar: 0.16, lira: 0.12, kyra: 0.1 };
 function blobTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -252,10 +255,10 @@ const CINE = {
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec2 c = vUv - 0.5; float r = length(c);
-      vec2 off = c * r * 0.006;
+      vec2 off = c * r * 0.003;
       vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       col *= mix(1.0, smoothstep(0.95, 0.25, r * 1.15), 0.75);
-      col += (h(vUv * 900.0 + uT * 37.0) - 0.5) * 0.035;
+      col += (h(vUv * 900.0 + uT * 37.0) - 0.5) * 0.018;
       col += uStreakCol * exp(-pow(c.y * 90.0, 2.0)) * smoothstep(0.55, 0.0, abs(c.x)) * uStreak;
       col = col * (1.0 - uFade) + uFlashCol * uFlash;
       float want = 2.39; float bar = max(0.0, (1.0 - uAspect / want) * 0.5) * uBars;
@@ -384,7 +387,7 @@ export class CinematicIntro {
 
   async setup() {
     const r = new THREE.WebGLRenderer({ canvas: this.cv, antialias: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); // HD: máxima nitidez
     r.toneMapping = THREE.NoToneMapping; // los colores de las imágenes se respetan
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.r = r;
@@ -606,24 +609,52 @@ export class CinematicIntro {
     rot(B.ear_L_1, 1, 0, 0, eL); rot(B.ear_R_1, 1, 0, 0, eR);
     rot(B.ear_L_2, 1, 0, 0, eL * 0.6); rot(B.ear_R_2, 1, 0, 0, eR * 0.6);
     if (o.tail !== undefined) this.tail3D(rot, B, o.tail, t, o.sway ?? 0.12);
+    // brazos: abiertos desde el hombro y codo algo doblado (con un vaivén mínimo de la respiración)
+    if (o.arm) {
+      const a = o.arm * (1 + br * 0.04);
+      rot(B.upper_arm_L, 0, 0, 1, a); rot(B.upper_arm_R, 0, 0, 1, -a);
+      rot(B.upper_arm_L, 1, 0, 0, -0.06); rot(B.upper_arm_R, 1, 0, 0, -0.06);
+      rot(B.forearm_L, 1, 0, 0, -o.arm * 1.1); rot(B.forearm_R, 1, 0, 0, -o.arm * 1.1);
+    }
   }
 
   /* --- PRESENTACIONES (una por guardián, con su personalidad) --- */
   // DONA (lince): en la oscuridad se encienden sus ojos (primerísimo plano); la luz crece, la cámara retrocede y la
   // descubre entera: gira la cabeza hacia nosotros, las orejas se yerguen y la cola se mueve despacio.
   shotDona(lt, len, dt, P, L) {
-    const eyesEnd = Math.min(3.4, len * 0.55);
-    this.lit3 = 0.08 + 0.92 * clamp01((lt - 0.5) / 2.4);
-    const rev = clamp01((lt - eyesEnd) / (len - eyesEnd - 0.4));
-    const ear = this.spring('dona_ear', lt < eyesEnd ? -0.25 : 0.12, dt, 90, 7);
-    const tail = this.spring('dona_tail', Math.sin(lt * 1.3) * 0.25, dt, 30, 5);
-    this.put3D('lira', 0, 0, 0, -0.12, { speed: 0 }, (B, rot) => {
-      this.life3D(B, rot, lt, { look: 0.5 + rev * 0.5, yaw: 0.25 * (1 - easeOut(rev)), pitch: 0.06 * (1 - rev), ear, tail, breath: 1.4 });
+    const TS = Math.min(4.2, len * 0.6); // paso de la imagen de los ojos al modelo 3D
+    const c = this.cards.lira;
+    if (lt < TS) {
+      // OJOS: la imagen original de Dona, como siempre (se encienden en la oscuridad con un empuje lento)
+      c.main.m.visible = true; if (c.refl) c.refl.m.visible = false;
+      const [fx, fy] = faceXY('lira', c);
+      const k = easeInOut(lt / TS);
+      P.set(lerp(fx + 0.5, fx + 0.1, k), lerp(fy + 0.05, fy, k), lerp(4.4, 3.5, k)); L.set(fx, lerp(fy - 0.05, fy, k), 0);
+      const u = c.main.u;
+      u.uExp.value = clamp01((lt - 0.2) / 2.4) * (1 - clamp01((lt - TS + 0.25) / 0.25));
+      u.uSweep.value = -0.4 + clamp01((lt - 0.3) / 2.6) * 1.6; u.uSweepCol.value.set('#9ad0ff');
+      const zap = Math.exp(-Math.pow((lt - 2.5) * 9, 2));
+      u.uRim.value = 0.25 + zap * 1.2;
+      // transición: destello azul y blanco que crece justo antes del cambio
+      this.flash = Math.max(this.flash, zap * 0.12, Math.pow(clamp01((lt - TS + 0.35) / 0.35), 2) * 0.85);
+      this.cine.uniforms.uFlashCol.value.set('#d8ecff');
+      this.lit3 = 0;
+      return { x: 0, z: 0 };
+    }
+    // MODELO 3D: aparece tras el destello en primer plano de su cara y la cámara retrocede con suavidad hasta verla
+    // entera sobre el fondo azul; gira la cabeza hacia nosotros, las orejas se yerguen y la cola se mueve despacio
+    c.main.m.visible = false; if (c.refl) c.refl.m.visible = false;
+    const rev = clamp01((lt - TS) / (len - TS - 0.35));
+    this.lit3 = 0.35 + 0.65 * clamp01((lt - TS) / 0.5);
+    const ear = this.spring('dona_ear', 0.1, dt, 60, 9);
+    const tail = this.spring('dona_tail', Math.sin(lt * 1.2) * 0.22, dt, 25, 6);
+    this.put3D('lira', 0, 0, 0, lerp(-0.05, -0.3, easeInOut(rev)), { speed: 0 }, (B, rot) => {
+      this.life3D(B, rot, lt, { look: 0.35, yaw: 0.18 * (1 - easeInOut(rev)), ear, tail, breath: 1.3, arm: ARMS.lira, tilt: 0.7 });
     });
     const hd = this.head3D('lira');
-    this.focus3 = new THREE.Vector3(0, hd.y * 0.75, 0);
-    if (lt < eyesEnd) { const k = easeInOut(lt / eyesEnd); P.set(hd.x + 0.4 - 0.25 * k, hd.y + 0.05, hd.z + 3.6 - 0.7 * k); L.set(hd.x, hd.y + 0.05, hd.z); }
-    else { const k = easeInOut(rev); P.set(lerp(hd.x + 0.15, 1.6, k), lerp(hd.y + 0.05, 5.4, k), lerp(hd.z + 2.9, 21, k)); L.set(lerp(hd.x, 0, k), lerp(hd.y + 0.05, 4.6, k), lerp(hd.z, 0, k)); }
+    this.focus3 = new THREE.Vector3(0, hd.y * 0.7, 0);
+    const k = easeInOut(rev);
+    P.set(lerp(hd.x + 0.2, 1.8, k), lerp(hd.y + 0.05, 5.0, k), lerp(hd.z + 3.2, 19.5, k)); L.set(lerp(hd.x, 0, k), lerp(hd.y, 4.6, k), lerp(hd.z, 0, k));
     return { x: 0, z: 0 };
   }
   // VOYA (león blanco): el espacio se curva y Voya se materializa flotando, gira despacio en el aire y se posa con una
@@ -654,14 +685,14 @@ export class CinematicIntro {
     const TW = 1.9, walking = lt < TW;
     const k = clamp01(lt / TW), x = lerp(8, 0, k * 0.5 + easeOut(k) * 0.5);
     const turn = easeOut(clamp01((lt - TW + 0.35) / 0.5));
-    const ry = lerp(-Math.PI / 2 + 0.25, -0.1, turn);
+    const ry = lerp(-Math.PI / 2 + 0.25, -0.36, turn); // termina de tres cuartos
     const step = Math.floor(lt / 0.42);
     if (walking && step !== this._nStep) { this._nStep = step; for (let i = 0; i < 14; i++) this.glow.spawn([x + (Math.random() - 0.5) * 1.5, 0.15, (Math.random() - 0.5) * 1.2], [(Math.random() - 0.5) * 2, 1 + Math.random() * 2, (Math.random() - 0.5)], C('#9ae0ff'), 0.7, 0.04 + Math.random() * 0.05, 0.6 + Math.random() * 0.5, 2); }
     const tail = this.spring('nilo_tail', walking ? Math.sin(lt * 7) * 0.4 : 0, dt, 22, 3);
     const ear = this.spring('nilo_ear', walking ? 0 : (lt < TW + 0.5 ? -0.35 : 0), dt, 110, 6);
     const curious = clamp01((lt - TW - 0.3) / 0.6);
     this.put3D('nilo', x, 0, 0, ry, walking ? { speed: 0.45 } : { speed: 0 }, (B, rot) => {
-      this.life3D(B, rot, lt, { look: walking ? 0.3 : 0.8, tilt: 1 + curious * 2.2, yaw: 0.1 * curious, ear, tail, sway: 0.18 });
+      this.life3D(B, rot, lt, { look: walking ? 0.3 : 0.6, tilt: 1 + curious * 1.6, yaw: 0.2 * curious, ear, tail, sway: 0.18, arm: ARMS.nilo });
     });
     const hd = this.head3D('nilo');
     this.focus3 = new THREE.Vector3(x, 3.5, 0);
@@ -683,8 +714,8 @@ export class CinematicIntro {
     const slot = Math.floor(lt / 0.55), tgt = [0, 0.35, -0.25, 0.1, -0.4, 0.2, 0][slot % 7];
     const hy = this.spring('ambar_head', airborne ? 0 : tgt, dt, 260, 18);
     const wing = this.spring('ambar_wing', airborne ? 0.35 : 0, dt, 40, 7);
-    this.put3D('ambar', 0, y, 0, -0.1, airborne ? { grounded: false, vy: -2 } : { speed: 0 }, (B, rot) => {
-      this.life3D(B, rot, lt, { look: 0.1, yaw: hy, pitch: airborne ? -0.12 : -0.03, chest: 1.4 });
+    this.put3D('ambar', 0, y, 0, airborne ? -0.1 : lerp(-0.1, -0.32, easeOut(clamp01((lt - TL) / 0.8))), airborne ? { grounded: false, vy: -2 } : { speed: 0 }, (B, rot) => {
+      this.life3D(B, rot, lt, { look: 0.1, yaw: hy, pitch: airborne ? -0.12 : -0.03, chest: 1.4, arm: ARMS.ambar });
       for (let i = 1; i <= 2; i++) { rot(B['wing_L_' + i], 0, 0, 1, wing * (0.6 / i)); rot(B['wing_R_' + i], 0, 0, 1, -wing * (0.6 / i)); }
     });
     const hd = this.head3D('ambar');
@@ -701,7 +732,7 @@ export class CinematicIntro {
     const a = -0.35 + 0.7 * easeInOut(clamp01(lt / len)), d = 16 - clamp01(lt / len) * 2.5;
     const tail = this.spring('kyra_tail', walking ? Math.sin(lt * 5) * 0.3 : Math.sin(lt * 1.6) * 0.2, dt, 26, 4);
     this.put3D('kyra', 0, 0, z, a * 0.45, walking ? { speed: 0.4 } : { speed: 0 }, (B, rot) => {
-      this.life3D(B, rot, lt, { look: 0.35, yaw: a * 0.35, tilt: 1.6, tail, sway: 0.16 });
+      this.life3D(B, rot, lt, { look: 0.35, yaw: a * 0.35, tilt: 1.6, tail, sway: 0.16, arm: ARMS.kyra });
     });
     this.focus3 = new THREE.Vector3(0, 4.5, z);
     P.set(Math.sin(a) * d, 5.6, z + Math.cos(a) * d); L.set(0, 5.2, z);
@@ -752,13 +783,13 @@ export class CinematicIntro {
       this.burst({ x: 0, y: 1, z: 0 }, ['#ff9a3a', '#ffd080'], 120, 9);
     }
     const sinceL = lt - TL;
-    const ry = airborne ? Math.atan2(9, 7) : lerp(Math.atan2(9, 7), -0.18, easeOut(clamp01(sinceL / 0.7)));
+    const ry = airborne ? Math.atan2(9, 7) : lerp(Math.atan2(9, 7), -0.34, easeOut(clamp01(sinceL / 0.7))); // termina de tres cuartos
     const crouch = airborne ? -0.15 : 0.55 * Math.exp(-sinceL * 4.5) * (sinceL < 0.08 ? sinceL / 0.08 : 1);
     const rise = clamp01((sinceL - 0.5) / 0.7);
     const tail = this.spring('jag_tail', airborne ? -0.5 : 0, dt, 50, 4);
     const ear = this.spring('jag_ear', airborne ? -0.5 : 0, dt, 120, 8);
     this.put3D('jago', x, y, z, ry, airborne ? { grounded: false, vy: y > 4 ? 2 : -3 } : { speed: 0 }, (B, rot) => {
-      this.life3D(B, rot, lt, { look: 0.3 * rise, ear, tail, pitch: -0.08 * rise, yaw: 0.15 * rise, chest: 1.3 });
+      this.life3D(B, rot, lt, { look: 0.3 * rise, ear, tail, pitch: -0.08 * rise, yaw: 0.22 * rise, chest: 1.3, arm: ARMS.jago * (airborne ? 0.6 : 1) });
       rot(B.spine, 1, 0, 0, crouch); rot(B.chest, 1, 0, 0, crouch * 0.6 - 0.08 * rise); rot(B.head, 1, 0, 0, -crouch * 0.9);
     });
     this.focus3 = new THREE.Vector3(x, 4.5, z);
@@ -889,7 +920,7 @@ export class CinematicIntro {
     if (t >= DUR) { if (debugT == null) this.finish(false); return; }
     this.pollModels();
     this._used3D = false; this.lightK = 1;
-    if (t < 3 || this.withVoya == null) this.withVoya = this.is3D('voya'); // el guion se decide antes del plano de Dona
+    this.withVoya = false; // Voya no aparece en la intro
     const S = this.shotAt(t);
     const cine = this.cine.uniforms;
     cine.uT.value = t;
@@ -913,7 +944,7 @@ export class CinematicIntro {
         break;
       }
       case 'lira': {
-        if (this.is3D('lira')) { center = this.shotDona(lt, len, dt, P, L); focus = P.distanceTo(L); fade = clamp01(1 - lt / 1.2) * 0.4; break; }
+        if (this.is3D('lira')) { center = this.shotDona(lt, len, dt, P, L); focus = P.distanceTo(L); fade = clamp01(1 - lt / 1.2) * 0.4; if (lt >= Math.min(4.2, len * 0.6)) focus = Math.max(focus, 6); break; }
         const [fx, fy] = faceXY('lira', card('lira'));
         // 3–7 s: los ojos se encienden en la oscuridad (empuje lento) · 7–10 s: retroceso revelando a Lira
         if (lt < 4.2) set([fx + 0.5, fy + 0.05, 4.4], [fx, fy - 0.05, 0], [fx + 0.1, fy, 3.5], [fx, fy, 0], easeInOut(lt / 4.2));
@@ -994,7 +1025,7 @@ export class CinematicIntro {
         const i = Math.min(ord.length - 1, Math.floor(lt / cutL)), n = ord[i], sub = (lt - i * cutL) / cutL;
         if (i !== this.cut) { this.cut = i; this.setAtmosphere(n); this.showOnly([n]); if (this.is3D(n)) this.hideCard(n); this.flash = 0.55; this.glow.clear(); }
         if (this.is3D(n)) {
-          this.put3D(n, 0, 0, 0, -0.15, { speed: 0 }, (B, rot) => this.life3D(B, rot, t, { look: 0.6, tail: 0 }));
+          this.put3D(n, 0, 0, 0, -0.15, { speed: 0 }, (B, rot) => this.life3D(B, rot, t, { look: 0.6, tail: 0, arm: ARMS[n] || 0 }));
           const hd = this.head3D(n); this.focus3 = new THREE.Vector3(0, hd.y, 0);
           set([hd.x + 0.6, hd.y - 0.2, hd.z + 7], [hd.x, hd.y + 0.2, hd.z], [hd.x + 0.25, hd.y, hd.z + 6], [hd.x, hd.y + 0.2, hd.z], sub);
           emitName = n; focus = 4;
@@ -1007,18 +1038,17 @@ export class CinematicIntro {
         break;
       }
       case 'lineup': {
-        set([-19, 3.2, 19], [-4, 5.2, -3], [15, 5.6, 24], [3, 5.4, -3], easeInOut(k)); // travelling ante los siete guardianes
+        set([-5, 4.6, 35], [-1.4, 4.9, -3], [3.5, 4.9, 34], [0.4, 4.9, -3], easeInOut(k)); // travelling suave ante los siete guardianes (todos a la vista)
         for (const n of LINE) {
           const c = card(n), u = c.main.u;
           u.uExp.value = clamp01(lt / 0.25); c.refl.u.uExp.value = u.uExp.value; u.uRim.value = 0.4;
           u.uSweep.value = -0.6 + clamp01((lt - 1.2) / 1.2) * 2.4; u.uSweepCol.value.set('#ffffff');
-          const ry = Math.atan2(P.x - c.main.m.position.x, P.z - c.main.m.position.z) * 0.8;
+          const ry = Math.atan2(P.x - c.main.m.position.x, P.z - c.main.m.position.z) * 0.9;
           c.main.m.rotation.y = ry; c.refl.m.rotation.y = ry;
           const n3 = n === 'ambar_grupo' ? 'ambar' : n;
-          if (this.is3D(n3)) { const mp = c.main.m.position; this.put3D(n3, mp.x, 0, mp.z, ry * 0.7, { speed: 0 }, (B, rot) => this.life3D(B, rot, t + mp.x, { look: 0.5, tail: 0 })); }
+          if (this.is3D(n3)) { const mp = c.main.m.position; this.put3D(n3, mp.x, 0, mp.z, ry, { speed: 0 }, (B, rot) => this.life3D(B, rot, t + mp.x, { look: 0.35, tail: 0, arm: ARMS[n3] || 0 })); }
         }
-        if (this.is3D('voya')) { const vx = 18.5 * 0.95, ry = Math.atan2(P.x - vx, P.z + 7.8) * 0.56; this.put3D('voya', vx, 0, -7.8, ry, { speed: 0 }, (B, rot) => this.life3D(B, rot, t + 4, { look: 0.5, tail: 0 })); }
-        center = { x: 0, z: -4 }; focus = 22; this.focus3 = new THREE.Vector3(0, 4.5, -4);
+        center = { x: 0, z: -4 }; focus = 32; this.focus3 = new THREE.Vector3(0, 4.5, -4); // enfoque en los siete (nítidos)
         fade = clamp01((lt - (len - 0.18)) / 0.18);
         break;
       }
@@ -1102,7 +1132,7 @@ export class CinematicIntro {
     if (S.id === 'void') { this.setAtmosphere('void'); this.showOnly([]); }
     else if (solo.includes(S.id)) {
       this.setAtmosphere(S.id); this.showOnly([S.id]);
-      if (use3D) this.hideCard(S.id); // modelo 3D del juego en lugar de la ilustración
+      if (use3D && S.id !== 'lira') this.hideCard(S.id); // modelo 3D del juego en lugar de la ilustración (Dona: shotDona)
       if (S.id !== 'lira') this.flash = Math.max(this.flash, 0.35);
       if (S.id === 'jago' && !use3D) { // el líder cae: impacto, polvo y rocas
         this.shake = 0.9; this.flash = 0.8; this.cine.uniforms.uFlashCol.value.set('#ffd0a0');
@@ -1114,9 +1144,9 @@ export class CinematicIntro {
     } else if (S.id === 'montage') { this.glow.clear(); }
     else if (S.id === 'lineup') {
       this.setAtmosphere('lineup');
-      const xs = [-15, -10, -5, 0, 5, 10, 15], line = LINE;
+      const xs = [-17.5, -11.2, -5.6, 0, 5.6, 11.2, 16.8], line = LINE;
       const place = {};
-      line.forEach((n, i) => { place[n] = { x: xs[i] * 0.95, z: -Math.abs(i - 3) * 2.6, s: HERO[n].s }; });
+      line.forEach((n, i) => { place[n] = { x: xs[i], z: -Math.abs(i - 3) * 0.9 + (n === 'halley' ? 1.2 : 0), s: HERO[n].s }; }); // arco suave: nadie tapa a nadie (Bada, la más pequeña, un paso por delante)
       this.showOnly(line, place);
       for (const n of LINE) if (this.is3D(n === 'ambar_grupo' ? 'ambar' : n)) this.hideCard(n);
       this.flash = 0.6; this.cine.uniforms.uFlashCol.value.set('#ffffff');
