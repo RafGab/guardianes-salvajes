@@ -104,3 +104,16 @@ KYRA CON CUATRO COLAS (noviembre 2026)
     node tools/rig.mjs MONTADO.glb SPEC.json RIG.glb      (rig.mjs ya admite varias primitivas y colas separadas: _TAIL)
     TAIL_AMP=0.35 node tools/make_anims.mjs RIG.glb ANIM.glb
     gltf-transform optimize ANIM.glb public/models/kyra.glb --compress meshopt --simplify false --texture-compress webp --texture-size 2048
+
+DETALLE HORNEADO DEL ORIGINAL (noviembre 2026)
+  Todos los modelos de Tripo del juego (menos Nilo) llevan en su mapa de normales el relieve del original de
+  ~5 millones de triángulos. Así el modelo ligero (~45 mil) se ilumina como el detallado. Geometría, texturas de color,
+  huesos y animaciones no cambian. Proceso para un modelo:
+    (extraer el mapa de normales del ORIGINAL.glb a RGB en bruto, p. ej. con Python/PIL: Image.open(...).convert('RGB').tobytes())
+    node tools/bake_normals.mjs ORIGINAL.glb NORMAL_ORIGINAL.rgb public/models/NOMBRE.glb HORNEADO.rgb 2048
+    (pasar HORNEADO.rgb a webp calidad 85)
+    node tools/set_texture.mjs public/models/NOMBRE.glb public/models/NOMBRE.glb normal HORNEADO.webp
+  bake_normals avisa si el modelo del juego no coincide con el original (p. ej. Nilo, al que se le bajaron los brazos).
+  Repetir el horneado cada vez que se regenere un modelo. Informe completo y copias en
+  "JUEGO MATEO/imagenes para crear 3D/3D/OPTIMIZADOS_JUEGO".
+
