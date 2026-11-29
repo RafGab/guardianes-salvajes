@@ -94,6 +94,8 @@ KYRA CON CUATRO COLAS (noviembre 2026)
   Rueda naranja, Solsticio roja, Aurora Polar azul). Las colas van en su propia malla (material "kyra_colas", ~5 mil
   triángulos cada una) con la textura de pelo horneada de frente y de espaldas y el degradado de color en los vértices.
   Al centrar el modelo, el juego no cuenta las colas (scale.js: ignoreMat).
+  Nacimiento de las colas: las raíces se cruzan un poco en el centro y una roseta de 10 mechones (hechos con la punta
+  de la propia cola, con el color de la base de cada cola) cubre la unión para que no se vea el fondo (kyra_colas.json: root).
   Proceso:
     gltf-transform optimize KYRA_WHITEFOX.glb CUERPO.glb --compress false --simplify true --simplify-ratio 0.009 --simplify-error 0.01 --texture-compress webp --texture-size 2048
     gltf-transform optimize KYRA_FOXTAIL.glb COLA.glb --compress false --simplify true --simplify-ratio 0.045 --simplify-error 0.01 --texture-compress webp --texture-size 1024
