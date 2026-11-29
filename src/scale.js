@@ -19,7 +19,7 @@ export const HERO_SCALE = {
   nilo:   { nombre: 'Nutria', tipo: 'Héroe · bípedo pequeño', height: 1.50, radius: 0.33, glb: 'nilo.glb', yaw: 0, notas: 'La cola larga añade longitud.' },
   ambar:  { nombre: 'Águila', tipo: 'Héroe · ave', height: 1.60, radius: 0.34, glb: 'ambar.glb', yaw: 0, notas: 'Altura corporal 1,60 m; las alas del modelo dan la envergadura y la presencia.' },
   lira:   { nombre: 'Lince', tipo: 'Héroe · bípedo', height: 1.65, radius: 0.35, glb: 'lira.glb', yaw: 0, notas: 'Ágil y estilizado.' },
-  kyra:   { nombre: 'Zorra Ártica', tipo: 'Héroe · bípedo', height: 1.75, radius: 0.38, glb: 'kyra.glb', yaw: 0, notas: 'Las colas aumentan el volumen visual.' },
+  kyra:   { nombre: 'Zorra Ártica', tipo: 'Héroe · bípedo', height: 1.75, radius: 0.38, glb: 'kyra.glb', yaw: 0, ignoreMat: 'kyra_colas', notas: 'Cuatro colas en abanico; se centra por el cuerpo (sin contar las colas).' },
   jago:   { nombre: 'Jaglion', tipo: 'Héroe · felino', height: 1.80, radius: 0.40, glb: 'jago.glb', yaw: 0, notas: 'El héroe más imponente por constitución y postura, aunque no sea el más alto.' },
   kairo:  { nombre: 'Dragón de Komodo', tipo: 'Héroe · reptil', height: 1.90, radius: 0.42, glb: 'kairo.glb', yaw: 0, notas: 'El más alto, robusto y muy largo. El modelo entregado es erguido: su longitud es corta (ver tabla).' },
   // VOYA (león blanco del Éter): majestuoso, entre Jaglion y el Komodo. Modelo propio voya_leon.glb (la aliada de

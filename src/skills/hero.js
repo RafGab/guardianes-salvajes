@@ -1328,7 +1328,7 @@ export class HeroSkills {
      (con un brillo de su color en la punta), da un latigazo justo cuando se lanza el poder y vuelve a su sitio
      en la recuperación. Las otras tres colas siguen con su movimiento natural. No cambia ningún poder. */
   tailOfPower(dt) {
-    const g = this.g, TAILS = { skill: ['pink', 0xff8ad0], special: ['orange', 0xffa030], solstice: ['red', 0xff5a2a], aurora: ['blue', 0x6ad0ff] };
+    const g = this.g, TAILS = { skill: ['pink', 0xff8ad0], spring: ['pink', 0xff8ad0], special: ['orange', 0xffa030], solstice: ['red', 0xff5a2a], aurora: ['blue', 0x6ad0ff] };
     const s = this.cur || this.bg.find((b) => TAILS[b.key]);
     const hero = g.hero && g.hero.id;
     if (this._tail && (!s || s !== this._tail.sk)) { this._tail.h.end(); this._tail = null; }

@@ -1399,7 +1399,7 @@ class GLBHero {
     this.glowPulse = 0;
     const model = gltf.scene;
     const targetH = cfg.height; // metros: viene de la escala maestra (scale.js)
-    const { root: nroot, naturalH } = normalizeModel(model);
+    const { root: nroot, naturalH } = normalizeModel(model, { ignoreMat: cfg.ignoreMat });
     nroot.scale.setScalar(targetH);
     const holder = new THREE.Group();
     holder.rotation.y = cfg.yaw || 0;

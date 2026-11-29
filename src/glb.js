@@ -117,10 +117,18 @@ export function measure(obj) {
  * Devuelve { root, naturalH } donde naturalH es la altura original (para informar de la escala aplicada).
  * Así la altura final en metros es, simplemente, root.scale = altura objetivo.
  */
-export function normalizeModel(model) {
+export function normalizeModel(model, { ignoreMat = null } = {}) {
   const holder = new THREE.Group();
   holder.add(model);
-  const m0 = measure(holder);
+  let m0 = measure(holder);
+  // ignoreMat: las mallas con ese material no cuentan al centrar (p. ej. las colas de Kyra, que salen muy por detrás
+  // del cuerpo y desplazarían al personaje hacia delante respecto a su posición real)
+  if (ignoreMat) {
+    holder.updateWorldMatrix(true, true);
+    const b = new THREE.Box3();
+    holder.traverse((o) => { if (o.isMesh && !(o.material && o.material.name === ignoreMat)) b.expandByObject(o); });
+    if (!b.isEmpty()) { const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()); m0 = { w: sz.x, h: sz.y, l: sz.z, min: b.min.clone(), max: b.max.clone(), center: c }; }
+  }
   const naturalH = Math.max(1e-4, m0.h);
   model.position.sub(new THREE.Vector3(m0.center.x, m0.min.y, m0.center.z));
   const root = new THREE.Group();

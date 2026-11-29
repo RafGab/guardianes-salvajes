@@ -160,31 +160,229 @@
    0.02,
    0.11
   ],
-  "tail_1": [
-   0,
-   0.47,
-   -0.05
+  "tail_pink_1": [
+   -0.0328,
+   0.5203,
+   -0.1101
   ],
-  "tail_2": [
-   0,
-   0.43,
-   -0.1
+  "tail_pink_2": [
+   -0.1858,
+   0.5768,
+   -0.1307
   ],
-  "tail_3": [
-   0,
-   0.37,
-   -0.13
+  "tail_pink_3": [
+   -0.3316,
+   0.66,
+   -0.1609
   ],
-  "tail_4": [
-   0,
-   0.31,
-   -0.13
+  "tail_pink_4": [
+   -0.3151,
+   0.8279,
+   -0.2221
   ],
-  "tail_end": [
-   0,
-   0.25,
-   -0.11
+  "tail_pink_5": [
+   -0.4681,
+   0.8501,
+   -0.2301
+  ],
+  "tail_pink_end": [
+   -0.4757,
+   0.6802,
+   -0.1683
+  ],
+  "tail_blue_1": [
+   0.0328,
+   0.5203,
+   -0.1101
+  ],
+  "tail_blue_2": [
+   0.1858,
+   0.5768,
+   -0.1307
+  ],
+  "tail_blue_3": [
+   0.3316,
+   0.66,
+   -0.1609
+  ],
+  "tail_blue_4": [
+   0.3151,
+   0.8279,
+   -0.2221
+  ],
+  "tail_blue_5": [
+   0.4681,
+   0.8501,
+   -0.2301
+  ],
+  "tail_blue_end": [
+   0.4757,
+   0.6802,
+   -0.1683
+  ],
+  "tail_orange_1": [
+   -0.0319,
+   0.4686,
+   -0.0793
+  ],
+  "tail_orange_2": [
+   -0.1644,
+   0.4112,
+   -0.0526
+  ],
+  "tail_orange_3": [
+   -0.3109,
+   0.3737,
+   -0.0351
+  ],
+  "tail_orange_4": [
+   -0.4175,
+   0.4821,
+   -0.0856
+  ],
+  "tail_orange_5": [
+   -0.5261,
+   0.4046,
+   -0.0495
+  ],
+  "tail_orange_end": [
+   -0.4127,
+   0.3003,
+   -0.0009
+  ],
+  "tail_red_1": [
+   0.0319,
+   0.4686,
+   -0.0793
+  ],
+  "tail_red_2": [
+   0.1644,
+   0.4112,
+   -0.0526
+  ],
+  "tail_red_3": [
+   0.3109,
+   0.3737,
+   -0.0351
+  ],
+  "tail_red_4": [
+   0.4175,
+   0.4821,
+   -0.0856
+  ],
+  "tail_red_5": [
+   0.5261,
+   0.4046,
+   -0.0495
+  ],
+  "tail_red_end": [
+   0.4127,
+   0.3003,
+   -0.0009
   ]
  },
- "extra": []
+ "extra": [
+  {
+   "name": "tail_pink_1",
+   "parent": "root"
+  },
+  {
+   "name": "tail_pink_2",
+   "parent": "tail_pink_1"
+  },
+  {
+   "name": "tail_pink_3",
+   "parent": "tail_pink_2"
+  },
+  {
+   "name": "tail_pink_4",
+   "parent": "tail_pink_3"
+  },
+  {
+   "name": "tail_pink_5",
+   "parent": "tail_pink_4"
+  },
+  {
+   "name": "tail_pink_end",
+   "parent": "tail_pink_5"
+  },
+  {
+   "name": "tail_blue_1",
+   "parent": "root"
+  },
+  {
+   "name": "tail_blue_2",
+   "parent": "tail_blue_1"
+  },
+  {
+   "name": "tail_blue_3",
+   "parent": "tail_blue_2"
+  },
+  {
+   "name": "tail_blue_4",
+   "parent": "tail_blue_3"
+  },
+  {
+   "name": "tail_blue_5",
+   "parent": "tail_blue_4"
+  },
+  {
+   "name": "tail_blue_end",
+   "parent": "tail_blue_5"
+  },
+  {
+   "name": "tail_orange_1",
+   "parent": "root"
+  },
+  {
+   "name": "tail_orange_2",
+   "parent": "tail_orange_1"
+  },
+  {
+   "name": "tail_orange_3",
+   "parent": "tail_orange_2"
+  },
+  {
+   "name": "tail_orange_4",
+   "parent": "tail_orange_3"
+  },
+  {
+   "name": "tail_orange_5",
+   "parent": "tail_orange_4"
+  },
+  {
+   "name": "tail_orange_end",
+   "parent": "tail_orange_5"
+  },
+  {
+   "name": "tail_red_1",
+   "parent": "root"
+  },
+  {
+   "name": "tail_red_2",
+   "parent": "tail_red_1"
+  },
+  {
+   "name": "tail_red_3",
+   "parent": "tail_red_2"
+  },
+  {
+   "name": "tail_red_4",
+   "parent": "tail_red_3"
+  },
+  {
+   "name": "tail_red_5",
+   "parent": "tail_red_4"
+  },
+  {
+   "name": "tail_red_end",
+   "parent": "tail_red_5"
+  }
+ ],
+ "tailIds": [
+  "pink",
+  "blue",
+  "orange",
+  "red"
+ ]
 }

@@ -69,8 +69,7 @@ MODELOS TRIPO (noviembre 2026): LOS 7 HÉROES + VOYA
   Zorra Ártica: antes del rig se quita un trozo suelto que flotaba sobre la cabeza (86 triángulos).
   Las especificaciones (tools/rigspecs/*.json) pueden llevar "force": [{ "box": [x0,x1,y0,y1,z0,z1], "bone": "pack" }]
   para atar accesorios rígidos a un hueso (arma a la espalda del Fénec, mochila de la Nutria).
-  Diferencias de diseño de los modelos nuevos: la Zorra Ártica tiene UNA cola (todos sus poderes salen de ella, con
-  el color de cada poder); el Águila tiene las alas en los brazos y un ala plegada a su izquierda (wing_L_1..4);
+  Diferencias de diseño de los modelos nuevos: la Zorra Ártica tiene CUATRO colas (ver abajo); el Águila tiene las alas en los brazos y un ala plegada a su izquierda (wing_L_1..4);
   el Fénec lleva sus armas a la espalda como parte del modelo (weapons/strip.json ya no recorta nada).
   Dedos y falanges de manos y pies: los añade src/anatomy.js al cargar (carpo, metacarpo, 3 falanges por dedo…).
 
@@ -87,3 +86,19 @@ JEFES DE ZONA H3.5 (noviembre 2026) + LEVIATÁN
   huesos de los brazos), Cerbero lleva un hueso por cada cabeza lateral (headL, headR) y Leviatán es un dragón alado
   cuadrúpedo (wing_L/R_1..3).
   MARTILLO DE KAIRO: props/martillo.glb (carpeta ARMAS: MARTILLO_KOMODO), montado en su mano en src/weapons/models.js (hammerGLB).
+
+KYRA CON CUATRO COLAS (noviembre 2026)
+  kyra.glb = cuerpo KYRA_WHITEFOX + 4 copias de KYRA_FOXTAIL (carpeta HEROES), en abanico como en las imágenes de
+  referencia: rosa (arriba, su derecha), azul (arriba, su izquierda), naranja (abajo, su derecha) y roja (abajo, su
+  izquierda). Cada cola tiene su cadena de huesos tail_<color>_1..5 + _end y cada poder alza la suya (Primavera rosa,
+  Rueda naranja, Solsticio roja, Aurora Polar azul). Las colas van en su propia malla (material "kyra_colas", ~5 mil
+  triángulos cada una) con la textura de pelo horneada de frente y de espaldas y el degradado de color en los vértices.
+  Al centrar el modelo, el juego no cuenta las colas (scale.js: ignoreMat).
+  Proceso:
+    gltf-transform optimize KYRA_WHITEFOX.glb CUERPO.glb --compress false --simplify true --simplify-ratio 0.009 --simplify-error 0.01 --texture-compress webp --texture-size 2048
+    gltf-transform optimize KYRA_FOXTAIL.glb COLA.glb --compress false --simplify true --simplify-ratio 0.045 --simplify-error 0.01 --texture-compress webp --texture-size 1024
+    ATLAS.png: vistas ortográficas sin luz de la cola (frente | espalda, 2048x1024, encuadre x -0.5..0.5, y 0..1)
+    node tools/kyra_colas.mjs CUERPO.glb COLA.glb ATLAS.png MONTADO.glb SPEC.json   (necesita el paquete meshoptimizer)
+    node tools/rig.mjs MONTADO.glb SPEC.json RIG.glb      (rig.mjs ya admite varias primitivas y colas separadas: _TAIL)
+    TAIL_AMP=0.35 node tools/make_anims.mjs RIG.glb ANIM.glb
+    gltf-transform optimize ANIM.glb public/models/kyra.glb --compress meshopt --simplify false --texture-compress webp --texture-size 2048

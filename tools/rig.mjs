@@ -17,10 +17,6 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const doc = await io.read(input);
 const root = doc.getRoot();
 const mesh = root.listMeshes()[0];
-const prim = mesh.listPrimitives()[0];
-const POS = prim.getAttribute('POSITION');
-const NV = POS.getCount();
-const IDX = prim.getIndices();
 
 // --- huesos en orden (padres antes que hijos) ---
 const names = Object.keys(J).filter((n) => n === 'root' || P[n]);
@@ -49,6 +45,19 @@ const tailKey = order.map((n) => n.match(/^tail_([a-z]+)_/)?.[1] || null);
 const midX = J.root[0];
 const hipY = Math.max(...['thigh_L', 'thigh_R'].filter((n) => J[n]).map((n) => J[n][1]), -1);
 
+// Se procesan TODAS las primitivas de la malla (p. ej. cuerpo + colas con su propio material). Una primitiva con el
+// atributo _TAIL (1..n) es de colas: cada vértice va solo con la cola spec.tailIds[_TAIL - 1]; en las demás
+// primitivas (el cuerpo) ningún vértice lleva pesos de esas colas. La cara rígida y el corte brazo/cola, solo en la primera.
+const buffer = root.listBuffers()[0];
+const prims = mesh.listPrimitives();
+for (let pi = 0; pi < prims.length; pi++) {
+const prim = prims[pi];
+const POS = prim.getAttribute('POSITION');
+const NV = POS.getCount();
+const IDX = prim.getIndices();
+const TAILA = spec.tailIds ? prim.getAttribute('_TAIL') : null;
+const tailOnly = spec.tailIds ? new Int32Array(NV).fill(-1) : null; // índice de la cola (en spec.tailIds) de cada vértice
+if (TAILA) for (let v = 0; v < NV; v++) tailOnly[v] = Math.round(TAILA.getScalar(v)) - 1;
 // --- pesos por proximidad con reglas ---
 const pv = [0, 0, 0];
 const W = new Float32Array(NV * NB);
@@ -84,6 +93,11 @@ for (let v = 0; v < NV; v++) {
     const [x0, x1, y0, y1, z0, z1] = f.box, fb = order.indexOf(f.bone);
     if (fb >= 0 && px >= x0 && px <= x1 && py >= y0 && py <= y1 && pz >= z0 && pz <= z1) { raw.fill(0); raw[fb] = 1; }
   }
+  // colas en su propia primitiva (_TAIL): pesos solo de su cola; el cuerpo no lleva pesos de las colas
+  if (tailOnly) {
+    const want = tailOnly[v] >= 0 ? spec.tailIds[tailOnly[v]] : null;
+    for (let b = 0; b < NB; b++) if (want ? tailKey[b] !== want : tailKey[b]) raw[b] = 0;
+  } else
   // varias colas (tail_<color>_N): cada vértice se queda solo con la cola más cercana, para que no se mezclen al moverse
   if (tailKey.some(Boolean)) {
     let best = -1;
@@ -144,7 +158,7 @@ for (let v = 0; v < NV; v++) {
 // Al mover el brazo esos triángulos se estiraban como láminas. Cada triángulo de la frontera pasa ENTERO al lado
 // de la mayoría (brazo o cola): sus vértices del otro lado se duplican con los pesos de ese lado → se separan limpiamente.
 let cutExtra = null;
-if (spec.cutArmTail) {
+if (spec.cutArmTail && pi === 0) {
   // grupos: A = antebrazo y mano · U = hombro y brazo · T<color> = cada cola · L = piernas · C = tronco y cabeza
   const grpB = order.map((n) => (/^tail_/.test(n) ? 'T' + (n.match(/^tail_([a-z]+)_/) || [, ''])[1] : /^(forearm|hand)/.test(n) ? 'A' + sideOf(n) : /^(clavicle|upper_arm)/.test(n) ? 'U' + sideOf(n) : /^(thigh|shin|foot|toe)/.test(n) ? 'L' : 'C'));
   // pares que se separan con un corte: el antebrazo/mano de todo lo que no sea su brazo; las colas, de los brazos
@@ -188,9 +202,10 @@ if (spec.cutArmTail) {
   console.log(`corte brazos/colas/cuerpo: ${cut} triángulos, ${extraV.length} vértices duplicados`);
 }
 // cara rígida: los rasgos de la cara no se deforman (tools/faceFix.mjs)
-const face = applyRigidFace({ names: order, joints: J, J0, W0, pos, opts: spec.face || {} });
-console.log(`cara rígida: ${face.changed} vértices (radio ${face.radius?.toFixed(3)})`);
-const buffer = root.listBuffers()[0];
+if (pi === 0) {
+  const face = applyRigidFace({ names: order, joints: J, J0, W0, pos, opts: spec.face || {} });
+  console.log(`cara rígida: ${face.changed} vértices (radio ${face.radius?.toFixed(3)})`);
+}
 let J0o = J0, W0o = W0;
 if (cutExtra && cutExtra.extraV.length) {
   // añade los vértices duplicados (misma posición, normal y UV; pesos del lado que se queda el triángulo)
@@ -208,6 +223,9 @@ if (cutExtra && cutExtra.extraV.length) {
 }
 prim.setAttribute('JOINTS_0', doc.createAccessor('JOINTS_0').setType('VEC4').setArray(J0o).setBuffer(buffer));
 prim.setAttribute('WEIGHTS_0', doc.createAccessor('WEIGHTS_0').setType('VEC4').setArray(W0o).setBuffer(buffer));
+if (TAILA) { prim.setAttribute('_TAIL', null); TAILA.dispose(); }
+console.log(`primitiva ${pi}: ${NV} vértices con pesos`);
+}
 
 // --- nodos de hueso, jerarquía y skin ---
 const nodes = {};
@@ -238,4 +256,4 @@ const ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 if (mt.some((x, i) => Math.abs(x - ident[i]) > 1e-4)) console.warn('AVISO: el nodo de la malla tiene transformación; revisa que las articulaciones estén en su espacio local');
 
 await io.write(output, doc);
-console.log(`rig: ${NB} huesos, ${NV} vértices ->`, output);
+console.log(`rig: ${NB} huesos, ${prims.length} primitiva(s) ->`, output);

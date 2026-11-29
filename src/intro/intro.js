@@ -640,8 +640,12 @@ export class CinematicIntro {
   }
   // cola: peso e inercia (amt viene de un muelle) y un balanceo que recorre las vértebras con retraso
   tail3D(rot, bones, amt, t, sway = 0.12) {
-    for (let i = 1; i <= 6; i++) { const b = bones['tail_' + i]; if (b) rot(b, 0, 1, 0, (amt * 0.55 + Math.sin(t * 2.2 - i * 0.5) * sway) * (0.5 + i * 0.12)); }
-    for (let i = 1; i <= 6; i++) { const b = bones['tail_' + i]; if (b) rot(b, 1, 0, 0, Math.sin(t * 1.4 - i * 0.6) * sway * 0.35); }
+    // una cola (tail_N) o varias (Kyra: tail_pink_N, tail_blue_N…, cada una con su propio desfase)
+    ['tail_', 'tail_pink_', 'tail_blue_', 'tail_orange_', 'tail_red_'].forEach((pre, j) => {
+      const ph = j * 1.3, k = j ? 0.6 : 1;
+      for (let i = 1; i <= 6; i++) { const b = bones[pre + i]; if (b) rot(b, 0, 1, 0, (amt * 0.55 + Math.sin(t * 2.2 - i * 0.5 + ph) * sway) * (0.5 + i * 0.12) * k); }
+      for (let i = 1; i <= 6; i++) { const b = bones[pre + i]; if (b) rot(b, 1, 0, 0, Math.sin(t * 1.4 - i * 0.6 + ph) * sway * 0.35 * k); }
+    });
   }
   /* VIDA (capa común): respiración del pecho, cabeza que atiende (pequeños giros y ladeos), orejas que se sacuden de
      vez en cuando y reaccionan (o.ear: inclinación extra), cola con inercia (o.tail). o.look: cuánto mira alrededor;
