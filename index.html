@@ -31,16 +31,15 @@
       <!-- Fondo cinematográfico: vídeo en bucle + capas de etalonaje, luz y partículas (solo decorativo) -->
       <div class="tt-media" aria-hidden="true">
         <div class="tt-backdrop"></div>
-        <video id="title-video" class="tt-video" muted loop playsinline preload="auto" disablepictureinpicture disableremoteplayback poster="/video/titulo_poster.webp">
-          <source src="/video/titulo.mp4" type="video/mp4" />
+        <video id="title-video" class="tt-video" muted playsinline preload="auto" disablepictureinpicture disableremoteplayback>
+          <source src="/video/titulo_cine.mp4" type="video/mp4" />
         </video>
         <div class="tt-grade"></div>
-        <div class="tt-rays"></div>
         <div class="tt-embers"><i></i><i></i></div>
-        <div class="tt-grain"></div>
         <div class="tt-frame"><b></b><b></b><b></b><b></b></div>
       </div>
       <div class="title-wrap">
+        <!-- el logo ya está en el vídeo: el nombre queda solo para lectores de pantalla (sin duplicarlo en la imagen) -->
         <div class="tt-brand">
           <div class="logo-kicker">GUARDIANES ELEMENTALES</div>
           <h1>CATAC <span>7</span></h1>

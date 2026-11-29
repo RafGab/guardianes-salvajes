@@ -344,6 +344,8 @@ function frame(now) {
   if (!resizeIfNeeded() || !world) return;
   input.poll();
   if (intro.playing) return; // la intro cinematográfica ocupa la pantalla: el juego no se dibuja debajo
+  // la pantalla de título (vídeo a pantalla completa) tapa la escena: no se dibuja la ciudad 3D debajo, así el vídeo va fluido
+  if (mode === 'title' && $('title').classList.contains('show')) return;
   if (mode === 'worlds') {
     // universo de selección de mundos: misma tubería de render (resplandor, color) con su propia escena y cámara
     try {
