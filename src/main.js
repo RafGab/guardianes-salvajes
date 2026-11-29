@@ -1,4 +1,5 @@
 import { heroTheme } from './herothemes.js';
+import { initTitleVideo } from './titlevideo.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -594,6 +595,7 @@ function armMusic() {
 function bindUi() {
   armMusic();
   setQuality(quality);
+  initTitleVideo(); // vídeo de fondo del título (se reproduce solo mientras el título está a la vista)
   $('btn-intro').onclick = () => { audio.stopMusic?.(); intro.play(); };
   $('btn-play').onclick = () => { audio.init(); audio.click(); goFullscreen(); enterMissions(); };
   $('btn-back-m').onclick = () => { audio.click(); enterTitle(); };

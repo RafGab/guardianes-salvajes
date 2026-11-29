@@ -28,17 +28,31 @@
 
     <!-- Título -->
     <section id="title" class="screen">
+      <!-- Fondo cinematográfico: vídeo en bucle + capas de etalonaje, luz y partículas (solo decorativo) -->
+      <div class="tt-media" aria-hidden="true">
+        <div class="tt-backdrop"></div>
+        <video id="title-video" class="tt-video" muted loop playsinline preload="auto" disablepictureinpicture disableremoteplayback poster="/video/titulo_poster.webp">
+          <source src="/video/titulo.mp4" type="video/mp4" />
+        </video>
+        <div class="tt-grade"></div>
+        <div class="tt-rays"></div>
+        <div class="tt-embers"><i></i><i></i></div>
+        <div class="tt-grain"></div>
+        <div class="tt-frame"><b></b><b></b><b></b><b></b></div>
+      </div>
       <div class="title-wrap">
-        <div class="logo-kicker">GUARDIANES ELEMENTALES</div>
-        <h1>CATAC <span>7</span></h1>
+        <div class="tt-brand">
+          <div class="logo-kicker">GUARDIANES ELEMENTALES</div>
+          <h1>CATAC <span>7</span></h1>
+        </div>
         <p class="tagline">Siete guardianes elementales recorren el mundo para rescatar personas y animales durante las grandes catástrofes naturales.</p>
         <div class="menu">
-          <button id="btn-play" class="btn primary">▶ &nbsp;JUGAR</button>
-          <button id="btn-how" class="btn">🎮 &nbsp;Cómo jugar</button>
+          <button id="btn-play" class="btn primary"><svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg><span>JUGAR</span></button>
           <div class="row">
+            <button id="btn-how" class="btn"><svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a5 5 0 0 1 4.9 6l-.8 3.9a2.4 2.4 0 0 1-4.2 1L14.5 16h-5l-1.9 1.9a2.4 2.4 0 0 1-4.2-1L2.6 13a5 5 0 0 1 4.9-6zM7 10v1.5H5.5V13H7v1.5h1.5V13H10v-1.5H8.5V10zm8.8.6a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 1.9a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill="currentColor"/></svg><span>Cómo jugar</span></button>
             <button id="btn-quality" class="btn small">⚙ Calidad: Alta</button>
             <button id="btn-sound" class="btn small">🔊 Sonido: Sí</button>
-            <button id="btn-intro" class="btn small">🎬 Ver intro</button>
+            <button id="btn-intro" class="btn small"><svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="currentColor"/></svg><span>Ver intro</span></button>
           </div>
         </div>
       </div>
