@@ -479,6 +479,33 @@ function axeGLB(L) {
 }
 
 /* ======================================================================
+   3b · KAIRO — MARTILLO 3D (modelo martillo.glb, carpeta ARMAS: MARTILLO_KOMODO): cabeza de cristales de esmeralda
+   con montura dorada y mango de cuero. Puntos medidos en el modelo normalizado (altura 1): pomo, centro de la cabeza,
+   agarre (donde lo sujeta la mano) y borde de la cabeza (estela del golpe). Si aún no ha cargado, el martillo de siempre.
+   ====================================================================== */
+const MARTILLO = { pommel: [0.27, 0.06, 0], head: [-0.08, 0.72, 0], grip: [0.165, 0.26, 0], edge: [-0.33, 0.66, 0], size: 1.2 };
+function hammerGLB(L) {
+  const src = propModel('martillo');
+  if (!src) return hammer(L);
+  const w = base('martillo', L, 0x3aff6a, 0xffc040);
+  src.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.castShadow = true; o.receiveShadow = true; } });
+  const V3 = (a) => new THREE.Vector3(...a);
+  // el eje pomo → cabeza queda a lo largo de +Y (como el resto de armas) y el agarre en el origen (la mano)
+  const axis = V3(MARTILLO.head).sub(V3(MARTILLO.pommel)).normalize();
+  const rot = new THREE.Group();
+  rot.quaternion.copy(new THREE.Quaternion().setFromUnitVectors(axis, new THREE.Vector3(0, 1, 0)));
+  const inner = new THREE.Group();
+  inner.position.copy(V3(MARTILLO.grip).negate());
+  inner.add(src);
+  rot.add(inner);
+  w.group.add(rot);
+  w.trail = { base: marker(inner, ...MARTILLO.head), tip: marker(inner, ...MARTILLO.edge), color: 0x3aff6a, color2: 0xffc040, width: 1 };
+  collect(w);
+  w.group.scale.setScalar(MARTILLO.size);
+  return finish(w);
+}
+
+/* ======================================================================
    3 · KAIRO — MARTILLO DE ESMERALDA: cabeza de cristales verdes con montura
    dorada de púas, gran gema central, mango de cuero con bandas doradas y
    gemas, pomo dorado con cristal.
@@ -876,7 +903,7 @@ function saturnStaff(L) {
 export const WEAPONS = {
   jago:   { id: 'katana',    name: 'Hoja de Lava y Trueno', build: () => cleaver(1.05),   hand: 'R', axisX: -1, guard: { x: -0.35, y: 0.15, f: -0.85, w: 0.25, r: 1.0 }, defense: { x: -1.1, y: 0.75, f: -1.2, w: 0.5 }, dir: [0, 0.35, 1], face: [-1, 0, 0], color: 0xff7a1a, color2: 0x4aa8ff },
   kyra:   { id: 'axe',       name: 'Hacha',         build: () => axeGLB(0.9),       hand: 'L', restDir: [0, -0.15, 1], restSide: [0, 1, 0], axisX: 1, guard: { x: -0.25, y: 0.1, f: -1.05, w: 0, r: 1.4 }, defense: { x: -1.0, y: 0.7, f: -1.3, w: 0.3 }, dir: [0, 1, 0.35], face: [0, 0, 1], color: 0x6ab0ff, color2: 0xc06aff },
-  kairo:  { id: 'hammer',    name: 'Martillo',      build: () => hammer(1.15),   hand: 'R', axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.9, y: 0.7, f: -1.25, w: 0.3 }, dir: [0, 1, 0.45], face: [1, 0, 0], color: 0x3aff6a, color2: 0xffc040 },
+  kairo:  { id: 'hammer',    name: 'Martillo',      build: () => hammerGLB(1.15),   hand: 'R', axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.9, y: 0.7, f: -1.25, w: 0.3 }, dir: [0, 1, 0.45], face: [1, 0, 0], color: 0x3aff6a, color2: 0xffc040 },
   ambar:  { id: 'disc',      name: 'Dos discos',    build: () => disc(0.36),     hand: 'R', dual: true, lightOnThrow: true, holdBy: 'wing', wingAt: 0.3, wingOffset: [0.025, 0, 0.04], axisX: 1, upperScale: 0.2, gripOffset: [0.1, 0, 0], guard: { x: 0.25, y: 0.3, f: 0.15, w: 0 }, defense: { x: 0.7, y: 1.1, f: 0.7, w: 0.2 }, dir: [0, 1, 0], face: [1, 0, 0], color: 0xff3a1a, color2: 0xffc020 },
   lira:   { id: 'scythe',    name: 'Guadaña',       build: () => scythe(1.15),   hand: 'R', axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.95, y: 0.75, f: -1.2, w: 0.3 }, dir: [0, 1, 0.12], face: [-1, 0, 0], color: 0x3a9aff, color2: 0xbfeeff },
   nilo:   { id: 'boomerang', name: 'Bumerán',       build: () => boomerang(0.62), hand: 'L', axisX: 1, guard: { x: -0.3, y: 0.1, f: -0.8, w: 0 }, defense: { x: -1.0, y: 0.6, f: -1.2, w: 0.3 }, dir: [0, 1, 0.5], face: [1, 0, 0], color: 0x3ad8ff, color2: 0xff3a2a },

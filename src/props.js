@@ -24,11 +24,13 @@ const FILES = {
   roca: 'props/roca.glb',
   // hacha de Kyra (modelo 3D hacha.glb, se monta en su mano: weapons/models.js)
   hacha: 'props/hacha.glb',
+  // martillo de Kairo (modelo 3D martillo.glb, carpeta ARMAS: MARTILLO_KOMODO; se monta en su mano: weapons/models.js)
+  martillo: 'props/martillo.glb',
   arbolseco_lo: 'props/arbolseco_lo.glb', arbolfuego_lo: 'props/arbolfuego_lo.glb', cristal_lo: 'props/cristal_lo.glb', rocas_lo: 'props/rocas_lo.glb',
 };
 
 // modelos que NO son objetos del escenario (piezas de personajes, armas y efectos): la Aurora no los congela aparte
-const NOT_FROSTABLE = new Set(['soldado', 'hacha', 'roca']);
+const NOT_FROSTABLE = new Set(['soldado', 'hacha', 'martillo', 'roca']);
 
 export function preloadProps() {
   return Promise.all(Object.values(FILES).map((f) => loadGLB(modelUrl(f)).catch(() => null)));

@@ -41,6 +41,8 @@ export const BOSS_SCALE = {
   // patas y 5 plumas de cola) y 10 animaciones de vuelo (tools/rig_geo.mjs + tools/make_fenix_anims.mjs).
   // metricDy: las subidas y bajadas de sus ataques (anim.dy) están en metros, como en su modelo procedural de reserva.
   fenix:     { nombre: 'Fénix Oscuro', tipo: 'Jefe · ave de fuego voladora', height: 4.2, radius: 1.6, glb: 'fenix.glb', yaw: 0, fly: 2.4, metricDy: true, notas: 'Alas abiertas: envergadura ≈ 6 m.' },
+  // LEVIATÁN (Apocalia): dragón alado de cuatro patas (modelo LEBIATAN, jefes H3.5). Jefe de zona del último nivel.
+  leviatan:  { nombre: 'Leviatán', tipo: 'Jefe final · dragón alado', height: 4.4, radius: 2.2, glb: 'leviatan.glb', yaw: 0, notas: 'Cuadrúpedo con alas; cabeza a unos 4 m.' },
   // Jefe final de Apocalia: sin modelo GLB (procedural). PROPUESTA NUEVA — no está en la tabla del prompt.
   cataclismo: { nombre: 'El Cataclismo', tipo: 'Jefe final · elemental', height: 4.6, radius: 1.7, glb: null, yaw: 0, notas: 'Propuesta: no figuraba en la tabla del prompt.' },
 };

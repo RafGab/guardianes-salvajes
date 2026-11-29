@@ -430,7 +430,7 @@ export function preloadAlly(kind) {
   if (S && S.glb) loadGLB(modelUrl(S.glb)).catch(() => {});
 }
 
-const MODEL_BUILDERS = { minotauro: buildMinotauroModel, kerberos: buildKerberosModel, medusa: buildMedusaModel, basilisco: buildBasiliscoModel, kraken: buildKrakenModel, fenrir: buildFenrirModel, long: buildLongModel, fenix: buildFenixModel, cataclismo: buildCataclismoModel };
+const MODEL_BUILDERS = { minotauro: buildMinotauroModel, kerberos: buildKerberosModel, medusa: buildMedusaModel, basilisco: buildBasiliscoModel, kraken: buildKrakenModel, fenrir: buildFenrirModel, long: buildLongModel, fenix: buildFenixModel, cataclismo: buildCataclismoModel, leviatan: buildLongModel }; // leviatan: modelo de reserva mientras carga su GLB
 
 /* ------------------------------------------------------------------ */
 /*  Clase base: máquina de estados y combate, compartida por los 7     */
@@ -980,7 +980,10 @@ export const Long = defineBoss('long', { name: 'Long', icon: '🐲', color: 0x5a
 // todas las catástrofes de la campaña. Más vida y más ritmo que el resto (mismo framework).
 export const Cataclismo = defineBoss('cataclismo', { name: 'El Cataclismo', icon: '☄️', color: 0x9a3cff, cssColor: '#b05aff', chargeName: 'Embestida del vacío', slamName: 'Onda elemental', hpMax: 190 });
 
-const BOSSES = { minotauro: Minotauro, kerberos: Kerberos, medusa: Medusa, basilisco: Basilisco, kraken: Kraken, fenrir: Fenrir, long: Long, fenix: Fenix, cataclismo: Cataclismo };
+// LEVIATÁN: jefe de zona de Apocalia (último nivel). Mismo sistema que el resto; vida de jefe final.
+export const Leviatan = defineBoss('leviatan', { name: 'Leviatán', icon: '🐉', color: 0x4a6aff, cssColor: '#6a80ff', chargeName: 'Embestida del abismo', slamName: 'Rugido de las profundidades', hpMax: 190 });
+
+const BOSSES = { minotauro: Minotauro, kerberos: Kerberos, medusa: Medusa, basilisco: Basilisco, kraken: Kraken, fenrir: Fenrir, long: Long, fenix: Fenix, cataclismo: Cataclismo, leviatan: Leviatan };
 
 export function createBoss(kind, ctx, arena) {
   const C = BOSSES[kind];

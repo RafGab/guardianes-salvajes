@@ -73,3 +73,17 @@ MODELOS TRIPO (noviembre 2026): LOS 7 HÉROES + VOYA
   el color de cada poder); el Águila tiene las alas en los brazos y un ala plegada a su izquierda (wing_L_1..4);
   el Fénec lleva sus armas a la espalda como parte del modelo (weapons/strip.json ya no recorta nada).
   Dedos y falanges de manos y pies: los añade src/anatomy.js al cargar (carpo, metacarpo, 3 falanges por dedo…).
+
+JEFES DE ZONA H3.5 (noviembre 2026) + LEVIATÁN
+  Carpeta de origen: "JUEGO MATEO/imagenes para crear 3D/3D/JEFES DE ZONA/H3.5" (BASILISCO, CERBERO, DARK_FENIX, FENRIR,
+  KRAKEN, LEBIATAN, LONG, MEDUSA, MINOTAURO). Sustituyen a basilisco, kerberos (Cerbero), fenix, fenrir, kraken, long,
+  medusa y minotauro (mismos nombres de archivo); leviatan.glb es el jefe de zona de Apocalia (último nivel).
+  Esqueletos: tools/rigspecs/jefes_h35/NOMBRE.json. Proceso de cada uno:
+    gltf-transform optimize ORIGEN.glb BAJO.glb --compress false --simplify true --simplify-ratio 0.012 --simplify-error 0.01 --texture-compress webp --texture-size 2048
+    node tools/rig.mjs BAJO.glb tools/rigspecs/jefes_h35/NOMBRE.json RIG.glb      (Fénix: tools/rig_geo.mjs)
+    node tools/make_boss_anims.mjs RIG.glb ANIM.glb                               (Fénix: tools/make_fenix_anims.mjs · Kraken: ARM_AMP=0.45)
+    gltf-transform optimize ANIM.glb public/models/NOMBRE.glb --compress meshopt --simplify true --simplify-ratio 0.6 --simplify-error 0.004 --texture-compress webp --texture-size 2048
+  Diseños nuevos: el Kraken es bípedo (piernas, brazos y tentáculos), el Basilisco es un ave con alas (las alas usan los
+  huesos de los brazos), Cerbero lleva un hueso por cada cabeza lateral (headL, headR) y Leviatán es un dragón alado
+  cuadrúpedo (wing_L/R_1..3).
+  MARTILLO DE KAIRO: props/martillo.glb (carpeta ARMAS: MARTILLO_KOMODO), montado en su mano en src/weapons/models.js (hammerGLB).

@@ -17,6 +17,8 @@ const buffer = root.listBuffers()[0];
 const bones = {};
 for (const n of root.listNodes()) bones[n.getName()] = n;
 const FPS = 30, TAU = Math.PI * 2, S = Math.sin, C = Math.cos;
+// ARM_AMP (opcional): amplitud de los brazos en el ataque del bípedo (Kraken H3.5: 0.45, sus tentáculos laterales no se estiran)
+const ARM = Number(process.env.ARM_AMP || 1);
 const has = (n) => !!bones[n];
 
 // posición en reposo (mundo) de un hueso
@@ -128,7 +130,7 @@ makeClip('attack', 1.1, (t) => {
   else if (SNAKE) Object.assign(o, { spine: [-0.3 * up + 0.3 * down, 0, 0], chest: [-0.35 * up + 0.4 * down, 0, 0], neck: [-0.4 * up + 0.5 * down, 0, 0], head: [-0.3 * up + 0.4 * down, 0, 0] });
   else Object.assign(o, { // bípedo / kraken: alza los brazos y golpea hacia delante
     spine: [-0.18 * up + 0.3 * down, 0, 0], chest: [-0.12 * up + 0.15 * down, 0, 0], head: [-0.2 * up + 0.1 * down, 0, 0],
-    upper_arm_L: [-2.5 * up - 0.9 * down, 0, -0.25 * up], upper_arm_R: [-2.5 * up - 0.9 * down, 0, 0.25 * up], forearm_L: [-0.6 * up, 0, 0], forearm_R: [-0.6 * up, 0, 0],
+    upper_arm_L: [(-2.5 * up - 0.9 * down) * ARM, 0, -0.25 * up * ARM], upper_arm_R: [(-2.5 * up - 0.9 * down) * ARM, 0, 0.25 * up * ARM], forearm_L: [-0.6 * up * ARM, 0, 0], forearm_R: [-0.6 * up * ARM, 0, 0],
     ...(LEGS ? { thigh_L: [-0.25 * down, 0, 0], thigh_R: [0.15 * down, 0, 0], shin_L: [0.3 * down, 0, 0], shin_R: [0.2 * down, 0, 0] } : {}),
   });
   return { dy: (QUAD ? 0.06 * up : 0) - 0.03 * down * H, bones: merge(o, tail(t, 0.3, 1, TENT ? 0.6 * up - 0.3 * down : 0.2 * up)) };

@@ -76,12 +76,12 @@ export const LEVELS = [
   },
   {
     n: 9, id: 'extreme', scenario: 'extreme', icon: '☄️', kicker: 'MUNDO 9 · APOCALIA', name: 'Apocalia', place: 'Valle Titán: río, volcán lejano y ciudad en ladera', color: '#212121', d: 10,
-    desc: 'Todos los elementos se desequilibran a la vez: terremotos, crecida del río, ceniza y viento. Al rescatar a todos, el propio Cataclismo se manifiesta para el duelo final.',
+    desc: 'Todos los elementos se desequilibran a la vez: terremotos, crecida del río, ceniza y viento. Al rescatar a todos, Leviatán se alza para el duelo final.',
     time: 460, victims: 14, animalRatio: 0.45, minSep: 22, minStart: 44, hz: 2.3, obstacles: 7, best: ['aire', 'agua', 'tierra', 'fuego', 'hielo'],
     gauge: 'PELIGRO', intro: '☄️ ¡APOCALIA!', introSub: 'Terremoto, crecida, ceniza y viento: ¡todo a la vez!',
     failTitle: 'La catástrofe ha sido demasiado grande', reward: 'star',
     mechanic: 'Varias catástrofes se suman: usa todas tus herramientas.',
-    boss: 'cataclismo', bossName: 'El Cataclismo', bossTitle: 'El origen del desequilibrio', ally: 'voya', allyName: 'Voya',
+    boss: 'leviatan', bossName: 'Leviatán', bossTitle: 'Jefe de zona de Apocalia', ally: 'voya', allyName: 'Voya',
   },
 ];
 
