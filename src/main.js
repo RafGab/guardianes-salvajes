@@ -403,7 +403,7 @@ function frame(now) {
   const glare = (mode === 'playing' || mode === 'paused') && game ? game.glare || 0 : 0;
   const ambExp = (mode === 'playing' || mode === 'paused') && game && game.vfx2 ? game.vfx2.expMul ?? 1 : 1; // tintes de las habilidades (eclipse, aurora, visión)
   renderer.toneMappingExposure = baseExposure * (1 - 0.14 * glare) * ambExp;
-  if (bloomPass) bloomPass.strength = TOON.bloom.strength * (1 - 0.4 * glare);
+  if (bloomPass) bloomPass.strength = TOON.bloom.strength * (1 - 0.4 * glare) * (world && world.look.bloomMul !== undefined ? world.look.bloomMul : 1); // bloomMul: resplandor propio del escenario (nieve: menos)
   composer.render();
 }
 let lastMouseT = 0;

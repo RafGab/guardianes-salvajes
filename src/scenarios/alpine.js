@@ -1,12 +1,17 @@
 import * as THREE from 'three';
+import { unitIco, unitCone, unitBox, M4 } from '../kit.js';
+import { makeRng } from '../utils.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
 export const seed = 7707;
 
+// LUZ DE NIVORIA: aire frío y limpio. Niebla azul grisácea y menos densa (antes casi blanca: lo aplanaba todo),
+// cielo más profundo, sol algo cálido y rasante que marca relieve y sombras, menos exposición y menos resplandor sobre
+// la nieve (bloomMul). Así la nieve no se quema y se leen las formas, los colores y los personajes.
 const look = {
-  horizon: 0xb8c8d8, zenith: 0x5a6e88, cloudLo: [0.4, 0.44, 0.5], cloudHi: [0.9, 0.94, 1.0], cover: 0.75, fog: 0xb0c0d0, fogD: 0.0062,
-  hemi: [0xd4e2f2, 0x5a6a80, 0.78], sun: [0xf0f6ff, 1.8], exposure: 0.92, lightning: false, birds: false,
-  precip: { color: [0.95, 0.97, 1.0], alpha: 0.3, speed: 7, len: 0.18, wind: [7, 0, 2.5] }, // nevada visible pero ligera
+  horizon: 0x9fb4c8, zenith: 0x3e5878, cloudLo: [0.36, 0.4, 0.48], cloudHi: [0.82, 0.86, 0.92], cover: 0.6, fog: 0x8fa6bd, fogD: 0.0034,
+  hemi: [0xc8d8ea, 0x4a5a70, 0.7], sun: [0xfff2e0, 2.1], exposure: 0.82, bloomMul: 0.45, lightning: false, birds: false,
+  precip: { color: [0.95, 0.97, 1.0], alpha: 0.22, speed: 7, len: 0.18, wind: [7, 0, 2.5] }, // nevada visible pero ligera
 };
 
 const LAKE = { x: 16, z: -14, r: 26 };
@@ -45,7 +50,7 @@ export function build(K, { scene }) {
   const free = (x, z) => Math.hypot(x - T.x, z - T.z) > 13 && Math.hypot(x - S.x, z - S.z) > 15;
 
   // ---- chalets y estación de esquí ----
-  const spots = [];
+  const spots = [], chalets = [];
   for (let i = 0; i < 12; i++) {
     const t = 0.1 + (i / 12) * 0.78;
     const p = pathPoint(ROAD, t);
@@ -54,7 +59,10 @@ export function build(K, { scene }) {
     if (!free(x, z) || onLake(x, z, 4) || terrainH(x, z) > 12 || spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < 13)) continue;
     spots.push([x, z]);
     const g = terrainH(x, z);
-    K.house({ x, z, w: rr(8, 10), d: rr(6, 8), h: 3.4, color: rng.pick([0x8a5a34, 0x9a6a40, 0x7a4a2c]), roofColor: 0xf0f4f8, roof: 'gable', facing: side > 0 ? -Math.PI / 2 : Math.PI / 2, chimney: true, base: g, cand: 'chalets' });
+    // (mismo orden de sorteos que antes: la distribución del mapa no cambia)
+    const hw = rr(8, 10), hd = rr(6, 8), hc = rng.pick([0x6b4428, 0x7a4e2c, 0x5e3a22]); // madera oscura de chalé
+    K.house({ x, z, w: hw, d: hd, h: 3.4, color: hc, roofColor: 0x3f4854, roof: 'gable', facing: side > 0 ? -Math.PI / 2 : Math.PI / 2, chimney: true, base: g, cand: 'chalets' });
+    chalets.push({ x, z, w: hw, d: hd, g, h: 3.4 });
     K.box(x - side * 5.4, g, z, 2.6, 0.5, 5, 0x9a7048, { tag: 'porch' });
     K.cand('balcony', x - side * 5.4, g + 0.52, z, { zone: 'chalets' });
     K.cand('street', x - side * 8, terrainH(x - side * 8, z), z + rr(-2, 2), { zone: 'chalets', type: 'ground' });
@@ -67,10 +75,13 @@ export function build(K, { scene }) {
     K.box(x, g + 9.3, z, 0.8, 0.4, 0.8, 0xc0392b, { solid: false });
   }
   // lago helado: cabañas de pesca y agujeros
+  const huts = [];
   for (const [ox, oz] of [[-14, -2], [20, -30], [34, -6]]) {
     const x = LAKE.x + ox, z = LAKE.z + oz, g = terrainH(x, z);
-    K.box(x, g, z, 3, 2.2, 3, 0x6a5a4a, { tag: 'building' });
-    K.prism(x, g + 2.2, z, 3.4, 1.2, 3.4, 0xe8eef4, 0);
+    K.box(x, g, z, 3, 2.2, 3, 0x5e4430, { tag: 'building' });
+    K.prism(x, g + 2.2, z, 3.4, 1.2, 3.4, 0x3f4854, 0);
+    K.prism(x, g + 2.34, z, 3.3, 1.16, 3.42, 0xe8eef5, 0); // nieve sobre el tejado (deja ver el alero oscuro)
+    huts.push({ x, z, g });
     K.cand('street', x + 3.4, g, z + 0.5, { zone: 'lago helado', type: 'ground' });
   }
   for (let i = 0; i < 12; i++) {
@@ -96,7 +107,12 @@ export function build(K, { scene }) {
     K.cand('street', x + 5, terrainH(x + 5, z), z, { zone: 'riscos nevados', type: 'ground' });
   }
   // bosque nevado y rocas
-  for (const p of K.scatter(340, { x0: -108, x1: 108, z0: -108, z1: 108 }, { minDist: 3.6, accept: (x, z, h) => free(x, z) && !onLake(x, z, 2) && pathDist(x, z, ROAD).d > 6.5 && h < 22 && spots.every((s) => Math.hypot(s[0] - x, s[1] - z) > 8) })) K.tree('snowpine', p.x, p.z, rr(0.9, 1.4));
+  // abetos nevados de tres formas y tamaños variados (la forma sale de la posición: el sorteo del mapa no cambia)
+  const FIRS = ['snowfir1', 'snowfir1', 'snowfir2', 'snowfir3'];
+  for (const p of K.scatter(340, { x0: -108, x1: 108, z0: -108, z1: 108 }, { minDist: 3.6, accept: (x, z, h) => free(x, z) && !onLake(x, z, 2) && pathDist(x, z, ROAD).d > 6.5 && h < 22 && spots.every((s) => Math.hypot(s[0] - x, s[1] - z) > 8) })) {
+    const s0 = rr(0.9, 1.4), hsh = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453) % 1;
+    K.tree(FIRS[Math.floor(hsh * 4)], p.x, p.z, 0.72 + (s0 - 0.9) * 1.6);
+  }
   for (const p of K.scatter(50, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 6, accept: (x, z) => free(x, z) && !onLake(x, z, 1) })) K.rock(p.x, p.z, rr(0.9, 2.4), 0xdfe6ec);
   placeSigns(K, [[4, 62], [-16, 40], [-36, 10], [-30, -30], [-8, -56], [34, -66]]);
 
@@ -114,9 +130,13 @@ export function build(K, { scene }) {
       const pd = pathDist(x, z, ROAD);
       if (pd.d < 2.6) return [150 + 10 * n2(x, z, 0.3), 168 + 10 * n2(x, z, 0.3), 188];   // nieve pisada del camino
       if (pd.d < 3.6) return [196, 210, 224];                                             // borde del camino
-      if (sl > 1.4) return [110 + 14 * n2(x, z, 0.1), 114 + 14 * n2(x, z, 0.1), 126];     // roca desnuda
       const big = n2(x, z, 0.035), fine = n2(x + 50, z, 0.18), sh = 1 - 0.16 * Math.min(1, sl); // sombra en las laderas
-      return [(212 + 22 * big + 8 * fine) * sh, (222 + 18 * big + 6 * fine) * sh, (236 + 12 * big) * Math.min(1, sh + 0.06)];
+      const snow = [(212 + 22 * big + 8 * fine) * sh, (222 + 18 * big + 6 * fine) * sh, (236 + 12 * big) * Math.min(1, sh + 0.06)];
+      // laderas empinadas: la roca asoma en vetas entre la nieve (transición suave, sin manchas oscuras de golpe)
+      const streak = 0.5 + 0.5 * Math.sin(x * 0.35 + z * 0.22 + 6 * n2(x, z, 0.06));
+      const rk = smoothstep(1.0, 2.4, sl) * (0.55 + 0.45 * streak);
+      const rock = [132 + 18 * fine, 142 + 16 * fine, 160 + 12 * fine];
+      return snow.map((v, i) => v + (rock[i] - v) * rk);
     },
     draw: (g, px, sz) => {
       g.strokeStyle = 'rgba(255,255,255,.55)';
@@ -158,13 +178,14 @@ export function build(K, { scene }) {
   // ---- relieve 3D y lectura del tablero: seracs de hielo, ventisqueros, hielo brillante del lago y avisos ----
   const deco = new THREE.Group(); deco.name = 'glaciar';
   scene.add(deco);
-  // hielo del lago: una capa lisa con reflejos suaves del sol sobre el suelo pintado
-  const sheen = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r - 1.2, 64), new THREE.MeshStandardMaterial({ color: 0xa8d4f0, roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.32, depthWrite: false }));
-  sheen.rotation.x = -Math.PI / 2; sheen.position.set(LAKE.x, terrainH(LAKE.x, LAKE.z) + 0.04, LAKE.z); sheen.receiveShadow = true;
+  // HIELO DEL LAGO: superficie con textura propia (profundidad azul hacia el centro, escarcha, grietas, burbujas
+  // atrapadas y el anillo de aviso del hielo fino), con un brillo moderado: se lee como hielo sin deslumbrar
+  const sheen = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r - 0.6, 72), new THREE.MeshStandardMaterial({ map: iceTexture(LAKE.r), roughness: 0.32, metalness: 0.04, transparent: true, opacity: 0.96, depthWrite: false }));
+  sheen.rotation.x = -Math.PI / 2; sheen.position.set(LAKE.x, terrainH(LAKE.x, LAKE.z) + 0.04, LAKE.z); sheen.receiveShadow = true; sheen.renderOrder = 1;
   deco.add(sheen);
   // seracs y bloques de hielo azul (contrastan con la nieve blanca); los grandes son sólidos
   const iceGeo = new THREE.IcosahedronGeometry(1, 0);
-  const iceMat = new THREE.MeshStandardMaterial({ color: 0x8cc6e8, roughness: 0.18, metalness: 0.08, emissive: 0x1a4a70, emissiveIntensity: 0.18, flatShading: true });
+  const iceMat = new THREE.MeshStandardMaterial({ color: 0x8cc6e8, roughness: 0.18, metalness: 0.08, emissive: 0x1a4a70, emissiveIntensity: 0.05, flatShading: true }); // sin apenas brillo propio
   const iceMat2 = new THREE.MeshStandardMaterial({ color: 0xbfe2f6, roughness: 0.25, metalness: 0.05, flatShading: true });
   const seracs = [];
   for (const p of K.scatter(46, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 9, accept: (x, z, h) => free(x, z) && pathDist(x, z, ROAD).d > 8 && h < 18 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r * 0.55 && spots.every((s) => Math.hypot(s[0] - x, s[1] - z) > 9) })) seracs.push(p);
@@ -201,8 +222,129 @@ export function build(K, { scene }) {
     K.box(x + 0.22, g + 1.2, z, 0.42, 0.26, 0.03, i % 2 ? 0xc0392b : 0xf0f4f8, { solid: false });
   }
 
+  decorate(K, { LAKE, ROAD, free, chalets, huts });
+
   return makeDescriptor(K, scene, {
     id: 'ice', look, paint, refugeStyle: 'lodge', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 1.6,
     extra: { warmSpots: warm, lake: LAKE },
   });
+}
+
+/* ====================================================================================================== */
+/*  NIVORIA · DETALLE DEL ESCENARIO (solo decoración: no cambia caminos, zonas de rescate ni interactivos) */
+/*  Usa su propio generador aleatorio para no alterar la distribución del mapa.                           */
+/* ====================================================================================================== */
+const STONE = [0x6a7380, 0x7c8592, 0x5d6672], ROCK = [0x55606f, 0x667282, 0x4a5462], SNOW = 0xe9eff6, SNOW2 = 0xd8e2ee;
+function decorate(K, { LAKE, ROAD, free, chalets, huts }) {
+  const R = makeRng(4242), rr = (a, b) => a + R.next() * (b - a), pick = (a) => a[Math.floor(R.next() * a.length)];
+  const add = (geo, m, c) => K.batch.add(geo, 'flat', m, c);
+  const clearOf = (x, z, d) => K.cands.every((c) => Math.hypot(c.x - x, c.z - z) > d) && K.sites.every((c) => Math.hypot(c.x - x, c.z - z) > d);
+
+  // ---- CHALÉS: zócalo de piedra, troncos en las esquinas y vigas, nieve en el tejado, chimenea de piedra y carámbanos ----
+  for (const c of chalets) {
+    const { x, z, w, d, g, h } = c;
+    add(unitBox, M4(x, g - 0.2, z, w + 0.5, 0.75, d + 0.5), pick(STONE));                  // zócalo de piedra
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(unitBox, M4(x + sx * (w / 2 + 0.06), g, z + sz * (d / 2 + 0.06), 0.34, h + 0.1, 0.34), 0x3c2716); // troncos de esquina
+    for (const yy of [1.25, 2.45]) {                                                              // vigas horizontales
+      add(unitBox, M4(x, g + yy, z + d / 2 + 0.05, w + 0.1, 0.16, 0.12), 0x3c2716); add(unitBox, M4(x, g + yy, z - d / 2 - 0.05, w + 0.1, 0.16, 0.12), 0x3c2716);
+      add(unitBox, M4(x + w / 2 + 0.05, g + yy, z, 0.12, 0.16, d + 0.1), 0x3c2716); add(unitBox, M4(x - w / 2 - 0.05, g + yy, z, 0.12, 0.16, d + 0.1), 0x3c2716);
+    }
+    const rh = Math.min(w, d) * 0.42, along = w >= d, roofY = g + h;
+    // nieve sobre el tejado: misma forma, algo levantada y más estrecha, deja ver el alero oscuro
+    if (along) K.prism(x, roofY + 0.18, z, (d + 1.0) * 0.94, rh * 0.97, (w + 1.0) * 1.0, SNOW, Math.PI / 2);
+    else K.prism(x, roofY + 0.18, z, (w + 1.0) * 0.94, rh * 0.97, (d + 1.0) * 1.0, SNOW, 0);
+    // chimenea de piedra con remate y nieve (sobre la de la casa)
+    add(unitBox, M4(x + w * 0.25, roofY, z - d * 0.2, 0.95, 2.4, 0.95), pick(STONE));
+    add(unitBox, M4(x + w * 0.25, roofY + 2.4, z - d * 0.2, 1.15, 0.22, 1.15), 0x4a525e);
+    add(unitBox, M4(x + w * 0.25, roofY + 2.62, z - d * 0.2, 1.0, 0.16, 1.0), SNOW);
+    // carámbanos bajo los aleros largos
+    const L = (along ? w : d) + 1.0, n = Math.round(L / 0.9);
+    for (const side of [-1, 1]) for (let i = 0; i < n; i++) {
+      if (R.next() < 0.35) continue;
+      const t = -L / 2 + (i + 0.5) * (L / n), ln = rr(0.25, 0.7);
+      const ex = along ? x + t : x + side * ((w + 1.0) / 2 - 0.05), ez = along ? z + side * ((d + 1.0) / 2 - 0.05) : z + t;
+      add(unitCone, M4(ex, roofY + 0.02, ez, 0.07, ln, 0.07, 0, Math.PI), 0xc4e2f4);
+    }
+  }
+  // cabañas de pesca: troncos de esquina
+  for (const hu of huts) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(unitBox, M4(hu.x + sx * 1.52, hu.g, hu.z + sz * 1.52, 0.22, 2.25, 0.22), 0x3c2716);
+  }
+
+  // ---- ACANTILADOS Y FORMACIONES ROCOSAS en las laderas del borde: bloques de roca facetados con estratos
+  //      inclinados y nieve en las repisas (no tapan caminos, zonas de rescate ni puntos interactivos) ----
+  let cliffs = 0;
+  for (let i = 0; i < 260 && cliffs < 46; i++) {
+    const a = rr(0, 6.28), rad = rr(70, 112), x = Math.cos(a) * rad, z = -6 + Math.sin(a) * rad;
+    if (Math.abs(x) > 116 || Math.abs(z) > 116) continue;
+    const hgt = terrainH(x, z);
+    if (hgt < 13 || !free(x, z) || pathDist(x, z, ROAD).d < 10 || !clearOf(x, z, 9)) continue;
+    cliffs++;
+    const big = rr(2.4, 4.6), tilt = rr(-0.35, 0.35), ry = rr(0, 6.28);
+    for (let k = 0; k < 4; k++) {
+      const ox = rr(-1.4, 1.4) * big, oz = rr(-1.4, 1.4) * big, s = big * (k === 0 ? 1 : rr(0.45, 0.8));
+      const gy = terrainH(x + ox, z + oz), hh = s * rr(1.1, 1.9);
+      add(unitIco, M4(x + ox, gy + hh * 0.35, z + oz, s * rr(0.8, 1.1), hh, s * rr(0.7, 1.0), ry + k, tilt, rr(-0.2, 0.2)), pick(ROCK));
+      add(unitIco, M4(x + ox, gy + hh * 1.0, z + oz, s * 0.8, hh * 0.26, s * 0.72, ry + k, tilt * 0.6, 0), k % 2 ? SNOW2 : SNOW); // nieve en la repisa
+      if (k === 0) K.solid(x + ox - s * 0.7, x + ox + s * 0.7, gy - 1, gy + hh * 1.1, z + oz - s * 0.7, z + oz + s * 0.7, 'rock');
+    }
+  }
+  // rocas nevadas sueltas por el valle (pequeñas: no estorban)
+  let rocks = 0;
+  for (let i = 0; i < 200 && rocks < 40; i++) {
+    const x = rr(-100, 100), z = rr(-100, 100);
+    if (!free(x, z) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3 || pathDist(x, z, ROAD).d < 6 || !clearOf(x, z, 5) || terrainH(x, z) > 20) continue;
+    rocks++;
+    const s = rr(0.6, 1.3), gy = terrainH(x, z);
+    add(unitIco, M4(x, gy + s * 0.25, z, s * 1.2, s * 0.8, s, rr(0, 6.28)), pick(ROCK));
+    add(unitIco, M4(x, gy + s * 0.75, z, s * 1.0, s * 0.3, s * 0.85, rr(0, 6.28)), SNOW);
+  }
+  // ---- CRISTALES DE HIELO: grupos de prismas hexagonales con punta, azules, sin brillo propio ----
+  const prism6 = new THREE.CylinderGeometry(1, 1, 1, 6); prism6.translate(0, 0.5, 0);
+  const tip6 = new THREE.ConeGeometry(1, 1, 6); tip6.translate(0, 0.5, 0);
+  let crystals = 0;
+  for (let i = 0; i < 160 && crystals < 20; i++) {
+    const near = R.next() < 0.5, a = rr(0, 6.28), r0 = near ? LAKE.r + rr(3, 8) : rr(40, 90);
+    const x = near ? LAKE.x + Math.cos(a) * r0 : Math.cos(a) * r0, z = near ? LAKE.z + Math.sin(a) * r0 : -6 + Math.sin(a) * r0;
+    if (!free(x, z) || pathDist(x, z, ROAD).d < 7 || !clearOf(x, z, 6) || terrainH(x, z) > 18) continue;
+    crystals++;
+    const gy = terrainH(x, z);
+    for (let k = 0; k < 4; k++) {
+      const s = rr(0.22, 0.5), h = rr(1.2, 3.2) * (k === 0 ? 1.3 : 1), rx = rr(-0.45, 0.45), rz = rr(-0.45, 0.45);
+      const ox = rr(-0.8, 0.8), oz = rr(-0.8, 0.8), col = pick([0x7fb8e0, 0x9ccbea, 0x6aa6d6]);
+      add(prism6, M4(x + ox, gy - 0.2, z + oz, s, h, s, rr(0, 6.28), rx, rz), col);
+      // punta: sobre el extremo del prisma (misma inclinación)
+      const up = new THREE.Vector3(0, h, 0).applyEuler(new THREE.Euler(rx, 0, rz));
+      add(tip6, M4(x + ox + up.x, gy - 0.2 + up.y, z + oz + up.z, s, s * 2.2, s, 0, rx, rz), 0xc2e2f6);
+    }
+  }
+}
+
+// Textura del hielo del lago (lienzo): azul profundo hacia el centro (hielo fino), escarcha, grietas con sombra,
+// burbujas atrapadas y el anillo discontinuo que avisa del hielo fino (en el mismo radio que el juego usa como peligro)
+function iceTexture(radius) {
+  const S = 1024, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), R = makeRng(311), rr = (a, b) => a + R.next() * (b - a), C = S / 2;
+  const grd = g.createRadialGradient(C, C, 0, C, C, C);
+  grd.addColorStop(0, '#24507e'); grd.addColorStop(0.38, '#2f6496'); grd.addColorStop(0.46, '#5a8fbe'); grd.addColorStop(0.8, '#86b6da'); grd.addColorStop(1, '#bcd8ec');
+  g.fillStyle = grd; g.fillRect(0, 0, S, S);
+  // vetas de escarcha (manchas claras alargadas)
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(220,236,248,${rr(0.04, 0.12)})`; g.beginPath(); g.ellipse(rr(0, S), rr(0, S), rr(20, 90), rr(6, 22), rr(0, 3.14), 0, 6.28); g.fill(); }
+  // grietas: trazo oscuro + trazo claro desplazado (profundidad)
+  const crack = (x, y, n, len, w) => {
+    const pts = [[x, y]]; let a = rr(0, 6.28);
+    for (let k = 0; k < n; k++) { a += rr(-0.7, 0.7); x += Math.cos(a) * len * rr(0.6, 1.2); y += Math.sin(a) * len * rr(0.6, 1.2); pts.push([x, y]); }
+    for (const [col, off, lw] of [['rgba(14,34,62,0.55)', 1.2, w], ['rgba(236,246,255,0.7)', -0.8, w * 0.55]]) {
+      g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(pts[0][0] + off, pts[0][1] + off); for (const p of pts) g.lineTo(p[0] + off, p[1] + off); g.stroke();
+    }
+    return pts;
+  };
+  for (let i = 0; i < 26; i++) { const a = rr(0, 6.28), r = rr(0.05, 0.9) * C; const pts = crack(C + Math.cos(a) * r, C + Math.sin(a) * r, 6, 26, 2.2); if (R.next() < 0.6) { const p = pts[3]; crack(p[0], p[1], 3, 18, 1.4); } }
+  // burbujas atrapadas
+  for (let i = 0; i < 260; i++) { const a = rr(0, 6.28), r = rr(0, 0.95) * C; g.fillStyle = `rgba(230,244,255,${rr(0.25, 0.6)})`; g.beginPath(); g.arc(C + Math.cos(a) * r, C + Math.sin(a) * r, rr(1, 3.2), 0, 6.28); g.fill(); }
+  // aviso del hielo fino: anillo discontinuo (0,43 del radio del lago; el círculo de hielo mide radio - 0,6)
+  g.setLineDash([22, 14]); g.strokeStyle = 'rgba(20,46,84,0.75)'; g.lineWidth = 7;
+  g.beginPath(); g.arc(C, C, C * 0.43 * radius / (radius - 0.6), 0, 6.28); g.stroke(); g.setLineDash([]);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
 }

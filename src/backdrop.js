@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeRng } from './utils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // FONDO EN CAPAS: tres anillos de colinas / montañas redondeadas y nubes esponjosas alrededor del mapa.
 // Cada capa se ve más clara y azulada con la distancia (perspectiva atmosférica) y se desplaza con parallax al mover
@@ -14,7 +15,7 @@ const THEMES = {
   rockslide: { shape: 'peak',  col: [0x5a5b64, 0x7a7b86, 0xa4a6b2], cloud: 0xe2e4ea },
   hurricane: { shape: 'round', col: [0x3a9f9c, 0x66bfc2, 0xa6e0e4], cloud: 0xeaf6ff },
   sandstorm: { shape: 'dune',  col: [0xd8a042, 0xe9c476, 0xf4dcaa], cloud: 0xfff2d6 },
-  ice:       { shape: 'peak',  col: [0x86b8e0, 0xb4d6f0, 0xe2f1fb], cloud: 0xffffff },
+  ice:       { shape: 'peak',  col: [0x86b8e0, 0xb4d6f0, 0xe2f1fb], cloud: 0xdde6f0 }, // Nivoria: cordilleras facetadas (iceRange)
   extreme:   { shape: 'cone',  col: [0x2e2220, 0x4a302a, 0x6a4232], cloud: 0x5a4440, glow: true }, // Apocalia: montañas fracturadas bajo nubes de humo y ceniza
 };
 
@@ -33,6 +34,59 @@ const SHAPE = {
   peak: { flat: 1.35, wide: 0.7 },   // montañas nevadas: altas, con la cumbre blanca
 };
 
+// NIVORIA (hielo): cordilleras de verdad en vez de siluetas redondeadas. Cada montaña es un pico facetado (cono
+// deformado con hombros secundarios) con roca azul grisácea en las paredes empinadas y nieve en las cumbres y las
+// repisas; recibe la luz del sol (sombreado facetado) y cada capa se funde con el horizonte según la distancia.
+function iceRange(L, li, rng, look) {
+  const g = new THREE.Group();
+  const horizon = new THREE.Color(look.horizon);
+  const fade = [0.12, 0.34, 0.56][li];
+  const rock = [new THREE.Color(0x3e4858), new THREE.Color(0x4d5a6b), new THREE.Color(0x333c4a)];
+  const snow = new THREE.Color(0xe8eef5), snowSh = new THREE.Color(0xc6d4e4);
+  const base = new THREE.ConeGeometry(1, 1, 12, 8, true);
+  const parts = [];
+  const peak = (cx, cz, w, h, seed) => {
+    const geo = base.clone().toNonIndexed();
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i) + 0.5, ang = Math.atan2(p.getZ(i), p.getX(i));
+      const n = Math.sin(ang * 3 + seed) * 0.2 + Math.sin(ang * 7 + seed * 2.3) * 0.12 + Math.sin(ang * 13 + y * 5 + seed) * 0.06 + Math.sin(y * 9 + ang * 2 + seed) * 0.08; // aristas y contrafuertes
+      const r = Math.hypot(p.getX(i), p.getZ(i)) * (1 + n * (0.4 + y));
+      const lean = y * y * 0.18;
+      p.setXYZ(i, Math.cos(ang) * r * w + Math.cos(seed) * lean * w, y * h * (1 + n * 0.25 * (1 - y)), Math.sin(ang) * r * w + Math.sin(seed) * lean * w);
+    }
+    geo.computeVertexNormals();
+    const nor = geo.attributes.normal, col = new Float32Array(p.count * 3), c = new THREE.Color();
+    for (let f = 0; f < p.count; f += 3) {
+      let ny = 0, yy = 0; for (let k = 0; k < 3; k++) { ny += nor.getY(f + k) / 3; yy += p.getY(f + k) / 3; }
+      const t = yy / h, line = 0.62 + Math.sin((p.getX(f) + p.getZ(f)) * 0.08 + seed) * 0.12;
+      if (t > line || (ny > 0.78 && t > 0.35)) c.copy(t > line + 0.1 ? snow : snowSh); // nieve en cumbres y repisas; roca en las paredes
+      else c.copy(rock[(f / 3 + Math.floor(seed * 7)) % 3]);
+      c.lerp(horizon, fade);
+      for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (f + k) * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.translate(cx, L.y, cz);
+    parts.push(geo);
+  };
+  for (let i = 0; i < L.n; i++) {
+    const a = (i / L.n) * Math.PI * 2 + rng() * 0.25;
+    const r = L.r + (rng() - 0.5) * L.r * 0.12;
+    const s = L.size * (0.75 + rng() * 0.8);
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r, h = s * L.hMul * (1.5 + rng() * 0.7) * [0.72, 0.92, 1.1][li]; // la capa cercana, más baja: no tapa el cielo
+    peak(cx, cz, s * 0.95, h, rng() * 6.28);
+    for (const side of [-1, 1]) { // hombros: cumbres secundarias a los lados
+      const a2 = a + side * (0.05 + rng() * 0.05), r2 = r + (rng() - 0.3) * s * 0.6;
+      peak(Math.cos(a2) * r2, Math.sin(a2) * r2, s * (0.55 + rng() * 0.25), h * (0.5 + rng() * 0.25), rng() * 6.28);
+    }
+  }
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose()); base.dispose();
+  const mesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false }));
+  g.add(mesh);
+  return g;
+}
+
 export function createBackdrop(scene, scenario, look) {
   const theme = THEMES[scenario] || THEMES.flood;
   const R = makeRng(901 + scenario.length * 17);
@@ -43,6 +97,7 @@ export function createBackdrop(scene, scenario, look) {
   const geo = new THREE.SphereGeometry(1, 20, 12);
   const sh = SHAPE[theme.shape] || SHAPE.round;
   LAYERS.forEach((L, li) => {
+    if (scenario === 'ice') { const g = iceRange(L, li, rng, look); root.add(g); layers.push({ g, follow: L.follow }); return; }
     const g = new THREE.Group();
     const col = theme.col[li];
     const mat = new THREE.MeshBasicMaterial({ color: col, fog: false });

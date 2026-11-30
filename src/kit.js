@@ -87,6 +87,50 @@ function colored(parts) {
   return mergeGeometries(geos, false);
 }
 const TREE_GEO = {};
+// ABETO NEVADO (Nivoria): pisos de ramas con el borde irregular y caído, verde oscuro por debajo y una capa de nieve
+// encima de cada piso (como la nieve acumulada en las ramas). Variantes: 1 clásico · 2 alto y esbelto · 3 joven y ancho.
+function snowFirGeo(v) {
+  const cfg = { 1: { tiers: 5, r0: 2.6, top: 7.4, slim: 1 }, 2: { tiers: 6, r0: 2.1, top: 8.6, slim: 0.82 }, 3: { tiers: 4, r0: 2.9, top: 5.8, slim: 1.12 } }[v] || { tiers: 5, r0: 2.6, top: 7.4, slim: 1 };
+  const parts = [];
+  const paint = (geo, hex) => {
+    const c = new THREE.Color(hex), n = geo.attributes.position.count, arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+    geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    if (geo.attributes.uv) geo.deleteAttribute('uv');
+    return geo;
+  };
+  // piso de ramas: cono con el borde inferior ondulado y caído (puntas de rama)
+  const skirt = (r, h, y, seed, hex, droop = 0.22) => {
+    let geo = new THREE.ConeGeometry(r, h, 14, 2, false);
+    geo = geo.toNonIndexed();
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const yy = p.getY(i) / h + 0.5; // 0 abajo · 1 punta
+      if (yy > 0.98) continue;
+      const ang = Math.atan2(p.getZ(i), p.getX(i));
+      const tip = 1 + 0.16 * Math.sin(ang * 7 + seed) + 0.08 * Math.sin(ang * 13 + seed * 2);
+      const k = 1 - yy;
+      p.setX(i, p.getX(i) * (1 + (tip - 1) * k)); p.setZ(i, p.getZ(i) * (1 + (tip - 1) * k));
+      p.setY(i, p.getY(i) - droop * h * k * k * (0.6 + 0.4 * Math.sin(ang * 5 + seed)));
+    }
+    geo.computeVertexNormals();
+    geo.translate(0, y + h / 2, 0);
+    parts.push(paint(geo, hex));
+  };
+  let trunk = new THREE.CylinderGeometry(0.16, 0.3, cfg.top * 0.55, 7).toNonIndexed();
+  trunk.translate(0, cfg.top * 0.27 - 0.1, 0);
+  parts.push(paint(trunk, 0x4a3424));
+  const greens = [0x23402f, 0x2a4b37, 0x305540];
+  for (let t = 0; t < cfg.tiers; t++) {
+    const k = t / (cfg.tiers - 1);
+    const r = cfg.r0 * cfg.slim * (1 - k * 0.78), h = 2.1 * (1 - k * 0.35) * (cfg.top / 7.4);
+    const y = 0.9 + k * (cfg.top - 2.4);
+    skirt(r, h, y, t * 1.7 + v, greens[t % 3]);
+    // nieve acumulada sobre el piso: más pequeña y algo más arriba, deja ver el verde por debajo
+    skirt(r * 0.78, h * 0.62, y + h * 0.36, t * 1.7 + v + 0.6, t === cfg.tiers - 1 ? 0xf2f6fa : 0xe2eaf2, 0.12);
+  }
+  return mergeGeometries(parts, false);
+}
 function treeGeo(kind) {
   if (TREE_GEO[kind]) return TREE_GEO[kind];
   let g;
@@ -99,6 +143,8 @@ function treeGeo(kind) {
       [treeCone, M4(0, 5.2, 0, 1.4, 2.0, 1.4), snow ? 0xf2f6fa : 0x3f7a3c],
       [treeCone, M4(0, 6.6, 0, 0.9, 1.6, 0.9), snow ? 0xffffff : 0x4a8a44],
     ]);
+  } else if (kind.startsWith('snowfir')) {
+    g = snowFirGeo(Number(kind.slice(7)) || 1);
   } else if (kind === 'broad') {
     g = colored([
       [unitCyl, M4(0, -0.1, 0, 0.3, 3.2, 0.3), 0x5a3f2a],
@@ -140,7 +186,7 @@ function treeGeo(kind) {
   TREE_GEO[kind] = g;
   return g;
 }
-const TREE_COLLIDER = { pine: [0.4, 8], snowpine: [0.4, 8], broad: [0.4, 7], palm: [0.35, 7], dead: [0.3, 5], cactus: [0.5, 3.6], shrub: [0.6, 1.2] };
+const TREE_COLLIDER = { pine: [0.4, 8], snowpine: [0.4, 8], snowfir1: [0.4, 8], snowfir2: [0.4, 9], snowfir3: [0.4, 6.5], broad: [0.4, 7], palm: [0.35, 7], dead: [0.3, 5], cactus: [0.5, 3.6], shrub: [0.6, 1.2] };
 
 /* ------------------------------------------------------------------ */
 /*  Texturas de fachada (edificios de ciudad)                          */
