@@ -55,7 +55,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
 
   /* ---------- terreno y estructuras ---------- */
   const ground = sc.paint();
-  buildTerrain(scene, ground.tex, { tint: !!sc.terrainTint });
+  buildTerrain(scene, ground.tex, { tint: !!sc.terrainTint, detail: sc.groundDetail });
   W.groundCanvas = ground.canvas;
   W.city = sc; // compatibilidad (minimapa)
   W.mapView = sc.mapView || { cx: 0, cz: -15, half: 95 };

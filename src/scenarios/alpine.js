@@ -133,15 +133,13 @@ export function build(K, { scene }) {
   spots.slice(0, 5).forEach((s) => warm.push([s[0] + 5, s[1] + 5]));
   warm.push([LAKE.x - 20, LAKE.z + 4]);
 
-  const paint = () => K.paintGround({ grain: false,
+  const paint = () => K.paintGround({ grain: false, res: 512,
     colorAt: (x, z, h, sl) => {
       const ld = Math.hypot(x - LAKE.x, z - LAKE.z);
       if (ld < LAKE.r * 0.42) { const v = n2(x, z, 0.2); return [78 + 18 * v, 128 + 20 * v, 178 + 18 * v]; } // hielo fino (peligro): azul oscuro
       if (ld < LAKE.r - 1) { const v = n2(x, z, 0.12); return [120 + 26 * v, 172 + 22 * v, 210 + 14 * v]; } // hielo del lago
       if (ld < LAKE.r + 2) return [196, 218, 234];
       const pd = pathDist(x, z, ROAD);
-      if (pd.d < 3.8) return [150 + 8 * n2(x, z, 0.3), 168 + 8 * n2(x, z, 0.3), 190];    // camino principal: nieve pisada, ancho y legible
-      if (pd.d < 5.2) return [188, 204, 222];                                             // borde del camino
       const big = n2(x, z, 0.035), fine = n2(x + 50, z, 0.18), sh = 1 - 0.16 * Math.min(1, sl); // sombra en las laderas
       const snow = [(212 + 22 * big + 8 * fine) * sh, (222 + 18 * big + 6 * fine) * sh, (236 + 12 * big) * Math.min(1, sh + 0.06)];
       // laderas empinadas: la roca asoma en vetas entre la nieve (transición suave, sin manchas oscuras de golpe)
@@ -183,6 +181,11 @@ export function build(K, { scene }) {
         for (let k = 0; k < 3; k++) g.lineTo(px(x + rr(-3, 3)), px(z + rr(-3, 3)));
         g.stroke();
       }
+      // carretera principal: trazo nítido con borde suave (nieve pisada, ancha y legible)
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      const road = () => { g.beginPath(); g.moveTo(px(ROAD[0][0]), px(ROAD[0][1])); for (const [x, z] of ROAD.slice(1)) g.lineTo(px(x), px(z)); g.stroke(); };
+      g.strokeStyle = 'rgb(190,205,222)'; g.lineWidth = sz(10.4); road();
+      g.strokeStyle = 'rgb(156,174,196)'; g.lineWidth = sz(7.6); road();
       drawVillagePaths(g, px, sz, ROAD, pathPoint);
       paintRefugeAndStart(g, px, sz, '#dfe8f0');
     },
@@ -239,7 +242,7 @@ export function build(K, { scene }) {
   buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }); // reino de hielo: auroras, árbol, castillo, puente, aldeas, flora
 
   return makeDescriptor(K, scene, {
-    id: 'ice', look, paint, refugeStyle: 'lodge', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 1.6,
+    id: 'ice', look, paint, refugeStyle: 'nivoria', groundDetail: 'snow', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 1.6,
     extra: { warmSpots: warm, lake: LAKE },
   });
 }

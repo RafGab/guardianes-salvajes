@@ -753,6 +753,10 @@ export class ChaseCam {
         if (tmin > 0.02) tHit = Math.min(tHit, tmin);
       }
     }
+    for (const u of [0.3, 0.5, 0.7, 0.85, 1]) { // línea de visión con el terreno
+      if (u >= tHit) break;
+      if (terrainH(ox + ddx * u, oz + ddz * u) + 0.35 > oy + ddy * u) { tHit = Math.max(0.05, u - 0.12); break; }
+    }
     tHit = Math.max(tHit, Math.min(1, 1.6 / Math.max(this.dist, 0.1)));
     desired.set(ox + ddx * tHit, oy + ddy * tHit, oz + ddz * tHit);
     const gy = terrainH(desired.x, desired.z) + 0.5;

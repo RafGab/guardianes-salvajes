@@ -679,7 +679,7 @@ export function bakeHeightMap(buildings) {
 /* ------------------------------------------------------------------ */
 /*  Malla de terreno                                                    */
 /* ------------------------------------------------------------------ */
-export function buildTerrain(scene, groundTex, { tint: useTint = true } = {}) {
+export function buildTerrain(scene, groundTex, { tint: useTint = true, detail = null } = {}) {
   const seg = 256;
   const geo = new THREE.PlaneGeometry(256, 256, seg, seg);
   geo.rotateX(-Math.PI / 2);
@@ -700,12 +700,61 @@ export function buildTerrain(scene, groundTex, { tint: useTint = true } = {}) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ map: groundTex, vertexColors: true, roughness: 0.95, metalness: 0 });
+  if (detail === 'snow') snowDetail(mat);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   scene.add(mesh);
   return mesh;
 }
 
+
+// DETALLE DE NIEVE (Nivoria): la textura pintada del terreno da el color a gran escala; encima, en el shader, una
+// textura fina repetida (granos, ondas de viento y destellos) a dos escalas que se cruzan, para que el suelo se vea
+// nítido de cerca sin repetición evidente. Se desvanece con la distancia (sin parpadeo a lo lejos).
+function snowDetail(mat) {
+  const S = 512, c = makeCanvas(S), g = c.getContext('2d'), id = g.createImageData(S, S), r = makeRng(313);
+  const hash = (i, j) => { const v = Math.sin(((i + S) % S) * 127.1 + ((j + S) % S) * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const vnoise = (x, y, f) => { // ruido de valor repetible (periodo S)
+    const P = S / f, xi = Math.floor(x / P), yi = Math.floor(y / P), fx = x / P - xi, fy = y / P - yi;
+    const h = (a, b) => hash(((a % f) + f) % f * 7.3 | 0, ((b % f) + f) % f * 5.1 | 0);
+    const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    return lerp(lerp(h(xi, yi), h(xi + 1, yi), u), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), u), v);
+  };
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const wave = Math.sin((i + vnoise(i, j, 8) * 60) * (Math.PI * 2 * 6 / S)) * 0.5 + 0.5; // ondas que deja el viento
+    let v = 0.94 + 0.05 * vnoise(i, j, 16) + 0.03 * vnoise(i, j, 64) - 0.035 * wave + 0.02 * (hash(i * 3, j * 7) - 0.5);
+    const k = (j * S + i) * 4;
+    id.data[k] = id.data[k + 1] = clamp(v * 255, 0, 255) | 0; id.data[k + 2] = clamp(v * 255 + 3, 0, 255) | 0; id.data[k + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+  for (let n = 0; n < 900; n++) { g.fillStyle = `rgba(255,255,255,${r.range(0.35, 0.8)})`; g.fillRect(r.range(0, S), r.range(0, S), 1, 1); } // destellos
+  const t = texFromCanvas(c, { repeat: true, srgb: false, aniso: 16 });
+  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uDetail = { value: t };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uDetail; varying vec3 vWp; varying vec3 vWn;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float dA = texture2D(uDetail, vWp.xz / 7.0).r, dB = texture2D(uDetail, vec2(vWp.x * 0.8 - vWp.z * 0.6, vWp.x * 0.6 + vWp.z * 0.8) / 19.0).g;
+        float dF = 1.0 - smoothstep(40.0, 110.0, length(vWp - cameraPosition));
+        diffuseColor.rgb *= mix(1.0, 1.0 + (0.5 * (dA + dB) - 0.94) * 2.6, dF);
+        // paredes empinadas (desfiladero, cortes): la pintura vista desde arriba se estira en rayas; ahí se usa una
+        // proyección lateral (roca helada con estratos) que no se deforma
+        float wall = smoothstep(0.72, 0.42, abs(normalize(vWn).y));
+        if (wall > 0.0) {
+          vec2 wuv = abs(vWn.x) > abs(vWn.z) ? vWp.zy : vWp.xy;
+          float dW = texture2D(uDetail, wuv / 6.0).r, dW2 = texture2D(uDetail, wuv / 17.0 + 0.37).g;
+          float strata = 0.5 + 0.5 * sin(vWp.y * 0.7 + dW2 * 14.0 + sin(wuv.x * 0.13) * 2.0); // estratos irregulares, sin bandas regulares
+          vec3 rockC = mix(vec3(0.50, 0.54, 0.63), vec3(0.62, 0.67, 0.76), strata) * (1.0 + (dW - 0.94) * 3.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, rockC, wall);
+        }`);
+  };
+  // relieve fino real (ondas y granos) con la misma textura como mapa de relieve, a otra escala
+  const b = t.clone(); b.repeat.set(256 / 9, 256 / 9); b.needsUpdate = true;
+  mat.bumpMap = b; mat.bumpScale = 2.2;
+  mat.customProgramCacheKey = () => 'snow-detail';
+}
 
 /* ------------------------------------------------------------------ */
 /*  Rio, puerto y alcantarillas pintados sobre la textura del terreno  */

@@ -422,19 +422,19 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
   };
 
   /* ---------- pintura del terreno ---------- */
-  K.paintGround = ({ colorAt, draw, size = mobile ? 1024 : 2048, grain = true }) => {
-    const N = 256;
+  K.paintGround = ({ colorAt, draw, size = mobile ? 1024 : 2048, grain = true, res = 256 }) => {
+    const N = mobile ? 256 : res, st = 256 / N; // res: píxeles de la muestra de color (256 = 1 m por píxel)
     const nc = makeCanvas(N);
     const ng = nc.getContext('2d');
     const id = ng.createImageData(N, N);
     const half = 128;
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
-        const x = -half + i + 0.5, z = -half + j + 0.5;
+        const x = -half + (i + 0.5) * st, z = -half + (j + 0.5) * st;
         const h = terrainH(x, z);
         const sl = Math.hypot(terrainH(x + 1, z) - terrainH(x - 1, z), terrainH(x, z + 1) - terrainH(x, z - 1)) * 0.5;
         const [r, g, b] = colorAt(x, z, h, sl);
-        const n1 = fbm(i * 0.31 + 20, j * 0.31, 2) - 0.5;
+        const n1 = (fbm(i * st * 0.31 + 20, j * st * 0.31, 2) - 0.5) * (grain ? 1 : 0.35); // sin grano: sin manchas
         const k = (j * N + i) * 4;
         id.data[k] = clamp(r + n1 * 26, 0, 255);
         id.data[k + 1] = clamp(g + n1 * 26, 0, 255);
@@ -456,7 +456,7 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
       g.fillRect(r.range(0, size), r.range(0, size), r.range(1.5, 6), r.range(1.5, 6));
     }
     if (draw) draw(g, px, sz);
-    return { tex: texFromCanvas(c, { aniso: 4 }), canvas: c };
+    return { tex: texFromCanvas(c, { aniso: 16 }), canvas: c };
   };
 
   return K;

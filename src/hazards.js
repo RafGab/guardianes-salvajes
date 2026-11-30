@@ -578,13 +578,11 @@ class IceHazard {
     const burst = smoothstep(0.55, 0.68, cyc) * (1 - smoothstep(0.84, 0.96, cyc));
     const gust = clamp(0.2 + 0.06 * Math.sin(t * 0.9) + 0.45 * burst, 0, 1); // rachas más suaves: se notan sin frenar al jugador
     this.gustI = gust;
-    const whiteout = Math.pow((Math.sin(t * 0.11 + 4.0) + 1) / 2, 3);
-    world.setFog(world.fogBase + 0.002 * whiteout); // la ventisca se nota, pero el tablero sigue viéndose
+    world.setFog(world.fogBase); // sin ventisca: la visibilidad no cambia
     const ang = 0.6 + Math.sin(t * 0.05) * 0.25;
-    this.wind.x = Math.cos(ang) * gust * 0.9; // empuje máximo ~0,6 m/s (antes ~2 m/s: frenaba al personaje)
-    this.wind.z = Math.sin(ang) * gust * 0.9;
+    this.wind.x = 0; this.wind.z = 0; // el viento NO empuja: el personaje solo se mueve con los controles
     player.env.wind = this.wind;
-    if (world.rain) world.rain.uniforms.uWind.value.set(3 + gust * 6, 0, 1.2 + gust * 2); // nieve que cae inclinada, no en horizontal
+    if (world.rain) world.rain.uniforms.uWind.value.set(2.5, 0, 1); // nevada decorativa, ligeramente inclinada
     const icy = hero.element !== 'hielo' && !(player.climbT > 0);
     player.env.slip = icy ? 0.55 : 1; // el hielo resbala, pero el jugador controla sus movimientos
     this.effects(dt, t, gust, ang);
@@ -592,10 +590,6 @@ class IceHazard {
     if (icy && !this.slideTip && t > 20) {
       this.slideTip = true;
       ctx.tip('ice');
-    }
-    if (whiteout > 0.55 && !this.wtip) {
-      this.wtip = true;
-      ctx.tip('visibility');
     }
     // frío
     let rate = 0.0065 * hz * (1 + gust * 1.2);
@@ -635,7 +629,7 @@ class IceHazard {
     // ráfagas visibles (más cuanto más fuerte sopla)
     for (const q of this.streaks) {
       if (q.life <= 0) {
-        if (Math.random() < dt * 3 * gust * gust) { // pocas ráfagas visibles: no tapan al personaje ni el camino
+        if (false) { // sin ráfagas blancas (ventisca eliminada)
           q.life = 0.5 + Math.random() * 0.4; q.t = 0; q.len = 1.5 + 3 * gust + Math.random() * 1.5;
           const a = Math.random() * TAU, r = 6 + Math.random() * 14;
           q.x = P.x + Math.cos(a) * r - wx * 6; q.z = P.z + Math.sin(a) * r - wz * 6; q.y = terrainH(q.x, q.z) + 0.3 + Math.random() * 2;
@@ -653,7 +647,7 @@ class IceHazard {
       q.m.material.opacity = 0.26 * Math.sin(u * Math.PI) * (0.4 + 0.6 * gust);
     }
     // nieve arrastrada por el viento a ras de suelo
-    if (Math.random() < dt * (3 + 9 * gust)) { const a = Math.random() * TAU, r = 2 + Math.random() * 10, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; fx.spray(x, terrainH(x, z) + 0.1, z, wx * (3 + 5 * gust), 0.4 + Math.random(), wz * (3 + 5 * gust), 0.5); }
+    if (Math.random() < dt * 1.5) { const a = Math.random() * TAU, r = 2 + Math.random() * 10, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; fx.spray(x, terrainH(x, z) + 0.1, z, wx * 1.2, 0.3 + Math.random() * 0.5, wz * 1.2, 0.4); } // polvo de nieve suave a ras de suelo
     // pequeños desprendimientos de nieve en las laderas cercanas
     this.slideT -= dt;
     if (this.slideT <= 0) {

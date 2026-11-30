@@ -90,7 +90,7 @@ export function makeDescriptor(K, scene, o) {
   const safeObj = buildRefuge(scene, K.solid, o.refugeStyle || 'camp');
   return {
     id: o.id, look: o.look, batches: [K.batch], solids: K.solids, buildings: K.buildings, facade: o.facade || null,
-    safeObj, signs: K.signs, cands: K.cands, sites: K.sites, paint: o.paint, terrainTint: false, bounds: 112,
+    safeObj, signs: K.signs, cands: K.cands, sites: K.sites, paint: o.paint, terrainTint: false, bounds: 112, groundDetail: o.groundDetail || null,
     mapView: o.mapView || { cx: 0, cz: -15, half: 105 },
     water: o.water || { mode: 'none' }, allowObstacles: o.allowObstacles !== false, windCover: !!o.windCover, coverKind: o.coverKind,
     windAmp: o.windAmp ?? 1, hazard: o.hazard || o.id,

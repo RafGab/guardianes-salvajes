@@ -45,7 +45,12 @@ export function linkDist(x, z, ROAD, pathPoint) {
 // Solo actúa en la cresta norte (z < -86): no toca la zona jugable del valle ni sus puntos de rescate.
 export function shapeTerrain(x, z, h) {
   const dx = Math.abs(x - GORGE.x), dz = Math.abs(z - GORGE.z);
-  h = lerp(h, GORGE.bottom, smoothstep(7, 3.6, dz) * smoothstep(GORGE.len, GORGE.len - 8, dx));
+  h = lerp(h, GORGE.bottom, smoothstep(8, 4.6, dz) * smoothstep(GORGE.len, GORGE.len - 8, dx));
+  { // salida del desfiladero: rampa suave (~8°) desde el fondo, al este del puente, hasta el valle del sureste
+    const ax = GORGE.x + 30, az = GORGE.z, vx = 26, vz = 16, u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
+    const d = Math.hypot(x - ax - vx * u, z - az - vz * u), fl = GORGE.bottom + 3 * u;
+    h = lerp(h, fl, smoothstep(9, 4.5, d)); // rasante continua (sin escalón con el fondo del desfiladero)
+  }
   const pad = (z0, z1) => smoothstep(2.5, 0, Math.max(dx - 6, Math.max(z - z1, z0 - z)));
   h = lerp(h, BRIDGE.y, pad(-89.5, -86));     // rellano sur
   // rampa suave de subida desde la carretera hasta el rellano sur (~25°): se sube andando, sin saltos
@@ -364,6 +369,10 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
     shape.absarc(0, 0, half - 1.6, 0, Math.PI, false); shape.lineTo(-half, 0);
     const arch = new THREE.ExtrudeGeometry(shape, { depth: w - 0.6, bevelEnabled: false }); arch.translate(0, 0, -(w - 0.6) / 2); arch.rotateY(Math.PI / 2);
     flat(arch, M4(bx, GORGE.bottom, mz), STONE2);
+    { // colisión del arco: la piedra por encima del vano (nadie la atraviesa y la cámara no se mete dentro)
+      const ro = half - 1.6, hw = (w - 0.6) / 2;
+      for (let t = -half; t < half; t += 1) { const tc = t + 0.5, y0 = Math.abs(tc) < ro ? GORGE.bottom + Math.sqrt(ro * ro - tc * tc) : GORGE.bottom - 1; K.solid(bx - hw, bx + hw, y0, y - 1.4, mz + t, mz + t + 1, 'bridge'); }
+    }
     // barandillas ornamentadas (sólidas) con balaustres
     for (const s of [-1, 1]) {
       const rx = bx + s * (w / 2 - 0.25);
@@ -407,13 +416,18 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
       const m = new THREE.Mesh(geo, fallMat); m.position.set(x, (top + bottom) / 2, z); m.rotation.y = face > 0 ? 0 : Math.PI; tick(m); group.add(m);
       // base de hielo acumulado
       cryst.add(unitIco, M4(x, bottom, z + face * 0.8, width * 0.55, 1.4, 2.2), 0xb8e0f6);
+      K.solid(x - width * 0.45, x + width * 0.45, bottom - 1, bottom + 1.1, z + face * 0.8 - 1.7, z + face * 0.8 + 1.7, 'static');
     };
     icefall(bx - 14, GORGE.z - 4.2, BRIDGE.y + 2, GORGE.bottom, 7, 1);
     icefall(bx + 18, GORGE.z - 4.2, BRIDGE.y + 2, GORGE.bottom, 6, 1);
     icefall(CASTLE.x - 33, CASTLE.z + 4, CASTLE.y + 16, CASTLE.y - 2, 6, 1);
     icefall(CASTLE.x + 34, CASTLE.z + 4, CASTLE.y + 16, CASTLE.y - 2, 6, 1);
     // cristales en el fondo del desfiladero
-    for (let k = 0; k < 8; k++) { const px = bx + rr(-30, 30), pz = GORGE.z + rr(-2, 2); if (Math.abs(px - bx) < 5) continue; crystalCluster(px, terrainH(px, pz), pz, rr(1, 2), 4); }
+    for (let k = 0; k < 8; k++) { // junto a las paredes: el centro del túnel queda libre
+      const px = bx + rr(-30, 26), pz = GORGE.z + (k % 2 ? 1 : -1) * rr(4.6, 5.4), s = rr(1, 2);
+      if (Math.abs(px - bx) < 9 || Math.abs(px - (bx - 14)) < 5 || Math.abs(px - (bx + 18)) < 5) continue;
+      const gy = terrainH(px, pz); crystalCluster(px, gy, pz, s, 4); K.solid(px - s * 0.45, px + s * 0.45, gy - 1, gy + s * 1.6, pz - s * 0.45, pz + s * 0.45, 'static');
+    }
   }
 
   /* ---------------- ALDEAS ---------------- */
@@ -435,10 +449,11 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
     if (!ruined) for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) { const [x, z] = rot(cx, cz, ry, lx, lz); flat(unitBox, M4(x, g, z, 0.32, H + 0.1, 0.32, ry), wood); }
     if (!ruined) for (const yy of [1.2, H]) { const [x1, z1] = rot(cx, cz, ry, 0, d / 2 + 0.04), [x2, z2] = rot(cx, cz, ry, 0, -d / 2 - 0.04); flat(unitBox, M4(x1, g + yy - 0.1, z1, w + 0.1, 0.2, 0.12, ry), wood); flat(unitBox, M4(x2, g + yy - 0.1, z2, w + 0.1, 0.2, 0.12, ry), wood); }
     // ventanas (cálidas o apagadas) y puerta en la fachada (+z local)
-    const front = (lx, ly, lw, lh, col, key = 'flat') => { const [x, z] = rot(cx, cz, ry, lx, d / 2 + 0.06); K.batch.add(unitBox, key, M4(x, g + ly, z, lw, lh, 0.1, ry), col); };
+    const front = (lx, ly, lw, lh, col, key = 'flat', out = 0.06) => { const [x, z] = rot(cx, cz, ry, lx, d / 2 + out); K.batch.add(unitBox, key, M4(x, g + ly, z, lw, lh, 0.1, ry), col); };
+    const pane = (lx, ly, lw, lh, col, key) => { front(lx, ly - 0.08, lw + 0.2, lh + 0.16, wood, 'flat', 0.04); front(lx, ly, lw, lh, col, key, 0.1); if (key === 'glow') { front(lx, ly, 0.07, lh, wood, 'flat', 0.13); front(lx, ly + lh / 2 - 0.035, lw, 0.07, wood, 'flat', 0.13); } };
     front(0, 0, 1.1, 2.1, ruined ? 0x2a2420 : 0x4a2a16);
-    for (const lx of [-w * 0.3, w * 0.3]) { front(lx, 1.6, 0.95, 1.0, wood); front(lx, 1.65, 0.75, 0.8, ruined ? 0x1c2430 : warm ? 0xffb760 : 0x2a3a50, ruined || !warm ? 'flat' : 'glow'); }
-    if (floors === 2 && !ruined) for (const lx of [-w * 0.25, 0, w * 0.25]) front(lx, 4.3, 0.7, 0.8, warm ? 0xffc070 : 0x2a3a50, warm ? 'glow' : 'flat');
+    for (const lx of [-w * 0.3, w * 0.3]) pane(lx, 1.65, 0.75, 0.8, ruined ? 0x1c2430 : warm ? 0xffb760 : 0x2a3a50, ruined || !warm ? 'flat' : 'glow');
+    if (floors === 2 && !ruined) for (const lx of [-w * 0.25, 0, w * 0.25]) pane(lx, 4.3, 0.7, 0.8, warm ? 0xffc070 : 0x2a3a50, warm ? 'glow' : 'flat');
     // tejado a dos aguas con nieve acumulada (la cumbrera va a lo largo de x local)
     if (!ruined) {
       const rh = Math.min(w, d) * 0.62;

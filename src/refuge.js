@@ -8,6 +8,7 @@ const STYLES = {
   shelter: { sign: 'REFUGIO HURACÁN', signBg: '#0d5a8a', disc: 0xb4b8b8, tents: [0xf0f0e8, 0x2e86c1, 0xf0f0e8], extra: 'lighthouse' },
   oasis: { sign: 'REFUGIO OASIS', signBg: '#8a6a10', disc: 0xc9b48a, tents: [0xe8d8b0, 0xc0392b, 0xe8d8b0], extra: 'palms' },
   lodge: { sign: 'REFUGIO MONTAÑA', signBg: '#1a4a6a', disc: 0xcfd8e2, tents: [0xf0f4f8, 0xd8452a, 0xf0f4f8], extra: 'lodge' },
+  nivoria: { sign: 'REFUGIO MONTAÑA', signBg: '#1a4a6a', disc: 0xcfd8e2, tents: [0xf0f4f8, 0xd8452a, 0xf0f4f8], extra: null, face: { x: 30, z: -70 } }, // sin cabaña; el portal mira a la carretera por la que se llega
   mine: { sign: 'REFUGIO MINERO', signBg: '#4a4b55', disc: 0x8a8c94, tents: [0xe8e8e4, 0xe8853a, 0xe8e8e4], extra: 'bunker' }, // Rockslide
   farm: { sign: 'REFUGIO + AGUA', signBg: '#1a6a3a', disc: 0xb8aa88, tents: [0xf0f0e0, 0x2e86c1, 0xf0f0e0], extra: 'tank' },
   quake: { sign: 'ZONA SEGURA', signBg: '#11803f', disc: 0xa8aaa8, tents: [0xf0f0e8, 0xe8853a, 0xf0f0e8], extra: null },
@@ -196,7 +197,7 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
       }
     }
   }
-  const portalFrame = placePortal(addSolid, eg);
+  const portalFrame = placePortal(addSolid, eg, st.face);
   // El cartel y la bandera pasan a enmarcar el portal (a sus lados) en lugar de taparlo desde la llegada
   const pf = portalFrame, fx = Math.sin(pf.yaw), fz = Math.cos(pf.yaw), qx = Math.cos(pf.yaw), qz = -Math.sin(pf.yaw);
   const keep = refugeKeepOut(eg);
@@ -237,8 +238,8 @@ const KEEP_EXTRA = {
   palms: [[-6.6, -5.4, 3.4, 4.6], [5.9, 7.1, 4.9, 6.1], [-1.6, -0.4, 7.4, 8.6]],
 };
 export function refugeKeepOut(extra) { return KEEP.concat(KEEP_EXTRA[extra] || []); }
-function placePortal(addSolid, extra) {
-  const S0 = CFG.SAFE, T = CFG.START, D = PORTAL_DIM;
+function placePortal(addSolid, extra, face = null) {
+  const S0 = CFG.SAFE, T = face || CFG.START, D = PORTAL_DIM; // face: hacia dónde mira el portal (por defecto, el inicio)
   const boxes = refugeKeepOut(extra);
   const inBox = (x, z, m) => boxes.some((b) => x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m);
   const rotorHit = (x, z) => Math.hypot(x + 2.5, z + 6.5) < 4.8;
