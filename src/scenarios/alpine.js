@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { unitIco, unitCone, unitBox, M4 } from '../kit.js';
 import { makeRng } from '../utils.js';
+import { shapeTerrain, buildFantasy, drawVillagePaths, reserved } from './nivoria_fantasy.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
 export const seed = 7707;
@@ -9,7 +10,7 @@ export const seed = 7707;
 // cielo más profundo, sol algo cálido y rasante que marca relieve y sombras, menos exposición y menos resplandor sobre
 // la nieve (bloomMul). Así la nieve no se quema y se leen las formas, los colores y los personajes.
 const look = {
-  horizon: 0x9fb4c8, zenith: 0x3e5878, cloudLo: [0.36, 0.4, 0.48], cloudHi: [0.82, 0.86, 0.92], cover: 0.6, fog: 0x8fa6bd, fogD: 0.0034,
+  horizon: 0x8a9cc0, zenith: 0x24335e, cloudLo: [0.36, 0.4, 0.48], cloudHi: [0.82, 0.86, 0.92], cover: 0.6, fog: 0x8fa6bd, fogD: 0.0034,
   hemi: [0xc8d8ea, 0x4a5a70, 0.7], sun: [0xfff2e0, 2.1], exposure: 0.82, bloomMul: 0.45, lightning: false, birds: false,
   precip: { color: [0.95, 0.97, 1.0], alpha: 0.22, speed: 7, len: 0.18, wind: [7, 0, 2.5] }, // nevada visible pero ligera
 };
@@ -35,6 +36,7 @@ function alpineTerrain(x, z) {
   h = lerp(h, 0.2, smoothstep(LAKE.r + 8, LAKE.r - 2, ld));
   const pd = pathDist(x, z, ROAD);
   h = lerp(h, 1.2 + 0.6 * pd.t * 6, smoothstep(9, 3.5, pd.d) * 0.7);
+  h = shapeTerrain(x, z, h); // desfiladero, rellanos del puente y meseta del castillo (solo en la cresta norte)
   h = refugeHeight(h, x, z);
   h = startFlat(h, x, z, 0.5);
   return h;
@@ -109,11 +111,11 @@ export function build(K, { scene }) {
   // bosque nevado y rocas
   // abetos nevados de tres formas y tamaños variados (la forma sale de la posición: el sorteo del mapa no cambia)
   const FIRS = ['snowfir1', 'snowfir1', 'snowfir2', 'snowfir3'];
-  for (const p of K.scatter(340, { x0: -108, x1: 108, z0: -108, z1: 108 }, { minDist: 3.6, accept: (x, z, h) => free(x, z) && !onLake(x, z, 2) && pathDist(x, z, ROAD).d > 6.5 && h < 22 && spots.every((s) => Math.hypot(s[0] - x, s[1] - z) > 8) })) {
+  for (const p of K.scatter(340, { x0: -108, x1: 108, z0: -108, z1: 108 }, { minDist: 3.6, accept: (x, z, h) => free(x, z) && !reserved(x, z) && !onLake(x, z, 2) && pathDist(x, z, ROAD).d > 6.5 && h < 22 && spots.every((s) => Math.hypot(s[0] - x, s[1] - z) > 8) })) {
     const s0 = rr(0.9, 1.4), hsh = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453) % 1;
     K.tree(FIRS[Math.floor(hsh * 4)], p.x, p.z, 0.72 + (s0 - 0.9) * 1.6);
   }
-  for (const p of K.scatter(50, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 6, accept: (x, z) => free(x, z) && !onLake(x, z, 1) })) K.rock(p.x, p.z, rr(0.9, 2.4), 0xdfe6ec);
+  for (const p of K.scatter(50, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 6, accept: (x, z) => free(x, z) && !reserved(x, z) && !onLake(x, z, 1) })) K.rock(p.x, p.z, rr(0.9, 2.4), 0xdfe6ec);
   placeSigns(K, [[4, 62], [-16, 40], [-36, 10], [-30, -30], [-8, -56], [34, -66]]);
 
   // hogueras (calor): junto a chalets y refugio
@@ -171,6 +173,7 @@ export function build(K, { scene }) {
         for (let k = 0; k < 3; k++) g.lineTo(px(x + rr(-3, 3)), px(z + rr(-3, 3)));
         g.stroke();
       }
+      drawVillagePaths(g, px, sz, ROAD, pathPoint);
       paintRefugeAndStart(g, px, sz, '#dfe8f0');
     },
   });
@@ -188,7 +191,7 @@ export function build(K, { scene }) {
   const iceMat = new THREE.MeshStandardMaterial({ color: 0x8cc6e8, roughness: 0.18, metalness: 0.08, emissive: 0x1a4a70, emissiveIntensity: 0.05, flatShading: true }); // sin apenas brillo propio
   const iceMat2 = new THREE.MeshStandardMaterial({ color: 0xbfe2f6, roughness: 0.25, metalness: 0.05, flatShading: true });
   const seracs = [];
-  for (const p of K.scatter(46, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 9, accept: (x, z, h) => free(x, z) && pathDist(x, z, ROAD).d > 8 && h < 18 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r * 0.55 && spots.every((s) => Math.hypot(s[0] - x, s[1] - z) > 9) })) seracs.push(p);
+  for (const p of K.scatter(46, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 9, accept: (x, z, h) => free(x, z) && !reserved(x, z) && pathDist(x, z, ROAD).d > 8 && h < 18 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r * 0.55 && spots.every((s) => Math.hypot(s[0] - x, s[1] - z) > 9) })) seracs.push(p);
   // también una corona de bloques alrededor del lago helado
   for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + rr(-0.1, 0.1), r = LAKE.r + rr(2.5, 4.5); const x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r; if (free(x, z) && pathDist(x, z, ROAD).d > 7) seracs.push({ x, z, small: true }); }
   const n = seracs.length * 3;
@@ -211,7 +214,7 @@ export function build(K, { scene }) {
   im.count = c1; im2.count = c2;
   for (const m of [im, im2]) { m.castShadow = true; m.receiveShadow = true; deco.add(m); }
   // ventisqueros sueltos con dos tonos de nieve (relieve suave que proyecta sombra)
-  for (const p of K.scatter(70, { x0: -104, x1: 104, z0: -104, z1: 104 }, { minDist: 7, accept: (x, z, h) => free(x, z) && pathDist(x, z, ROAD).d > 5.5 && h < 20 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 2 })) {
+  for (const p of K.scatter(70, { x0: -104, x1: 104, z0: -104, z1: 104 }, { minDist: 7, accept: (x, z, h) => free(x, z) && !reserved(x, z) && pathDist(x, z, ROAD).d > 5.5 && h < 20 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 2 })) {
     const g = terrainH(p.x, p.z), s = rr(1.2, 2.6);
     K.ico(p.x, g - 0.15, p.z, s * rr(1.2, 2), s * rr(0.25, 0.4), s, rng.next() < 0.5 ? 0xeef4fa : 0xd6e2ee, { ry: rr(0, 6.28) });
   }
@@ -223,6 +226,7 @@ export function build(K, { scene }) {
   }
 
   decorate(K, { LAKE, ROAD, free, chalets, huts });
+  buildFantasy(K, scene, { LAKE, ROAD, free, sheen }); // reino de hielo: auroras, árbol, castillo, puente, aldeas, flora
 
   return makeDescriptor(K, scene, {
     id: 'ice', look, paint, refugeStyle: 'lodge', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 1.6,
@@ -278,7 +282,7 @@ function decorate(K, { LAKE, ROAD, free, chalets, huts }) {
     const a = rr(0, 6.28), rad = rr(70, 112), x = Math.cos(a) * rad, z = -6 + Math.sin(a) * rad;
     if (Math.abs(x) > 116 || Math.abs(z) > 116) continue;
     const hgt = terrainH(x, z);
-    if (hgt < 13 || !free(x, z) || pathDist(x, z, ROAD).d < 10 || !clearOf(x, z, 9)) continue;
+    if (hgt < 13 || reserved(x, z) || !free(x, z) || pathDist(x, z, ROAD).d < 10 || !clearOf(x, z, 9)) continue;
     cliffs++;
     const big = rr(2.4, 4.6), tilt = rr(-0.35, 0.35), ry = rr(0, 6.28);
     for (let k = 0; k < 4; k++) {
@@ -293,7 +297,7 @@ function decorate(K, { LAKE, ROAD, free, chalets, huts }) {
   let rocks = 0;
   for (let i = 0; i < 200 && rocks < 40; i++) {
     const x = rr(-100, 100), z = rr(-100, 100);
-    if (!free(x, z) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3 || pathDist(x, z, ROAD).d < 6 || !clearOf(x, z, 5) || terrainH(x, z) > 20) continue;
+    if (!free(x, z) || reserved(x, z) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3 || pathDist(x, z, ROAD).d < 6 || !clearOf(x, z, 5) || terrainH(x, z) > 20) continue;
     rocks++;
     const s = rr(0.6, 1.3), gy = terrainH(x, z);
     add(unitIco, M4(x, gy + s * 0.25, z, s * 1.2, s * 0.8, s, rr(0, 6.28)), pick(ROCK));
@@ -306,7 +310,7 @@ function decorate(K, { LAKE, ROAD, free, chalets, huts }) {
   for (let i = 0; i < 160 && crystals < 20; i++) {
     const near = R.next() < 0.5, a = rr(0, 6.28), r0 = near ? LAKE.r + rr(3, 8) : rr(40, 90);
     const x = near ? LAKE.x + Math.cos(a) * r0 : Math.cos(a) * r0, z = near ? LAKE.z + Math.sin(a) * r0 : -6 + Math.sin(a) * r0;
-    if (!free(x, z) || pathDist(x, z, ROAD).d < 7 || !clearOf(x, z, 6) || terrainH(x, z) > 18) continue;
+    if (!free(x, z) || reserved(x, z) || pathDist(x, z, ROAD).d < 7 || !clearOf(x, z, 6) || terrainH(x, z) > 18) continue;
     crystals++;
     const gy = terrainH(x, z);
     for (let k = 0; k < 4; k++) {
