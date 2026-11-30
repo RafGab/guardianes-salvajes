@@ -422,7 +422,7 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
   };
 
   /* ---------- pintura del terreno ---------- */
-  K.paintGround = ({ colorAt, draw, size = mobile ? 1024 : 2048 }) => {
+  K.paintGround = ({ colorAt, draw, size = mobile ? 1024 : 2048, grain = true }) => {
     const N = 256;
     const nc = makeCanvas(N);
     const ng = nc.getContext('2d');
@@ -451,7 +451,7 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
     const sz = (v) => (v / 256) * size;
     // grano fino
     const r = makeRng(9);
-    for (let i = 0; i < 7000; i++) {
+    for (let i = 0; i < (grain ? 7000 : 0); i++) { // grain: false = suelo limpio, sin motas (nieve)
       g.fillStyle = `rgba(${r.chance(0.5) ? '255,255,255' : '0,0,0'},${r.range(0.02, 0.06)})`;
       g.fillRect(r.range(0, size), r.range(0, size), r.range(1.5, 6), r.range(1.5, 6));
     }

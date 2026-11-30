@@ -14,17 +14,31 @@ import { makeRng } from '../utils.js';
 /*  Ubicaciones (fuera de caminos, rescates y portal)               */
 /* ---------------------------------------------------------------- */
 export const CASTLE = { x: 6, z: -121, y: 22 };            // meseta del castillo (cresta norte)
-export const BRIDGE = { x: 6, zS: -87, zN: -101, y: 17, w: 6.4 };
-export const GORGE = { x: 6, z: -94, len: 46, bottom: 6 };
+export const BRIDGE = { x: 6, zS: -87, zN: -101, y: 13, w: 6.4 };
+export const GORGE = { x: 6, z: -94, len: 46, bottom: 2 };
 export const TREE = { x: 44, z: 22 };
 export const VILLAGES = { wood: { x: -74, z: 4 }, crystal: { x: 70, z: -24 }, ruins: { x: -58, z: -52 } };
 
 // Zonas reservadas: ni abetos, ni rocas, ni bloques de hielo del valle se colocan encima de los monumentos
 export function reserved(x, z) {
   if (z < -82 && Math.abs(x - GORGE.x) < GORGE.len + 4) return true;               // cresta del castillo, desfiladero y puente
+  if (z < -60 && Math.abs(x - GORGE.x) < 9) return true;                             // rampa de subida desde la carretera
   if (Math.hypot(x - TREE.x, z - TREE.z) < 9) return true;
   for (const v of Object.values(VILLAGES)) if (Math.hypot(x - v.x, z - v.z) < 21) return true;
   return false;
+}
+
+// SENDEROS: de cada aldea (y del árbol) a su punto de la carretera. Se pintan en el suelo y se dejan libres de
+// árboles, casas y obstáculos para que la ruta se lea y se recorra sin rodeos.
+export const LINKS = [[VILLAGES.wood, 0.36], [VILLAGES.ruins, 0.62], [VILLAGES.crystal, 0.93], [TREE, 0.08]];
+export function linkDist(x, z, ROAD, pathPoint) {
+  let best = Infinity;
+  for (const [v, t] of LINKS) {
+    const p = pathPoint(ROAD, t), ax = v.x, az = v.z, bx = p[0] - ax, bz = p[1] - az, l2 = bx * bx + bz * bz || 1;
+    const u = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / l2));
+    best = Math.min(best, Math.hypot(x - ax - bx * u, z - az - bz * u));
+  }
+  return best;
 }
 
 // Relieve propio: desfiladero ante el castillo, rellanos a los dos lados del puente y meseta del castillo.
@@ -34,6 +48,8 @@ export function shapeTerrain(x, z, h) {
   h = lerp(h, GORGE.bottom, smoothstep(7, 3.6, dz) * smoothstep(GORGE.len, GORGE.len - 8, dx));
   const pad = (z0, z1) => smoothstep(2.5, 0, Math.max(dx - 6, Math.max(z - z1, z0 - z)));
   h = lerp(h, BRIDGE.y, pad(-89.5, -86));     // rellano sur
+  // rampa suave de subida desde la carretera hasta el rellano sur (~25°): se sube andando, sin saltos
+  if (z < -60) { const k = Math.min(1, Math.max(0, (-64 - z) / 22)); h = lerp(h, 3.5 + (BRIDGE.y - 3.5) * k, smoothstep(3, 0, Math.max(dx - 5, Math.max(z + 64, -87.5 - z)))); }
   // rellano norte y rampa bajo la escalinata (de 17 m a la explanada de 22 m): sin lomos de terreno por encima de los escalones
   const ramp = BRIDGE.y + (CASTLE.y - BRIDGE.y) * Math.min(1, Math.max(0, (-98.5 - z) / 11));
   h = lerp(h, ramp, smoothstep(2.5, 0, Math.max(dx - 6, Math.max(z + 98.5, -111 - z))));
@@ -112,12 +128,12 @@ function banner(scene, x, y, z, ry, w = 1.4, h = 2.8) {
 }
 
 /* ================================================================ */
-export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
+export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
   const R = makeRng(9191), rr = (a, b) => a + R.next() * (b - a), pick = (a) => a[Math.floor(R.next() * a.length)];
   const flat = (geo, m, c) => K.batch.add(geo, 'flat', m, c);
   const glow = (geo, m, c) => K.batch.add(geo, 'glow', m, c);
   const clearOf = (x, z, d) => K.cands.every((c) => Math.hypot(c.x - x, c.z - z) > d) && K.sites.every((c) => Math.hypot(c.x - x, c.z - z) > d) && K.signs.every((c) => Math.hypot(c.x - x, c.z - z) > d);
-  const okSpot = (x, z, d = 4, road = 5) => free(x, z) && clearOf(x, z, d) && pathDist(x, z, ROAD).d > road;
+  const okSpot = (x, z, d = 4, road = 5) => free(x, z) && clearOf(x, z, d) && pathDist(x, z, ROAD).d > road && linkDist(x, z, ROAD, pathPoint) > 4.5;
   const group = new THREE.Group(); group.name = 'reino_de_hielo'; scene.add(group);
   const cryst = collector(), ice = collector(), bark = collector();
   const solidBox = (cx, cz, hw, hd, y0, y1, tag = 'building') => K.solid(cx - hw, cx + hw, y0, y1, cz - hd, cz + hd, tag);
@@ -342,7 +358,6 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
     flat(unitBox, M4(bx, y - 1.4, mz, w, 1.4, L + 3), STONE);
     K.solid(bx - w / 2, bx + w / 2, y - 1.4, y, zN - 1.5, zS + 1.5, 'bridge');
     // nieve parcial sobre el tablero (muy fina: no cambia la altura)
-    for (let k = 0; k < 6; k++) flat(unitBox, M4(bx + rr(-1.8, 1.8), y, mz + rr(-L / 2, L / 2), rr(1.2, 2.6), 0.04, rr(1.2, 2.8), rr(0, 3)), 0xeef3f8);
     // arco de piedra bajo el tablero
     const shape = new THREE.Shape(); const H = y - 1.4 - GORGE.bottom, half = L / 2 + 1.5;
     shape.moveTo(-half, 0); shape.lineTo(-half, H); shape.lineTo(half, H); shape.lineTo(half, 0); shape.lineTo(half - 1.6, 0);
@@ -408,7 +423,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
   const rot = (cx, cz, ry, lx, lz) => [cx + Math.cos(ry) * lx + Math.sin(ry) * lz, cz - Math.sin(ry) * lx + Math.cos(ry) * lz];
   const footprint = (cx, cz, ry, w, d) => { const e = Math.abs(Math.cos(ry)) * w / 2 + Math.abs(Math.sin(ry)) * d / 2, f = Math.abs(Math.sin(ry)) * w / 2 + Math.abs(Math.cos(ry)) * d / 2; return [e, f]; };
   const groundOf = (cx, cz, ry, w, d) => Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([a, b]) => { const [x, z] = rot(cx, cz, ry, a * w / 2, b * d / 2); return terrainH(x, z); }));
-  const canPlace = (cx, cz, ry, w, d) => { const [e, f] = footprint(cx, cz, ry, w, d); return [[0, 0], [e, f], [-e, f], [e, -f], [-e, -f]].every(([a, b]) => okSpot(cx + a, cz + b, 4.5, 6)); };
+  const canPlace = (cx, cz, ry, w, d) => { const [e, f] = footprint(cx, cz, ry, w, d); return [[0, 0], [e, f], [-e, f], [e, -f], [-e, -f], [e, 0], [-e, 0], [0, f], [0, -f]].every(([a, b]) => okSpot(cx + a, cz + b, 4.5, 6)); };
   // casa de aldea: piedra abajo, madera/entramado arriba, tejado empinado con nieve, ventanas cálidas
   const house = (cx, cz, ry, w, d, { wall = 0xb8b0a4, wood = 0x5a3a22, roof = 0x3f4854, stone = 0x6f7884, floors = 1, warm = true, ruined = false, spire = false } = {}) => {
     if (!canPlace(cx, cz, ry, w + 1, d + 1)) return null;
@@ -428,7 +443,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
     if (!ruined) {
       const rh = Math.min(w, d) * 0.62;
       K.batch.add(PRISM, 'flat', M4(cx, g + H, cz, d + 1.1, rh, w + 1.0, ry + Math.PI / 2), roof);
-      K.batch.add(PRISM, 'flat', M4(cx, g + H + 0.2, cz, (d + 1.1) * 0.92, rh * 0.97, w + 1.0, ry + Math.PI / 2), 0xeef3f8);
+      K.batch.add(PRISM, 'flat', M4(cx, g + H + 0.2, cz, (d + 1.1) * 0.92, rh * 0.97, (w + 1.0) * 1.04, ry + Math.PI / 2), 0xeef3f8);
       // carámbanos bajo los aleros
       for (const s of [-1, 1]) for (let t = -w / 2; t <= w / 2; t += 0.8) if (R.next() < 0.55) { const [x, z] = rot(cx, cz, ry, t, s * (d + 1.1) / 2); cryst.add(unitCone, M4(x, g + H + 0.02, z, 0.07, rr(0.3, 0.8), 0.07, 0, Math.PI), 0xc4e2f4); }
       // chimenea de piedra
@@ -456,7 +471,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
     lanterns.push([x, g + 2.3, z]);
   };
   const plaza = (x, z, r) => {               // plaza empedrada (losas planas: se pisan)
-    for (let k = 0; k < 26; k++) { const a = R.next() * 6.28, rad = Math.sqrt(R.next()) * r, px = x + Math.cos(a) * rad, pz = z + Math.sin(a) * rad; flat(hexPrism, M4(px, terrainH(px, pz) - 0.08, pz, rr(0.6, 1.1), 0.12, rr(0.6, 1.1), rr(0, 6)), pick([0x8a96a8, 0x7a8698, 0x96a2b2])); }
+    for (let k = 0; k < 0; k++) { /* las losas sueltas parecían manchas: la plaza se pinta en el suelo */ const a = R.next() * 6.28, rad = Math.sqrt(R.next()) * r, px = x + Math.cos(a) * rad, pz = z + Math.sin(a) * rad; flat(hexPrism, M4(px, terrainH(px, pz) - 0.08, pz, rr(0.6, 1.1), 0.12, rr(0.6, 1.1), rr(0, 6)), pick([0x8a96a8, 0x7a8698, 0x96a2b2])); }
   };
   const woodpile = (x, z, ry) => { if (!okSpot(x, z, 3, 4)) return; const g = terrainH(x, z); for (let r = 0; r < 3; r++) for (let c = 0; c < 4 - r; c++) { const [px, pz] = rot(x, z, ry, (c - (3 - r) / 2) * 0.5, 0); flat(unitCyl, M4(px, g + 0.25 + r * 0.42, pz, 0.24, 2.2, 0.24, ry, Math.PI / 2), pick([0x6a4a2a, 0x7a5a36])); } flat(unitBox, M4(x, g + 1.4, z, 2.4, 0.12, 2.0, ry), 0xeef3f8); K.solid(x - 1.2, x + 1.2, g - 1, g + 1.3, z - 1.2, z + 1.2, 'static'); };
 
@@ -470,17 +485,17 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
     { const sx = V.x - 16, sz = V.z - 1, g = terrainH(sx, sz);
       if (okSpot(sx, sz, 5, 6)) {
         for (const [a, b] of [[-3, -2.5], [3, -2.5], [-3, 2.5], [3, 2.5]]) flat(unitBox, M4(sx + a, g, sz + b, 0.35, 3.4, 0.35), 0x3a2414);
-        K.batch.add(PRISM, 'flat', M4(sx, g + 3.4, sz, 6.6, 1.6, 7.4, Math.PI / 2), 0x4a3a30); K.batch.add(PRISM, 'flat', M4(sx, g + 3.6, sz, 6.1, 1.55, 7.4, Math.PI / 2), 0xeef3f8);
+        K.batch.add(PRISM, 'flat', M4(sx, g + 3.4, sz, 6.6, 1.6, 7.4, Math.PI / 2), 0x4a3a30); K.batch.add(PRISM, 'flat', M4(sx, g + 3.6, sz, 6.1, 1.55, 7.7, Math.PI / 2), 0xeef3f8);
         flat(unitBox, M4(sx, g, sz, 4.2, 0.9, 1.2), 0x6a4a2a); flat(unitCyl, M4(sx, g + 1.2, sz, 0.7, 0.05, 0.7, 0, Math.PI / 2), 0xb0b8c4);
         for (let k = 0; k < 3; k++) flat(unitCyl, M4(sx - 1.5 + k * 1.5, g + 0.35, sz + 2.2, 0.32, 3.4, 0.32, Math.PI / 2, Math.PI / 2), 0x7a5a36);
         K.solid(sx - 3.2, sx + 3.2, g - 1, g + 1.3, sz - 2.8, sz + 2.8, 'static');
       } }
-    woodpile(V.x + 4, V.z - 3, 0.3); woodpile(V.x - 5, V.z + 3, 1.2); woodpile(V.x + 15, V.z + 1, -0.6);
+    woodpile(V.x - 5, V.z - 4, 0.3); woodpile(V.x - 5, V.z + 4, 1.2); woodpile(V.x - 4, V.z - 15, -0.6);
     // tocón con hacha
     { const tx = V.x + 2.5, tz = V.z + 2, g = terrainH(tx, tz); if (okSpot(tx, tz, 2, 3)) { flat(unitCyl, M4(tx, g, tz, 0.55, 0.7, 0.55), 0x6a4a2a); flat(unitBox, M4(tx + 0.1, g + 0.7, tz, 0.08, 0.9, 0.08, 0, 0, 0.5), 0x5a3a22); flat(unitBox, M4(tx + 0.42, g + 1.3, tz, 0.35, 0.22, 0.06, 0, 0, 0.5), 0xb0b8c4); } }
     for (const [lx, lz] of [[-4, 0], [4, 0], [0, -5], [0, 6]]) lantern(V.x + lx, V.z + lz);
     // carro con troncos
-    { const cx = V.x + 6, cz = V.z + 3, g = terrainH(cx, cz); if (okSpot(cx, cz, 3, 4)) { flat(unitBox, M4(cx, g + 0.6, cz, 1.6, 0.5, 2.8, 0.4), 0x6a4a2a); for (const [a, b] of [[-0.9, -0.8], [0.9, -0.8], [-0.9, 0.8], [0.9, 0.8]]) { const [px, pz] = rot(cx, cz, 0.4, a, b); flat(unitCyl, M4(px, g + 0.5, pz, 0.45, 0.12, 0.45, 0.4, 0, Math.PI / 2), 0x3a2414); } for (let k = 0; k < 3; k++) { const [px, pz] = rot(cx, cz, 0.4, -0.45 + k * 0.45, 0); flat(unitCyl, M4(px, g + 1.3, pz, 0.2, 2.6, 0.2, 0.4, Math.PI / 2), 0x7a5a36); } K.solid(cx - 1.5, cx + 1.5, g - 1, g + 1.5, cz - 1.5, cz + 1.5, 'static'); } }
+    { const cx = V.x - 2, cz = V.z + 11, g = terrainH(cx, cz); if (okSpot(cx, cz, 3, 4)) { flat(unitBox, M4(cx, g + 0.6, cz, 1.6, 0.5, 2.8, 0.4), 0x6a4a2a); for (const [a, b] of [[-0.9, -0.8], [0.9, -0.8], [-0.9, 0.8], [0.9, 0.8]]) { const [px, pz] = rot(cx, cz, 0.4, a, b); flat(unitCyl, M4(px, g + 0.5, pz, 0.45, 0.12, 0.45, 0.4, 0, Math.PI / 2), 0x3a2414); } for (let k = 0; k < 3; k++) { const [px, pz] = rot(cx, cz, 0.4, -0.45 + k * 0.45, 0); flat(unitCyl, M4(px, g + 1.3, pz, 0.2, 2.6, 0.2, 0.4, Math.PI / 2), 0x7a5a36); } K.solid(cx - 1.5, cx + 1.5, g - 1, g + 1.5, cz - 1.5, cz + 1.5, 'static'); } }
   }
 
   // 2) ALDEA DE LOS CRISTALEROS MÁGICOS (este): casas de piedra con agujas de cristal, torre taller, molino
@@ -488,7 +503,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
   {
     const V = VILLAGES.crystal;
     plaza(V.x, V.z, 7);
-    const homes = [[-10, -6, 0.6], [10, -8, -0.6], [-11, 8, 2.5], [11, 9, -2.5], [-2, -13, 0]];
+    const homes = [[-13, 2, 1.2], [11, -10, -0.6], [-11, 11, 2.5], [11, 10, -2.5], [-2, 15, 3.1]];
     for (const [lx, lz, ry] of homes) house(V.x + lx, V.z + lz, ry, rr(6.5, 8), rr(5, 6), { wall: pick([0xb8c4d4, 0xc4ccd8]), wood: 0x4a3a5a, roof: 0x3a3a6a, stone: 0x7a8494, floors: R.next() < 0.5 ? 2 : 1, spire: true });
     // fuente de cristal
     { const g = terrainH(V.x, V.z);
@@ -496,7 +511,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
       crystalCluster(V.x, g + 0.6, V.z, 1.3, 5);
       K.solid(V.x - 2.2, V.x + 2.2, g - 1, g + 0.9, V.z - 2.2, V.z + 2.2, 'static'); }
     // torre taller con remate de cristal
-    { const tx = V.x + 2, tz = V.z + 16, g = terrainH(tx, tz);
+    { const tx = V.x + 9, tz = V.z + 19, g = terrainH(tx, tz);
       if (okSpot(tx, tz, 5, 6)) {
         flat(octo, M4(tx, g - 1, tz, 2.6, 13, 2.6), 0xa8b4c6); flat(octo, M4(tx, g + 12, tz, 3.0, 1.0, 3.0), 0x7a8494);
         cryst.add(octoCone, M4(tx, g + 13, tz, 2.6, 5, 2.6), 0x8fd2f5);
@@ -515,7 +530,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
         K.solid(mx - 2.2, mx + 2.2, g - 1, g + 9, mz - 2.2, mz + 2.2, 'building');
       } }
     // puestos del mercado con toldos y cristales a la venta
-    for (const [lx, lz, ry] of [[-6, 4, 0.3], [6, 5, -0.3], [-3, 7, 0], [4, -4, 3.1]]) {
+    for (const [lx, lz, ry] of [[-6, 5, 0.3], [6, 5, -0.3], [0, 8, 0]]) {
       const sx = V.x + lx, sz = V.z + lz; if (!okSpot(sx, sz, 3, 4)) continue; const g = terrainH(sx, sz);
       flat(unitBox, M4(sx, g, sz, 2.4, 0.9, 1.1, ry), 0x6a4a3a);
       for (const a of [-1.1, 1.1]) { const [px, pz] = rot(sx, sz, ry, a, -0.5); flat(unitBox, M4(px, g, pz, 0.12, 2.3, 0.12, ry), 0x3a2414); }
@@ -534,13 +549,13 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
     const homes = [[-8, -6, 0.3], [9, -5, -0.7], [-9, 9, 2.3], [8, 10, -2.2], [0, -14, 0.1]];
     for (const [lx, lz, ry] of homes) house(V.x + lx, V.z + lz, ry, rr(6, 7.5), rr(5, 6), { wall: 0x8a8a92, wood: 0x3a3030, stone: 0x5a6270, ruined: true, warm: false });
     // torre caída: tramo en pie y tramo tumbado
-    { const tx = V.x + 2, tz = V.z + 2, g = terrainH(tx, tz);
+    { const tx = V.x - 16, tz = V.z + 1, g = terrainH(tx, tz);
       if (okSpot(tx, tz, 5, 6)) {
         flat(octo, M4(tx, g - 1, tz, 2.2, 6, 2.2, 0, 0.04), 0x7a7e88);
-        flat(octo, M4(tx + 4.5, g + 1.3, tz + 1, 1.9, 7, 1.9, 0.4, 0, Math.PI / 2 - 0.12), 0x6e727c);
-        for (let k = 0; k < 3; k++) ice.add(unitIco, M4(tx + 2 + k * 1.6, g + 1, tz + rr(-0.5, 1.2), rr(1.8, 2.8), rr(1.6, 2.8), rr(1.6, 2.4), rr(0, 6.28), rr(-0.3, 0.3), 0), 0xa8d8f4);
+        flat(octo, M4(tx - 4.5, g + 1.3, tz + 1, 1.9, 7, 1.9, -0.4, 0, -Math.PI / 2 + 0.12), 0x6e727c);
+        for (let k = 0; k < 3; k++) ice.add(unitIco, M4(tx - 2 - k * 1.6, g + 1, tz + rr(-0.5, 1.2), rr(1.8, 2.8), rr(1.6, 2.8), rr(1.6, 2.4), rr(0, 6.28), rr(-0.3, 0.3), 0), 0xa8d8f4);
         K.solid(tx - 2.2, tx + 2.2, g - 1, g + 5, tz - 2.2, tz + 2.2, 'building');
-        K.solid(tx + 2, tx + 8.5, g - 1, g + 2.6, tz - 1, tz + 3, 'static');
+        K.solid(tx - 8.5, tx - 2, g - 1, g + 2.6, tz - 1, tz + 3, 'static');
       } }
     // espinas de hielo que brotan entre las ruinas
     for (let k = 0; k < 10; k++) { const a = R.next() * 6.28, r = rr(4, 16), px = V.x + Math.cos(a) * r, pz = V.z + Math.sin(a) * r; if (okSpot(px, pz, 3, 4)) crystalCluster(px, terrainH(px, pz), pz, rr(0.8, 1.6), 4, [0x9cc8e4, 0xb4d8ee]); }
@@ -623,7 +638,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen }) {
 // Senderos que conectan las aldeas con la carretera (se pintan en el suelo)
 export function drawVillagePaths(g, px, sz, ROAD, pathPoint) {
   g.strokeStyle = 'rgba(150,168,190,0.75)'; g.lineCap = 'round';
-  const link = (x, z, t) => { const p = pathPoint(ROAD, t); g.lineWidth = sz(3.2); g.beginPath(); g.moveTo(px(x), px(z)); g.quadraticCurveTo(px((x + p[0]) / 2 + 6), px((z + p[1]) / 2 - 4), px(p[0]), px(p[1])); g.stroke(); };
+  const link = (x, z, t) => { const p = pathPoint(ROAD, t); g.lineWidth = sz(4.4); g.beginPath(); g.moveTo(px(x), px(z)); g.lineTo(px(p[0]), px(p[1])); g.stroke(); };
   link(VILLAGES.wood.x, VILLAGES.wood.z, 0.36);
   link(VILLAGES.ruins.x, VILLAGES.ruins.z, 0.62);
   link(VILLAGES.crystal.x, VILLAGES.crystal.z, 0.93);

@@ -576,15 +576,15 @@ class IceHazard {
     // cada ~16 s llega una racha de unos 4 s más fuerte, que se nota y se ve pero no impide avanzar ni saltar.
     const cyc = (t % 16) / 16;
     const burst = smoothstep(0.55, 0.68, cyc) * (1 - smoothstep(0.84, 0.96, cyc));
-    const gust = clamp(0.22 + 0.08 * Math.sin(t * 0.9) + 0.7 * burst, 0, 1);
+    const gust = clamp(0.2 + 0.06 * Math.sin(t * 0.9) + 0.45 * burst, 0, 1); // rachas más suaves: se notan sin frenar al jugador
     this.gustI = gust;
     const whiteout = Math.pow((Math.sin(t * 0.11 + 4.0) + 1) / 2, 3);
-    world.setFog(world.fogBase + 0.005 * whiteout); // la ventisca se nota, pero el tablero sigue viéndose
+    world.setFog(world.fogBase + 0.002 * whiteout); // la ventisca se nota, pero el tablero sigue viéndose
     const ang = 0.6 + Math.sin(t * 0.05) * 0.25;
-    this.wind.x = Math.cos(ang) * gust * 2.1;
-    this.wind.z = Math.sin(ang) * gust * 2.1;
+    this.wind.x = Math.cos(ang) * gust * 0.9; // empuje máximo ~0,6 m/s (antes ~2 m/s: frenaba al personaje)
+    this.wind.z = Math.sin(ang) * gust * 0.9;
     player.env.wind = this.wind;
-    if (world.rain) world.rain.uniforms.uWind.value.set(5 + gust * 12, 0, 2 + gust * 4);
+    if (world.rain) world.rain.uniforms.uWind.value.set(3 + gust * 6, 0, 1.2 + gust * 2); // nieve que cae inclinada, no en horizontal
     const icy = hero.element !== 'hielo' && !(player.climbT > 0);
     player.env.slip = icy ? 0.55 : 1; // el hielo resbala, pero el jugador controla sus movimientos
     this.effects(dt, t, gust, ang);
@@ -625,7 +625,7 @@ class IceHazard {
       if (w.light) w.light.intensity = damp(w.light.intensity, 9 + Math.sin(performance.now() / 110) * 2, 6, dt);
     }
     // copos brillantes cerca (pocos: no se quedan delante de la vista)
-    if (Math.random() < dt * 6) fx.snow(player.pos.x, player.pos.y + 1, player.pos.z);
+    if (Math.random() < dt * 2.5) fx.snow(player.pos.x, player.pos.y + 1, player.pos.z);
   }
 
   // efectos de ambiente del glaciar (ligeros): ráfagas visibles, nieve en movimiento, pequeños aludes de nieve,
@@ -635,7 +635,7 @@ class IceHazard {
     // ráfagas visibles (más cuanto más fuerte sopla)
     for (const q of this.streaks) {
       if (q.life <= 0) {
-        if (Math.random() < dt * 10 * gust * gust) {
+        if (Math.random() < dt * 3 * gust * gust) { // pocas ráfagas visibles: no tapan al personaje ni el camino
           q.life = 0.5 + Math.random() * 0.4; q.t = 0; q.len = 1.5 + 3 * gust + Math.random() * 1.5;
           const a = Math.random() * TAU, r = 6 + Math.random() * 14;
           q.x = P.x + Math.cos(a) * r - wx * 6; q.z = P.z + Math.sin(a) * r - wz * 6; q.y = terrainH(q.x, q.z) + 0.3 + Math.random() * 2;
