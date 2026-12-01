@@ -70,11 +70,13 @@ export const HERO_SKILLS = {
     },
     // ESPEJISMOS (escudo): tres CLONES de colores orbitan alrededor de Bada y absorben golpes (skills/fenecclones.js).
     // 2.ª pulsación: elegir clon (Tab / rueda / LB cambian; 3.ª pulsación confirma; «Cancelar» cierra sin gastar):
-    // 🔵 azul = copia el próximo poder · 🔴 rojo = rescata solo a otra víctima · 🟡 amarillo = escudo ×2. Un solo uso.
+    // 🔵 azul = copia el próximo poder · 🔴 rojo = rescata solo a otra víctima · 🟡 amarillo = arena movediza. Un solo uso.
     mirage: {
       id: 'mirage', name: 'Espejismos', icon: '🪞', cd: 11,
       ownShield: true,
-      prep: 0.3, copies: 3, radius: 2.3, life: 4, // clones, radio de la órbita y duración (escudo: 4 s; 8 s con el clon amarillo)
+      prep: 0.3, copies: 3, radius: 2.3, life: 4, // clones, radio de la órbita y duración (escudo: 4 s)
+      sandRange: 14, sandAhead: 5, sandRadius: 4.2, // ARENA MOVEDIZA: alcance para buscar enemigo, distancia si no hay ninguno, radio
+      sandForm: 0.8, sandHold: 5, sandFade: 1.2,    // se forma, inmoviliza exactamente 5 s y se dispersa
       powerWait: 18,                // el clon azul espera hasta 18 s a que Bada lance un poder
       searchWait: 20,               // el clon rojo espera hasta 20 s si no queda nadie que rescatar
       rescueMax: 150,               // tiempo máximo del rescate del clon rojo
@@ -97,6 +99,8 @@ export const HERO_SKILLS = {
       id: 'seasons', name: 'Primavera', icon: '🌷', cd: 6.5,
       prep: 0.3, exec: 0.45, recover: 0.3,
       order: ['spring'],            // solo primavera (las cuatro estaciones siguen dentro de la Rueda ☸️)
+      // BOTÓN PRIMAVERA: 1 pulsación = Tobogán Arcoíris (slide) · 2 pulsaciones rápidas = Escudo de Primavera (este)
+      doubleTap: { window: 0.3, single: 'slide' }, // ventana (s) para la segunda pulsación
       wheelOrder: ['spring', 'summer', 'autumn', 'winter'],
       seasons: {
         spring: { label: '🌷 Primavera', color: 0xff8ac8, range: 9, radius: 3.6, rootT: 1.9, duration: 2.6, damage: 3, trees: 6, mounds: 4 },
@@ -104,6 +108,14 @@ export const HERO_SKILLS = {
         autumn: { label: '🍂 Otoño', color: 0xd8742a, range: 8, radius: 3.4, duration: 2.8, force: 8, damage: 2 },
         winter: { label: '❄️ Invierno', color: 0x8ad8ff, range: 9.5, coneDeg: 38, slowF: 0.45, slowT: 3.2, damage: 4, force: 2 },
       },
+    },
+    // TOBOGÁN ARCOÍRIS (botón Primavera, una pulsación): duración y temporizador del botón VELOCIDAD (skills/rainbowslide.js)
+    slide: {
+      id: 'rainbowslide', name: 'Tobogán Arcoíris', icon: '🌈',
+      boost: 1.65, ramp: 0.8,       // mismo impulso que la velocidad normal de Kyra (×1,65, acelera en 0,8 s)
+      appear: 0.35, fadeOut: 1.4,   // formación de la superficie y desvanecimiento final de la pista
+      width: 1.25, trailLife: 1.4,  // ancho de la pista (m) y cuánto brilla lo que queda detrás antes de apagarse
+      rec: 5,                       // recarga tras terminar (la misma que la del botón VELOCIDAD)
     },
     special: {
       id: 'wheel', name: 'Rueda de las Estaciones', icon: '☸️', cd: 22,

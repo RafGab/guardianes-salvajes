@@ -337,6 +337,16 @@ export class Game {
       audio.click();
       return true;
     }
+    // BOTÓN DE DOBLE PULSACIÓN (Primavera de Kyra, config `doubleTap`): la 1.ª pulsación no lanza nada todavía; si
+    // llega otra dentro de la ventana, se lanza el poder ORIGINAL del botón (Escudo de Primavera) por el camino de
+    // siempre; si no llega, al cerrarse la ventana se lanza el de una pulsación (Tobogán Arcoíris, tickTap).
+    // Así una pulsación nunca lanza las dos cosas y una doble pulsación nunca lanza el tobogán.
+    const tap = a.hs && this.hero && (HERO_SKILLS[this.hero.id] || {})[a.key] && HERO_SKILLS[this.hero.id][a.key].doubleTap;
+    if (tap) {
+      const P = this.tapPending, now = performance.now();
+      if (P && P.a === a && now - P.t <= tap.window * 1000) this.tapPending = null; // 2.ª pulsación: sigue abajo (poder original)
+      else { this.tapPending = { a, t: now, win: tap.window, single: tap.single }; return true; }
+    }
     if ((this.toolCd[a.id] || 0) > 0) {
       ui.banner('find', a.icon, 'Recargando…');
       return false;
@@ -357,6 +367,20 @@ export class Game {
       return true;
     }
     return false;
+  }
+  // la ventana de la doble pulsación se cerró sin segunda pulsación → poder de UNA pulsación (con su propia recarga)
+  tickTap() {
+    const P = this.tapPending;
+    if (!P || performance.now() - P.t <= P.win * 1000) return;
+    this.tapPending = null;
+    if (this.state !== 'playing' || this.player.locked || this.player.scripted) return;
+    const def = (HERO_SKILLS[this.hero.id] || {})[P.single], id = 'hs:' + P.single;
+    if (!def) return;
+    if ((this.toolCd[id] || 0) > 0) { ui.banner('find', def.icon, 'Recargando…'); return; }
+    if (!this.skills.use(P.single)) return;
+    const sk = this.skills.bg.find((b) => b.key === P.single) || this.skills.cur;
+    this.toolCd[id] = (((sk && sk.dur) || 0) + (def.rec || 0)) * this.player.cdMul;
+    if (this.boss) ui.battleLog(`✨ ${this.hero.name}: ${def.name}`, 'hero');
   }
   // Temporizadores INDEPENDIENTES de los botones VELOCIDAD, PODER y ESCUDO (BUTTON_TIMES): cada uno dura activo
   // `act` s y después recarga `rec` s. No pausan nada ni bloquean al héroe. Devuelve false si el botón no tiene papel.
@@ -1657,6 +1681,7 @@ export class Game {
     }
     if (this.state === 'ending') move.x = move.y = 0;
 
+    this.tickTap(); // botón de doble pulsación (Primavera de Kyra)
     // recargas de herramientas
     for (const k in this.toolCd) if (this.toolCd[k] > 0) this.toolCd[k] = Math.max(0, this.toolCd[k] - dtg);
     for (const k in this.actT) if (this.actT[k] > 0) this.actT[k] = Math.max(0, this.actT[k] - dtg);

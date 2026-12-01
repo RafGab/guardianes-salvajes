@@ -6,6 +6,7 @@ import { makeCanvas, texFromCanvas, makeRng, clamp, lerp, damp, TAU } from './ut
 import STRIP from './weapons/strip.json';
 import { augmentSkeleton, poseAnatomy } from './anatomy.js';
 import { upgradeLira } from './characters/lira.js';
+import { upgradeKyraTails } from './characters/kyratails.js';
 
 /* Quita de la malla de los GLB las armas que venían incrustadas (katana, hacha, lanza a la espalda,
    bumerán): cada héroe solo debe llevar el arma nueva de src/weapons, y únicamente cuando la saca.
@@ -1449,6 +1450,9 @@ class GLBHero {
       try { this.upgrade = upgradeLira(this, model); } catch (e) { console.warn('Lira H3.1: no se pudo aplicar la mejora', e); }
       if (this.upgrade && this.clips) Object.assign(this.clips, this.upgrade.clips);
     }
+    // Kyra: física secundaria, partículas de su estación y material de las cuatro colas (characters/kyratails.js)
+    this.kyraTails = null;
+    if (def.id === 'kyra') { try { this.kyraTails = upgradeKyraTails(this); } catch (e) { console.warn('Kyra: no se pudieron mejorar las colas', e); } }
     this.landT = 0; this.airT = 0;
     this._touched = new Set();
     const qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3();
@@ -1525,6 +1529,7 @@ class GLBHero {
       this._touched.clear();
       this.mixer.update(dt);
     }
+    if (this.kyraTails && this.mixer) { this.root.updateMatrixWorld(true); this.kyraTails.update(dt, s, run, this.boneTools, this.t); } // colas vivas (Kyra)
     if (this.boneFx) { this.root.updateMatrixWorld(true); this.boneFx(this.bones, dt, this.t, this.boneTools); }
     if (this.tailFx) { this.root.updateMatrixWorld(true); this.tailFx(this.bones, dt, this.t, this.boneTools); } // cola que lanza el poder (Kira)
     if (this.armFx) { this.root.updateMatrixWorld(true); this.armFx(this.bones, dt, this.t, this.boneTools); }

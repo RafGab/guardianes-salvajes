@@ -606,7 +606,7 @@ BloodMoonSkill.prototype.waveFront = function (dt, k) {
 /* ====================================================================== */
 /*  FÉNEC — ESPEJISMOS CON CLONES ESPECIALIZADOS (de fondo)               */
 /*  Tres clones de colores (azul = poder, rojo = rastreador, amarillo =   */
-/*  escudo) orbitan alrededor de Bada y absorben golpes. Con la tecla de  */
+/*  arena movediza) orbitan alrededor de Bada y absorben golpes. Con la tecla de  */
 /*  escudo se elige uno y hace su especialidad (skills/fenecclones.js).   */
 /* ====================================================================== */
 export class MirageSkill extends Skill {
@@ -650,7 +650,7 @@ export class MirageSkill extends Skill {
     this.vfx.ring(q.x, null, q.z, { r0: 0.4, r1: d.radius + 1.2, dur: 0.5, color: 0xffd890 });
     this.vfx.ring(q.x, null, q.z, { r0: 0.3, r1: d.radius + 0.6, dur: 0.4, color: 0xc89aff });
     if (this.v2) this.v2.shell(new THREE.Vector3(q.x, q.y + p.H * 0.5, q.z), { r: d.radius, color: 0xc89aff, rim: 0xffe6b0, opacity: 0.5, life: 0.35 });
-    ui.banner('find', '🪞 🔵 Poder · 🔴 Rastreador · 🟡 Escudo', 'Vuelve a pulsar ESCUDO para elegir un clon');
+    ui.banner('find', '🪞 🔵 Poder · 🔴 Rastreador · 🟡 Arena movediza', 'Vuelve a pulsar ESCUDO para elegir un clon');
   }
   tickLive(dt) {
     const w = this.ward;
@@ -660,7 +660,7 @@ export class MirageSkill extends Skill {
     tickJobs(this, dt);
     if (w.done) { this.endStage(); return; }
     if (w.alive.length) this.p.evadeT = Math.max(this.p.evadeT, 0.15); // ESCUDO: mientras quede un clon guardián, Bada no recibe daño
-    else if (!this.doubled) this.endStage(); // (con el escudo duplicado, la protección del botón sigue hasta el final)
+    else this.endStage(); // sin clones guardianes, el escudo termina (la arena movediza sigue por su cuenta)
   }
   // El juego avisa de un golpe bloqueado: un clon guardián se interpone, lo absorbe y estalla
   absorb(from) {

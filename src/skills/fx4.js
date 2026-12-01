@@ -92,7 +92,7 @@ function cloneMat(m0, U) {
   m.customProgramCacheKey = () => 'bada-clone-' + (m0.type || '');
   return m;
 }
-const CLONE_HUE = { power: [0.6, 1.0], rescue: [0.995, 1.05], shield: [0.125, 1.8] }; // azul · rojo · amarillo (tono, brillo)
+const CLONE_HUE = { power: [0.6, 1.0], rescue: [0.995, 1.05], sand: [0.125, 1.8] }; // azul · rojo · amarillo (tono, brillo)
 
 // Copia animada del héroe: un clon del esqueleto que copia la pose del original
 // (con un retraso propio, para que cada espejismo se mueva como un eco).

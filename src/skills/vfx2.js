@@ -579,6 +579,73 @@ export class Vfx2 {
     return h;
   }
 
+  /* ---------------- ARENA MOVEDIZA (clon amarillo de Bada) ----------------
+     Disco de arena a ras de suelo que se forma desde el centro, gira en espiral hacia un núcleo húmedo y oscuro,
+     con ondas que se expanden y un borde dorado. La fase la marca quien lo usa: setPhase(a, grow) con a = opacidad
+     (0…1) y grow = extensión (0…1); kill() lo retira. Sigue el relieve con un disco segmentado. */
+  quicksand(x, z, { r = 4.2, hf = terrainH } = {}) {
+    const g = new THREE.Group();
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      uniforms: { uT: { value: 0 }, uA: { value: 0 }, uG: { value: 0 }, uR: { value: r } },
+      vertexShader: `varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: NOISE + `uniform float uT; uniform float uA; uniform float uG; uniform float uR; varying vec2 vP;
+        void main(){
+          float r = length(vP) / uR, a = atan(vP.y, vP.x);
+          if (r > uG) discard;                                                     // la arena se extiende desde el centro
+          float swirl = a * 3.0 + log(r + 0.08) * 7.0 + uT * 2.6;                 // espiral que se traga la arena
+          float grain = fbm(vec2(swirl * 1.3, r * 9.0 - uT * 1.4));
+          float bands = 0.5 + 0.5 * sin(swirl * 2.0 + grain * 3.0);
+          float ripple = 0.5 + 0.5 * sin(r * 26.0 - uT * 7.0);                    // ondas que se expanden
+          vec3 dry = vec3(0.55, 0.38, 0.18), light = vec3(0.78, 0.58, 0.3), wet = vec3(0.16, 0.1, 0.05);
+          vec3 c = mix(dry, light, smoothstep(0.25, 0.85, bands * 0.7 + grain * 0.3));
+          c = mix(c, c * 0.7, ripple * 0.45 * smoothstep(0.15, 0.9, r));
+          c = mix(wet, c, smoothstep(0.05, 0.7, r));                              // núcleo húmedo y hundido
+          float edge = smoothstep(uG - 0.12, uG, r);
+          c += vec3(1.0, 0.75, 0.1) * edge * 0.35;                                  // borde dorado del clon amarillo
+          float alpha = (1.0 - smoothstep(uG - 0.05, uG, r) * 0.5) * uA * (0.82 + 0.18 * grain);
+          gl_FragColor = vec4(c, alpha); }`,
+    });
+    // disco segmentado que sigue el terreno (sin atravesar el suelo ni flotar)
+    const segR = 20, segA = 56, pos = [], idx = [];
+    for (let i = 0; i <= segR; i++) for (let j = 0; j <= segA; j++) {
+      const rr = (i / segR) * r, aa = (j / segA) * TAU, px = Math.cos(aa) * rr, pz = Math.sin(aa) * rr;
+      pos.push(px, hf(x + px, z + pz) + 0.07, pz);                                    // pegado al relieve (el hundimiento lo da el sombreado)
+      if (i < segR && j < segA) { const b = i * (segA + 1) + j; idx.push(b, b + segA + 1, b + 1, b + 1, b + segA + 1, b + segA + 2); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    const disc = new THREE.Mesh(geo, mat);
+    disc.renderOrder = 3;
+    g.add(disc);
+    // velo de arena que gira y se levanta un poco en el borde del remolino
+    const veilMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      uniforms: { uT: mat.uniforms.uT, uA: mat.uniforms.uA },
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: NOISE + `uniform float uT; uniform float uA; varying vec2 vUv;
+        void main(){ float n = fbm(vec2(vUv.x * 14.0 - uT * 1.8, vUv.y * 3.0 - uT * 0.6));
+          float s = smoothstep(0.45, 0.9, n);
+          vec3 c = mix(vec3(0.6, 0.42, 0.2), vec3(0.86, 0.68, 0.4), n);
+          gl_FragColor = vec4(c, s * pow(1.0 - vUv.y, 2.2) * 0.32 * uA); }`,
+    });
+    const veil = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.96, r * 0.92, 0.5, 56, 2, true), veilMat);
+    veil.position.y = hf(x, z) + 0.25;
+    veil.renderOrder = 4;
+    g.add(veil);
+    own(g);
+    g.position.set(x, 0, z);
+    this.scene.add(g);
+    const h = {
+      group: g, x, z, r,
+      setPhase: (a, grow, t) => { mat.uniforms.uA.value = a; mat.uniforms.uG.value = Math.max(0.001, grow); mat.uniforms.uT.value = t; veil.scale.set(Math.max(0.01, grow), 0.6 + 0.4 * a, Math.max(0.01, grow)); veil.rotation.y = -t * 0.9; },
+      kill: () => { if (!g.parent) return; g.parent.remove(g); geo.dispose(); mat.dispose(); veil.geometry.dispose(); veilMat.dispose(); },
+    };
+    return h;
+  }
+
   /* ---------------- FRAGMENTOS (obsidiana, roca): malla instanciada ---------------- */
   shards(n, { obsidian = true, life = 4 } = {}) {
     const mat = obsidian

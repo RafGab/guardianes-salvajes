@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { terrainH, CFG } from '../terrain.js';
 import { ui } from '../ui.js';
 import { Audio3D as audio } from '../audio.js';
-import { BUTTON_TIMES } from './config.js';
 
 /* ======================================================================
    CLONES ESPECIALIZADOS DE BADA (escudo de Espejismos)
@@ -10,9 +9,10 @@ import { BUTTON_TIMES } from './config.js';
      🔵 AZUL · PODER       → copia el próximo poder que lance Bada (mismo poder real, a su lado, a la vez)
      🔴 ROJO · RASTREADOR  → sale solo a buscar a una víctima, la recoge con la burbuja de rescate, la lleva al
                              refugio y la entrega (cuenta como un rescate más)
-     🟡 AMARILLO · ESCUDO  → duplica la duración del escudo de Bada (una sola vez)
+     🟡 AMARILLO · ARENA   → ARENA MOVEDIZA: abre un remolino de arena en el suelo junto al enemigo más cercano que
+                             Bada tiene delante; los enemigos que atrapa quedan inmovilizados 5 s y después se liberan
    Los tres son de UN SOLO USO: desaparecen justo cuando su especialidad se ha completado (poder ejecutado, víctima
-   entregada y registrada, duración ampliada). Su desaparición no anula lo que ya han hecho.
+   entregada y registrada, arena lanzada). Su desaparición no anula lo que ya han hecho.
 
    SELECCIÓN (con los controles que ya existen):
      · 1.ª pulsación de ESCUDO → aparecen los clones.
@@ -27,12 +27,13 @@ import { BUTTON_TIMES } from './config.js';
 export const CLONE_ROLES = [
   { id: 'power', label: 'PODER', name: 'azul', icon: '🔵', color: 0x2f7bff, trail: 0x9cc4ff },
   { id: 'rescue', label: 'RASTREADOR', name: 'rojo', icon: '🔴', color: 0xff2e2e, trail: 0xff9c9c },
-  { id: 'shield', label: 'ESCUDO', name: 'amarillo', icon: '🟡', color: 0xffcc1a, trail: 0xfff0a0 },
+  { id: 'sand', label: 'ARENA MOVEDIZA', name: 'amarillo', icon: '🟡', color: 0xffcc1a, trail: 0xfff0a0 },
 ];
 const SEL_IDLE = 9;       // segundos sin tocar nada → la selección se cierra sola
 const SEL_GUARD = 0.25;   // margen tras abrir la selección (una doble pulsación rápida no confirma por accidente)
 
 const _v = new THREE.Vector3();
+const TAU = Math.PI * 2;
 const angD = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /* ---------------- SELECCIÓN ---------------- */
@@ -79,7 +80,7 @@ export function confirmSelect(sk) {
 function startJob(sk, m) {
   m.job = m.role.id; m.st = 0; m.jobStarted = false;
   m.face = sk.p.facing;
-  if (m.job === 'shield') return doubleShield(sk, m);
+  if (m.job === 'sand') return quicksand(sk, m);
   if (m.job === 'power') {
     m.jobT = 0; m.wait = sk.def.powerWait || 18;
     ui.banner('find', '🔵 Clon azul listo', 'Copiará el próximo poder que lances (a tu lado, a la vez)');
@@ -95,31 +96,83 @@ function startJob(sk, m) {
   return false;
 }
 
-// 🟡 AMARILLO: duplica la duración del escudo existente (UNA vez) y desaparece al aplicarlo
-function doubleShield(sk, m) {
-  const g = sk.g, p = sk.p;
-  if (sk.doubled) { m.job = null; return false; }
-  const ab = g.abilities && g.abilities.find((a) => a.hs && a.key === sk.key);
-  const T = BUTTON_TIMES.escudo, extra = T ? T.act : sk.def.life;
-  sk.doubled = true;
-  p.shieldT = (p.shieldT || 0) + extra;
-  if (sk.def.ownShield) p.shieldOwnT = (p.shieldOwnT || 0) + extra;
-  if (ab) {
-    g.actT[ab.id] = (g.actT[ab.id] || 0) + extra;
-    g.actMax[ab.id] = (g.actMax[ab.id] || extra) + extra;
-    g.toolCd[ab.id] = (g.toolCd[ab.id] || 0) + extra; // la recarga empieza cuando acaba el escudo ampliado
-  }
-  const st = sk.stages && sk.stages.find((s) => s.name === 'espejismos');
-  if (st) st.dur += extra; // los espejismos también duran el doble
-  const q = p.pos;
-  sk.vfx.ring(q.x, null, q.z, { r0: 0.4, r1: sk.def.radius + 1.6, dur: 0.6, color: 0xffcc1a });
-  if (sk.v2) sk.v2.shell(new THREE.Vector3(q.x, q.y + p.H * 0.5, q.z), { r: sk.def.radius, color: 0xffcc1a, rim: 0xffffff, opacity: 0.55, life: 0.4 });
-  sk.vfx.bolt && sk.vfx.bolt(new THREE.Vector3(m.x, m.y + p.H * 0.6, m.z), new THREE.Vector3(q.x, q.y + p.H * 0.6, q.z), { color: 0xffe070, life: 0.25, jag: 0.2, segs: 8 });
-  const base = T ? T.act : extra;
-  ui.banner('good', '🟡 ¡Escudo duplicado!', `${base} s → ${base + extra} s`);
-  audio.sfx && audio.sfx('chime');
+// 🟡 AMARILLO — ARENA MOVEDIZA: el clon señala el punto (enemigo más cercano delante de Bada, o unos metros por delante
+// si no hay ninguno), se deshace en arena y allí se abre el remolino. Lo gestiona el combate como un objeto que
+// sobrevive a la habilidad (combat.linger): FORMACIÓN → ATRAPA (5 s exactos de inmovilización) → SE DISPERSA.
+// La inmovilización usa el estado `root` de siempre (combat.root), renovado en cada fotograma mientras dura: no se
+// acumula, nunca queda activa al acabar y vale igual para uno o para muchos enemigos. Los orcos del escenario usan su
+// propia parada (frozenUntil). No afecta a Bada, al jugador, a los aliados ni a las personas que rescatar.
+function sandSpot(sk) {
+  const p = sk.p, c = sk.g.combat, d = sk.def, f = p.facing;
+  const t = c && (c.aimTarget(p.pos.x, p.pos.z, f, 0.9, d.sandRange) || c.enemies().filter((e) => Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < d.sandRange * 0.7).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0]);
+  if (t && !t.prop) return { x: t.pos.x, z: t.pos.z };
+  return { x: p.pos.x + Math.sin(f) * d.sandAhead, z: p.pos.z + Math.cos(f) * d.sandAhead };
+}
+function quicksand(sk, m) {
+  const g = sk.g, c = g.combat, p = sk.p, d = sk.def;
+  if (!c) { m.job = null; return false; }
+  const at = sandSpot(sk), R = d.sandRadius, F = d.sandForm, H = d.sandHold, O = d.sandFade;
+  const gy = (x, z) => (p.floorY ? p.floorY(x, z, terrainH(x, z) + 2) : terrainH(x, z));
+  const y0 = gy(at.x, at.z);
+  // el clon amarillo lanza la arena: rayo dorado hasta el punto y se deshace en arena
+  sk.vfx.bolt && sk.vfx.bolt(new THREE.Vector3(m.x, m.y + p.H * 0.6, m.z), new THREE.Vector3(at.x, y0 + 0.3, at.z), { color: 0xffd860, life: 0.3, jag: 0.25, segs: 9 });
+  sk.vfx.sand(m.x, m.y + 0.3, m.z, 5);
+  const fxDisc = sk.v2 ? sk.v2.quicksand(at.x, at.z, { r: R, hf: gy }) : null;
+  const caught = new Map(); // objetivo → { ringT, puffT }
+  let t = 0, waveT = 0, released = false;
+  const isFoe = (e) => !e.dead && !e.prop && !e.member && !e.ally;
+  const holdOn = (e) => {
+    c.root(e, 0.2);                                              // renovado cada fotograma: dura justo lo que dura la arena
+    if (e.orc) e.frozenUntil = Math.max(e.frozenUntil || 0, performance.now() + 200);
+    if (e.vel) { e.vel.x = 0; e.vel.z = 0; }                     // ni empujones ni carreras: no se desplaza
+    if (e.heavy) { e.kbx = 0; e.kbz = 0; }
+  };
+  c.linger({
+    life: F + H + O,
+    update(dt) {
+      t += dt;
+      const form = Math.min(1, t / F), fade = t > F + H ? Math.min(1, (t - F - H) / O) : 0;
+      const grow = form < 1 ? 1 - Math.pow(1 - form, 3) : 1 + 0.04 * Math.sin(t * 3);
+      if (fxDisc) fxDisc.setPhase((form < 1 ? form : 1) * (1 - fade), grow * (1 - 0.25 * fade), t);
+      // ondas expansivas mientras se forma y, más espaciadas, mientras atrapa
+      waveT -= dt;
+      if (fade < 1 && waveT <= 0) {
+        waveT = form < 1 ? 0.18 : 0.7;
+        sk.vfx.ring(at.x, y0 + 0.08, at.z, { r0: R * 0.2, r1: R * (form < 1 ? form + 0.15 : 1.05), dur: 0.7, color: 0xe9c476, opacity: 0.55 * (1 - fade), additive: false });
+      }
+      if (form < 1 && Math.random() < dt * 14) { const a = Math.random() * TAU, rr = R * form * Math.random(); sk.vfx.sand(at.x + Math.cos(a) * rr, y0 + 0.1, at.z + Math.sin(a) * rr, 1); }
+      const holding = t >= F && t < F + H;
+      if (holding) {
+        // ATRAPA: todo enemigo que esté dentro del remolino (o que entre) queda inmovilizado hasta el final de los 5 s
+        for (const e of c.inCircle(at.x, at.z, R)) {
+          if (!isFoe(e) || caught.has(e)) continue;
+          caught.set(e, { ringT: 0, puffT: Math.random() * 0.4 });
+          sk.vfx.sand(e.pos.x, e.pos.y + 0.2, e.pos.z, 4);
+          if (!released && caught.size === 1) { audio.sfx && audio.sfx('slurp'); }
+        }
+        for (const [e, s] of caught) {
+          if (e.dead) { caught.delete(e); continue; }
+          holdOn(e);
+          // la arena gira alrededor de sus pies: aros que se cierran hacia él y nubecillas de arena
+          s.ringT -= dt; s.puffT -= dt;
+          const rad = Math.max(0.6, (e.radius || 0.6) * 1.6);
+          if (s.ringT <= 0) { s.ringT = 0.32; sk.vfx.ring(e.pos.x, e.pos.y + 0.06, e.pos.z, { r0: rad * 1.4, r1: rad * 0.35, dur: 0.45, color: 0xd8a042, opacity: 0.7, additive: false }); }
+          if (s.puffT <= 0) { s.puffT = 0.45; const a = t * 5; sk.vfx.sand(e.pos.x + Math.cos(a) * rad * 0.6, e.pos.y + 0.05, e.pos.z + Math.sin(a) * rad * 0.6, 1); }
+        }
+      } else if (t >= F + H && !released) {
+        // 5 s cumplidos: se sueltan todos a la vez (el estado `root` se agota solo en 0,2 s como mucho) y la arena se dispersa
+        released = true;
+        for (const e of caught.keys()) if (!e.dead) sk.vfx.sand(e.pos.x, e.pos.y + 0.3, e.pos.z, 3);
+        caught.clear();
+        sk.vfx.dust && sk.vfx.dust(at.x, y0 + 0.2, at.z, 10, 1.4);
+      }
+    },
+    end() { caught.clear(); if (fxDisc) fxDisc.kill(); },
+  });
+  audio.sfx && audio.sfx('vortex');
+  ui.banner('good', '🟡 ¡Arena movediza!', `Los enemigos atrapados no se mueven durante ${H} s`);
   m.glow = 0.6;
-  sk.ward.vanish(m); // efecto aplicado → el clon amarillo desaparece (el escudo ampliado se mantiene)
+  sk.ward.vanish(m); // el clon amarillo se ha convertido en la arena (el remolino sigue por su cuenta)
   return true;
 }
 
