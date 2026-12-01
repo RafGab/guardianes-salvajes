@@ -30,10 +30,12 @@ export function smotherFires(game, x, z, r, style) {
       const px = zn.x + rnd(-1, 1) * zn.r * 0.6, pz = zn.z + rnd(-1, 1) * zn.r * 0.6;
       if (style === 'sand') { fx.dustPuff(px, y + 0.3, pz, 2); fx.mist(px, y + rnd(0.3, 1.6), pz, 0xd8b070, 1.8); } // la arena cubre las llamas
       else if (style === 'rock') { fx.dustPuff(px, y + 0.2, pz, 1.6); fx.sparkle(px, y + 0.5, pz, 0xc8a0ff, 1.6); } // la obsidiana las aplasta
+      else if (style === 'sun') { fx.sparkle(px, y + rnd(0.3, 1.4), pz, 0xffd060, 1.8); } // la onda solar consume el oxígeno: destellos dorados y vapor
+      else if (style === 'rift') { fx.sparkle(px, y + rnd(0.2, 1.2), pz, 0x9fc0ff, 1.8); fx.dustPuff(px, y + 0.2, pz, 1.2); } // el espacio comprimido aplasta las llamas
       else { fx.smokePuff(px, y + 0.4, pz, 1.4, 0x1a1412); } // la lava negra se enfría y las ahoga en humo oscuro
       fx.mist(px, y + 0.8, pz, 0xffffff, 2); // vapor / humo blanco del fuego apagado
     }
-    if (vfx) vfx.ring(zn.x, null, zn.z, { r0: 0.3, r1: zn.r * 1.3, dur: 0.6, color: style === 'sand' ? 0xe0c080 : style === 'rock' ? 0xb080ff : 0x8a8a8a, opacity: 0.55 });
+    if (vfx) vfx.ring(zn.x, null, zn.z, { r0: 0.3, r1: zn.r * 1.3, dur: 0.6, color: style === 'sand' ? 0xe0c080 : style === 'rock' ? 0xb080ff : style === 'sun' ? 0xffd060 : style === 'rift' ? 0x9fc0ff : 0x8a8a8a, opacity: 0.55 });
   }
   return n;
 }

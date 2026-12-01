@@ -328,6 +328,8 @@ export class Game {
       }
       return used;
     }
+    // GIGANTE DE ROCA (Jaglion): mientras está transformado, el botón ARMA da puñetazos de piedra (no usa la katana)
+    if (a.role === 'arma') { const gi = [this.skills.cur, ...this.skills.bg].find((s) => s && s.canPunch); if (gi) return gi.punchCmd(); }
     // ARMAS — DOBLE PULSACIÓN: la primera pulsación solo saca y equipa el arma (nunca dispara);
     // la segunda pulsación de la misma tecla ataca. Así el jugador decide cuándo atacar.
     if (a.role === 'arma' && this.weapons && !this.weapons.isOut) {
@@ -337,15 +339,16 @@ export class Game {
       audio.click();
       return true;
     }
-    // BOTÓN DE DOBLE PULSACIÓN (Primavera de Kyra, config `doubleTap`): la 1.ª pulsación no lanza nada todavía; si
-    // llega otra dentro de la ventana, se lanza el poder ORIGINAL del botón (Escudo de Primavera) por el camino de
-    // siempre; si no llega, al cerrarse la ventana se lanza el de una pulsación (Tobogán Arcoíris, tickTap).
-    // Así una pulsación nunca lanza las dos cosas y una doble pulsación nunca lanza el tobogán.
-    const tap = a.hs && this.hero && (HERO_SKILLS[this.hero.id] || {})[a.key] && HERO_SKILLS[this.hero.id][a.key].doubleTap;
-    if (tap) {
+    // BOTÓN DE DOBLE PULSACIÓN (config `doubleTap` del poder del botón: Primavera de Kyra, roca de Jaglion): la
+    // 1.ª pulsación no lanza nada todavía. Si llega otra dentro de la ventana se lanza el poder de DOBLE pulsación
+    // (tap.double); si no llega, al cerrarse la ventana se lanza el poder ORIGINAL del botón por el camino de
+    // siempre (tickTap). Así nunca salen los dos a la vez ni se confunden.
+    const tap = !this._tapBypass && this.hero && a.hs && (HERO_SKILLS[this.hero.id] || {})[a.key] && HERO_SKILLS[this.hero.id][a.key].doubleTap;
+    if (tap && !(a.hs && this.skills.canRecast(a.key))) {
       const P = this.tapPending, now = performance.now();
-      if (P && P.a === a && now - P.t <= tap.window * 1000) this.tapPending = null; // 2.ª pulsación: sigue abajo (poder original)
-      else { this.tapPending = { a, t: now, win: tap.window, single: tap.single }; return true; }
+      if (P && P.a === a && now - P.t <= tap.window * 1000) { this.tapPending = null; return this.fireDouble(tap.double); }
+      this.tapPending = { a, t: now, win: tap.window };
+      return true;
     }
     if ((this.toolCd[a.id] || 0) > 0) {
       ui.banner('find', a.icon, 'Recargando…');
@@ -368,19 +371,28 @@ export class Game {
     }
     return false;
   }
-  // la ventana de la doble pulsación se cerró sin segunda pulsación → poder de UNA pulsación (con su propia recarga)
+  // la ventana se cerró sin segunda pulsación → el poder ORIGINAL del botón, por el camino normal (recargas incluidas)
   tickTap() {
     const P = this.tapPending;
     if (!P || performance.now() - P.t <= P.win * 1000) return;
     this.tapPending = null;
-    if (this.state !== 'playing' || this.player.locked || this.player.scripted) return;
-    const def = (HERO_SKILLS[this.hero.id] || {})[P.single], id = 'hs:' + P.single;
-    if (!def) return;
-    if ((this.toolCd[id] || 0) > 0) { ui.banner('find', def.icon, 'Recargando…'); return; }
-    if (!this.skills.use(P.single)) return;
-    const sk = this.skills.bg.find((b) => b.key === P.single) || this.skills.cur;
-    this.toolCd[id] = (((sk && sk.dur) || 0) + (def.rec || 0)) * this.player.cdMul;
+    const i = this.abilities.indexOf(P.a);
+    if (i < 0) return;
+    const prev = this.abIndex;
+    this.abIndex = i; this._tapBypass = true;
+    try { this.useAbility(); } finally { this._tapBypass = false; if (prev !== i) this.abIndex = prev; }
+  }
+  // segunda pulsación a tiempo → poder de doble pulsación (con su propia recarga: duración + `rec`)
+  fireDouble(key) {
+    if (this.state !== 'playing' || this.player.locked || this.player.scripted) return false;
+    const def = (HERO_SKILLS[this.hero.id] || {})[key], id = 'hs:' + key;
+    if (!def) return false;
+    if ((this.toolCd[id] || 0) > 0) { ui.banner('find', def.icon, 'Recargando…'); return false; }
+    if (!this.skills.use(key)) return false;
+    const sk = this.skills.bg.find((b) => b.key === key) || this.skills.cur;
+    this.toolCd[id] = (((sk && sk.dur) || 0) + (def.rec ?? 0)) * this.player.cdMul;
     if (this.boss) ui.battleLog(`✨ ${this.hero.name}: ${def.name}`, 'hero');
+    return true;
   }
   // Temporizadores INDEPENDIENTES de los botones VELOCIDAD, PODER y ESCUDO (BUTTON_TIMES): cada uno dura activo
   // `act` s y después recarga `rec` s. No pausan nada ni bloquean al héroe. Devuelve false si el botón no tiene papel.

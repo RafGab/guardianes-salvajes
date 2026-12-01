@@ -21,6 +21,7 @@ import { POWER3_CLASSES } from './powers3.js';
 import { AstralRingSkill, SaturnOrbitSkill, SaturnCrownSkill, GravityRiftSkill, LegendaryRegenSkill } from './voya.js';
 import { SandStorm, WaterGate, SpringWard, puddle, takeGate, returnGate } from './fx3.js';
 import { RainbowSlideSkill } from './rainbowslide.js';
+import { RockPillarSkill } from './rockpillar.js';
 import { smotherFires } from './envreact.js';
 const damp1 = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
@@ -337,6 +338,52 @@ class HaboobSkill extends Skill {
     ];
   }
   earPos() { const h = boneWorld(this, 'head_end') || this.center(0.95); return h; }
+  /* ATAQUE COMBINADO CON EL CLON AZUL: Bada y su clon lanzan cada uno su Haboob a la vez; las dos tormentas avanzan
+     hacia el mismo objetivo, se acercan la una a la otra y, antes de llegar, SE FUSIONAN: la del clon se funde dentro
+     de la de Bada (se ve cómo entra en ella) y la tormenta resultante crece (×1,55: más ancha, más alta y con más
+     alcance). Al llegar al objetivo descarga un impacto final. */
+  twinWith(o) {
+    const p = this.p, f = this.fwd, tgt = this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, 0.7, 18);
+    const goal = tgt ? V(tgt.pos.x, 0, tgt.pos.z) : V(p.pos.x + f.x * 15, 0, p.pos.z + f.z * 15);
+    this.twin = o; o.twin = this; this.leader = true; o.leader = false;
+    this.goal = goal; o.goal = goal; this.big = 1; o.big = 1; this.fused = false; o.fused = false;
+    this.travel = 0; o.travel = 0;
+    this.spread = true; // al formarse, las dos tormentas se separan a los lados (se ven las dos avanzar y juntarse)
+  }
+  spreadTwins() {
+    const o = this.twin; if (!o || !o.pos || !this.pos) return;
+    this.spread = false;
+    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw), side = ((o.pos.x - this.pos.x) * rx + (o.pos.z - this.pos.z) * rz) >= 0 ? 1 : -1;
+    o.pos.x += rx * side * 4.5; o.pos.z += rz * side * 4.5; o.storm.group.position.copy(o.pos);
+    this.pos.x -= rx * side * 1.5; this.pos.z -= rz * side * 1.5; this.storm.group.position.copy(this.pos);
+  }
+  steer(dt) {
+    const o = this.twin;
+    if (!o || !o.pos || this.fused || !this.goal) return;
+    if (this.spread && this.leader) this.spreadTwins();
+    const tx = this.goal.x - this.pos.x, tz = this.goal.z - this.pos.z, mx = o.pos.x - this.pos.x, mz = o.pos.z - this.pos.z;
+    const dg = Math.hypot(tx, tz) || 1, wm = this.travel > 2 ? 0.08 * dg : 0; // primero avanzan paralelas, luego convergen
+    let dx = tx + mx * wm / Math.max(1, Math.hypot(mx, mz) * 0.2), dz = tz + mz * wm / Math.max(1, Math.hypot(mx, mz) * 0.2); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const k = 1 - Math.exp(-3 * dt);
+    this.dir.x += (dx - this.dir.x) * k; this.dir.z += (dz - this.dir.z) * k;
+    const n = Math.hypot(this.dir.x, this.dir.z) || 1; this.dir.x /= n; this.dir.z /= n;
+    this.yaw = Math.atan2(this.dir.x, this.dir.z);
+    // FUSIÓN: cuando se tocan, la del clon entra en la de Bada
+    if (this.leader && this.travel > 4 && Math.hypot(mx, mz) < this.def.width * 0.4) this.fuse();
+  }
+  fuse() {
+    const o = this.twin, d = this.def;
+    this.fused = true; o.fused = true; o.merging = 0;
+    this.bigTarget = 1.55;
+    const P = V(this.pos.x, this.pos.y, this.pos.z);
+    this.shake(0.4); audio.sfx && audio.sfx('boom'); audio.noiseBurst(1.1, 300, 0.45, 'bandpass');
+    this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 9);
+    this.vfx.ring(P.x, null, P.z, { r0: 0.6, r1: d.width * 1.6, dur: 0.7, color: 0xffd890, opacity: 0.8, additive: false });
+    this.vfx.ring(P.x, null, P.z, { r0: 0.4, r1: d.width * 1.1, dur: 0.5, color: 0x6aa8ff, opacity: 0.6 }); // el azul del clon se disuelve en la arena
+    for (let i = 0; i < 10; i++) { const a = rnd(0, TAU); this.vfx.bolt(V(P.x, P.y + rnd(2.5, 5.5), P.z), V(P.x + Math.cos(a) * rnd(1.5, 4), P.y + rnd(0.3, 3), P.z + Math.sin(a) * rnd(1.5, 4)), { color: i % 3 ? 0xfff0c0 : 0x9cc4ff, life: 0.2, jag: 0.6, segs: 9 }); }
+    for (let i = 0; i < 18; i++) this.g.fx.mist(P.x + rnd(-3, 3), P.y + rnd(0.5, 5), P.z + rnd(-3, 3), 0xe0c890, 2.2);
+    ui.alert('🌪️🌪️ ¡Haboob fusionado!', 1000);
+  }
   makeStorm() {
     const d = this.def, p = this.p, f = this.fwd;
     this.dir = { x: f.x, z: f.z };
@@ -369,7 +416,11 @@ class HaboobSkill extends Skill {
   }
   advance(dt) {
     const d = this.def;
+    this.steer(dt);
+    // la tormenta del clon, ya fusionada, entra en la de Bada y se apaga dentro de ella
+    if (this.merging !== undefined && this.twin) { this.merging = Math.min(1, this.merging + dt * 2.2); this.pos.lerp(this.twin.pos, Math.min(1, dt * 7)); this.storm.group.position.copy(this.pos); if (this.merging >= 1) { this.storm.group.visible = false; if (this.storm.link) this.storm.link.visible = false; } return; }
     this.pos.x += this.dir.x * d.speed * dt; this.pos.z += this.dir.z * d.speed * dt;
+    if (this.travel !== undefined) this.travel += d.speed * dt;
     this.pos.y = damp1(this.pos.y, this.gy(this.pos.x, this.pos.z), 8, dt);
     this.storm.group.position.copy(this.pos);
   }
@@ -394,13 +445,16 @@ class HaboobSkill extends Skill {
     // crece del 45 % al 100 % en 0,45 s; en el último 30 % empieza a disiparse
     const grow = 0.45 + 0.55 * Math.min(1, this.t / 0.45);
     this.fadeAt = k > 0.7 ? 1 - ((k - 0.7) / 0.3) * 0.55 : 1;
-    this.storm.update(dt, { grow, fade: this.fadeAt, yaw: this.yaw });
+    this.storm.update(dt, { grow, fade: this.merging !== undefined ? this.fadeAt * (1 - this.merging) : this.fadeAt, yaw: this.yaw });
+    if (this.bigTarget) { this.big += (this.bigTarget - this.big) * Math.min(1, dt * 3); this.storm.group.scale.setScalar(this.big); }
+    if (this.merging !== undefined) { this.storm.group.scale.setScalar(Math.max(0.05, 1 - this.merging * 0.8)); return; } // ya forma parte de la tormenta de Bada
+    if (this.fused && this.leader && !this.impacted && this.goal && Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) < 2) this.finalImpact();
     // mientras está plantado la controla con las orejas (corriente de arena); luego la suelta poco a poco
     const control = this._lock ? 1 : Math.max(0, 1 - (this.t - d.rootT) / 0.4);
     this.storm.updateLink(dt, this.earPos(), V(this.pos.x, this.pos.y + 2.4, this.pos.z), control);
     pose.sy = lerp(1, 0.9, control); pose.rx = 0.25 * control; pose.rz = d.earShake * Math.sin(this.t * 30) * control;
     this.flap(this.t + 1, 0.9 * Math.max(0.3, control));
-    const r = d.width * 0.5;
+    const r = d.width * 0.5 * (this.big || 1);
     for (const t of this.combat.inCircle(this.pos.x, this.pos.z, r)) { // empuja, ciega y daña
       const { dx, dz } = this.awayFrom(t, this.pos.x, this.pos.z);
       this.shove(t, this.dir.x * 2 + dx * 0.2, this.dir.z * 2 + dz * 0.2, d.push, dt);
@@ -447,6 +501,17 @@ class HaboobSkill extends Skill {
       fx.dustPuff(this.pos.x + Math.cos(a) * rr, this.pos.y + 0.1, this.pos.z + Math.sin(a) * rr, 1.6 * this.fadeAt);
       fx.mist(this.pos.x - this.dir.x * r * 0.8 + rnd(-r, r) * 0.5, this.pos.y + rnd(0.3, 2.5), this.pos.z - this.dir.z * r * 0.8 + rnd(-r, r) * 0.5, 0xd8b070, 1.4 * this.fadeAt);
     }
+  }
+  // IMPACTO DEL HABOOB FUSIONADO al llegar al objetivo: estallido de arena, onda, relámpagos y daño de golpe
+  finalImpact() {
+    this.impacted = true;
+    const d = this.def, P = this.pos, R = d.width * 0.5 * this.big + 1;
+    this.shake(0.5); audio.sfx && audio.sfx('blast');
+    this.vfx.ring(P.x, null, P.z, { r0: 0.5, r1: R * 2.2, dur: 0.8, color: 0xe0bd7a, opacity: 0.8, additive: false });
+    this.vfx.ring(P.x, null, P.z, { r0: 0.3, r1: R * 1.4, dur: 0.55, color: 0xfff0c0, opacity: 0.7 });
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; this.vfx.bolt(V(P.x, P.y + 4, P.z), V(P.x + Math.cos(a) * R, P.y + 0.2, P.z + Math.sin(a) * R), { color: 0xffe0a0, life: 0.22, jag: 0.5, segs: 10 }); }
+    for (let i = 0; i < 24; i++) this.g.fx.dustPuff(P.x + rnd(-R, R), P.y + 0.2, P.z + rnd(-R, R), 2.2);
+    for (const t of this.combat.inCircle(P.x, P.z, R)) { this.hit(t, d.damage * 3); const { dx, dz } = this.awayFrom(t, P.x, P.z); this.combat.push(t, dx, dz, d.push * 1.4); this.combat.blind(t, d.blindT * 1.5); }
   }
   clearObstacles(x, z, r) {
     const w = this.g.world;
@@ -1226,7 +1291,7 @@ class BlinkSkill extends Skill {
 
 Object.defineProperties(TailSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
 Object.defineProperties(TongueSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
-const SKILLS = { tail: TailSkill, haboob: HaboobSkill, seasons: SeasonsSkill, wheel: WheelSkill, dive: DiveSkill, fusiondive: FusionDiveSkill, tongue: TongueSkill, blink: BlinkSkill, ...POWER_CLASSES, ...POWER2_CLASSES, ...POWER3_CLASSES, astralring: AstralRingSkill, saturnorbit: SaturnOrbitSkill, saturncrown: SaturnCrownSkill, gravityrift: GravityRiftSkill, legendaryregen: LegendaryRegenSkill, rainbowslide: RainbowSlideSkill };
+const SKILLS = { tail: TailSkill, haboob: HaboobSkill, seasons: SeasonsSkill, wheel: WheelSkill, dive: DiveSkill, fusiondive: FusionDiveSkill, tongue: TongueSkill, blink: BlinkSkill, ...POWER_CLASSES, ...POWER2_CLASSES, ...POWER3_CLASSES, astralring: AstralRingSkill, saturnorbit: SaturnOrbitSkill, saturncrown: SaturnCrownSkill, gravityrift: GravityRiftSkill, legendaryregen: LegendaryRegenSkill, rainbowslide: RainbowSlideSkill, rockpillar: RockPillarSkill };
 
 /* ====================================================================== */
 /*  Gestor: una habilidad principal a la vez + poderes de fondo (vuelo,    */

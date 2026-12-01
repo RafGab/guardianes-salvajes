@@ -251,7 +251,7 @@ export const SPEED2 = {
         // ZANCADAS DE PATINADORA: las piernas dejan la carrera y patinan. Postura baja con las rodillas flexionadas;
         // cada pierna empuja hacia fuera (lateral, casi estirada) mientras la otra se desliza recogida bajo el cuerpo,
         // con las cuchillas siempre paralelas al suelo. Se mezcla con la carrera según `o` (al frenar vuelve a correr).
-        const lean = 0.3; // inclinación del cuerpo hacia delante (pose.rx de la carrera sobre hielo)
+        const lean = 0.14; // inclinación del cuerpo hacia delante (pose.rx de la carrera sobre hielo, ya moderada)
         for (const side of ['L', 'R']) {
           const th = B[`thigh_${side}`], sh = B[`shin_${side}`], ft = B[`foot_${side}`];
           if (!th || !sh) continue;

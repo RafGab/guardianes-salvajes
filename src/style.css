@@ -873,17 +873,38 @@ html.touch .bag.show { animation: none; }
 @media (max-width: 700px) { .weaponchip { bottom: auto; top: 120px; right: 8px; } .weaponchip .wt small { display: none; } }
 
 /* ---------- mira de Halley ---------- */
-#reticle { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; pointer-events: none; display: none; z-index: 12; transition: transform .15s; }
+/* MIRA: trazos finos blancos con contorno oscuro, hueco central que se abre al disparar y se cierra al fijar */
+#reticle { --gap: 9px; --len: 10px; --col: #ffffff; position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; display: none; z-index: 12; }
 #reticle.show { display: block; animation: rtIn .2s ease-out; }
-#reticle .rt-c { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #e8c0ff; box-shadow: 0 0 8px #b050ff; }
-#reticle .rt { position: absolute; background: #e8c0ff; box-shadow: 0 0 6px #b050ff; transition: all .15s; }
-#reticle .rt.t, #reticle .rt.b { left: 50%; width: 2px; height: 12px; margin-left: -1px; }
-#reticle .rt.l, #reticle .rt.r { top: 50%; height: 2px; width: 12px; margin-top: -1px; }
-#reticle .rt.t { top: 0; } #reticle .rt.b { bottom: 0; } #reticle .rt.l { left: 0; } #reticle .rt.r { right: 0; }
-#reticle .rt-name { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: 700; color: #ff8aa0; text-shadow: 0 0 6px #000; }
-#reticle.lock { transform: scale(.8) rotate(45deg); }
-#reticle.lock .rt, #reticle.lock .rt-c { background: #ff4a6a; box-shadow: 0 0 10px #ff2a4a; }
-#reticle.lock .rt-name { transform: translateX(-50%) rotate(-45deg); }
+#reticle .rt-c { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: var(--col); box-shadow: 0 0 0 1px rgba(0,0,0,.6); transition: background .12s; }
+#reticle .rt { position: absolute; background: var(--col); box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 0 6px rgba(176,80,255,.45); transition: background .12s; }
+#reticle .rt.t, #reticle .rt.b { left: -1px; width: 2px; height: var(--len); }
+#reticle .rt.l, #reticle .rt.r { top: -1px; height: 2px; width: var(--len); }
+#reticle .rt.t { top: calc(-1 * (var(--gap) + var(--len))); } #reticle .rt.b { top: var(--gap); }
+#reticle .rt.l { left: calc(-1 * (var(--gap) + var(--len))); } #reticle .rt.r { left: var(--gap); }
+#reticle .rt-ring { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; overflow: visible; opacity: 0; transform: scale(1.35) rotate(0deg); transition: opacity .15s, transform .2s ease-out; }
+#reticle .rt-ring circle { fill: none; stroke: #ff4a6a; stroke-width: 2.2; stroke-dasharray: 26 11.7; filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
+#reticle .rt-hit { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; opacity: 0; }
+#reticle .rt-hit::before, #reticle .rt-hit::after { content: ""; position: absolute; left: 10px; top: -2px; width: 2px; height: 26px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+#reticle .rt-hit::before { transform: rotate(45deg); } #reticle .rt-hit::after { transform: rotate(-45deg); }
+#reticle .rt-card { position: absolute; left: 0; top: 38px; transform: translateX(-50%); display: none; min-width: 120px; padding: 3px 9px 5px; border-radius: 6px; background: rgba(12, 8, 20, .62); border: 1px solid rgba(255,255,255,.14); text-align: center; }
+#reticle .rt-name { display: block; white-space: nowrap; font-size: 12px; font-weight: 700; letter-spacing: .3px; color: #fff; text-shadow: 0 1px 2px #000; }
+#reticle .rt-hp { display: block; height: 4px; margin-top: 3px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
+#reticle .rt-hp u { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff4a6a, #ff9a6a); transition: width .2s; }
+#reticle .rt-dir { position: absolute; top: -16px; font-style: normal; font-size: 30px; line-height: 30px; font-weight: 800; color: #ff6a80; text-shadow: 0 0 4px #000; opacity: 0; transition: opacity .2s; animation: rtNudge 1s ease-in-out infinite; }
+#reticle .rt-dir.l { left: -90px; } #reticle .rt-dir.r { left: 74px; animation-direction: reverse; }
+#reticle.lock { --col: #ff4a6a; --gap: 5px; }
+#reticle.lock.prop { --col: #ffc04a; }
+#reticle.lock .rt-ring { opacity: 1; transform: scale(1) rotate(45deg); }
+#reticle.lock.prop .rt-ring circle { stroke: #ffc04a; }
+#reticle.lock .rt-card { display: block; }
+#reticle.fire .rt.t { animation: rtKickT .22s ease-out; } #reticle.fire .rt.b { animation: rtKickB .22s ease-out; }
+#reticle.fire .rt.l { animation: rtKickL .22s ease-out; } #reticle.fire .rt.r { animation: rtKickR .22s ease-out; }
+#reticle.hitmark .rt-hit { animation: rtHit .32s ease-out; }
+@keyframes rtKickT { 30% { transform: translateY(-7px); } } @keyframes rtKickB { 30% { transform: translateY(7px); } }
+@keyframes rtKickL { 30% { transform: translateX(-7px); } } @keyframes rtKickR { 30% { transform: translateX(7px); } }
+@keyframes rtHit { 0% { opacity: 1; transform: scale(.6); } 40% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.3); } }
+@keyframes rtNudge { 50% { transform: translateX(4px); } }
 @keyframes rtIn { from { transform: scale(1.8); opacity: 0; } to { transform: none; opacity: 1; } }
 .aim-hint { position: absolute; left: 50%; top: calc(50% + 70px); transform: translateX(-50%); padding: 4px 12px; border-radius: 10px; background: rgba(20, 10, 30, .6); color: #e8c0ff; font-size: 13px; display: none; pointer-events: none; }
 .aim-hint.show { display: block; }

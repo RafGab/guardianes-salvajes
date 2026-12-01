@@ -3,6 +3,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { rnd, TAU } from './attack.js';
 import { Skill, ease, lerp, clamp, V, DEG, boneWorld } from './base.js';
 import { ui } from '../ui.js';
+import { smotherFires } from './envreact.js';
 
 /* ======================================================================
    VOYA — EL LEÓN BLANCO DEL ÉTER (octavo héroe)
@@ -936,6 +937,9 @@ export class GravityRiftSkill extends Skill {
     for (let i = 0; i < 8; i++) this.v2.crack(c.x, c.z, rnd(2, d.radius), (i / 8) * TAU + rnd(-0.2, 0.2), { life: 1.2, width: 0.18, color: ETHER.sky });
     for (let i = 0; i < 12; i++) { const dir = V(rnd(-1, 1), rnd(-0.4, 1), rnd(-1, 1)).normalize(); this.vfx.bolt(c, c.clone().addScaledVector(dir, rnd(2, 4.5)), { color: ETHER.white, life: 0.18, jag: 0.4, segs: 9 }); }
     cosmic(this.g, c, 40, 4.5, 0.6);
+    // la onda dimensional apaga los focos de incendio de su radio (misma extinción que el resto de poderes)
+    const dz0 = smotherFires(this.g, c.x, c.z, d.radius + 1, 'rift');
+    if (dz0) ui.banner('good', `🌀 ¡La distorsión apaga ${dz0} ${dz0 > 1 ? 'focos' : 'foco'}!`, `+${30 * dz0} puntos`);
     for (const t of this.combat.inCircle(c.x, c.z, d.radius + 1)) {
       this.hit(t, d.damage);
       const { dx, dz } = this.awayFrom(t, c.x, c.z);

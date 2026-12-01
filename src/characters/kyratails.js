@@ -309,6 +309,9 @@ export function upgradeKyraTails(hero) {
         body.flashT = Math.max(body.flashT, 0.01);
       }
       body.air = air;
+      // PATINAJE (velocidad de Kyra): las colas se abren hacia el lado contrario de cada empuje para equilibrarla
+      const sk = Math.min(1, hero.skate || 0);
+      if (sk > 0.05) { drive.b += Math.sin(t * 4.2) * 0.22 * sk; drive.a += 0.08 * sk; }
       for (const T of tails) tailPhysics(T, dt, t, fx, drive);
       // posiciones en el mundo de los huesos y las puntas (para las partículas)
       root.updateMatrixWorld(true);
@@ -353,4 +356,40 @@ export function upgradeKyraTails(hero) {
       mGeo.dispose(); mMat.dispose();
     },
   };
+}
+
+/* ======================================================================
+   KYRA — PELAJE BLANCO NIEVE (material del cuerpo, sin tocar la textura ni la armadura)
+   El pelaje se veía plateado: en la textura es gris claro y el material de Tripo le da brillo metálico. En el
+   sombreador, SOLO los píxeles de pelaje (poca saturación y claros) pasan a blanco ártico (conservando su relieve
+   de mechones), sin metal y con un acabado mate; la armadura, los ojos y los colores no cambian. Para que no se
+   pierda sobre la nieve, el pelaje conserva el sombreado de los mechones y recibe un leve tono cálido en las zonas
+   en sombra (la nieve del escenario es azulada), que la separa del fondo sin volverla gris.
+   ====================================================================== */
+export function snowFur(hero) {
+  let body = null;
+  hero.root.traverse((o) => { if (o.isSkinnedMesh && o.material && o.material.name !== 'kyra_colas' && !body) body = o; });
+  if (!body || !body.material || !body.material.map) return false;
+  const mat = body.material;
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nfloat furK = 0.0;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          vec3 c = diffuseColor.rgb;
+          float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+          float sat = (mx - mn) / max(mx, 1e-3), lum = dot(c, vec3(0.299, 0.587, 0.114));
+          furK = smoothstep(0.38, 0.24, sat) * smoothstep(0.2, 0.4, lum);            // pelaje: gris claro o gris lila (≤ 30 % de saturación); la armadura es mucho más saturada
+          float v = clamp(0.82 + (lum - 0.45) * 0.45, 0.55, 0.97);                     // blanco nieve conservando los mechones
+          diffuseColor.rgb = mix(c, vec3(v, v * 0.995, v * 0.985), furK);
+        }`)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - furK;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.82, furK);')
+      .replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.0, 0.985, 0.955), furK * (1.0 - smoothstep(0.35, 0.8, dot(outgoingLight, vec3(0.333)))));
+        outgoingLight += diffuseColor.rgb * vec3(1.0, 0.985, 0.96) * 0.2 * furK; // luz propia suave del pelaje blanco: no se agrisa con la luz azulada de la nieve
+        #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'kyra-pelaje-nieve';
+  mat.needsUpdate = true;
+  return true;
 }

@@ -250,8 +250,7 @@ export class Player {
       this.vx += (dx / len) * 6; this.vz += (dz / len) * 6;
       this.facing = Math.atan2(dx, dz);
     } else if (type === 'pillar') {
-      if (moving) this.speedBoost(sdur, 1.6, 0.8); // corriendo: túnel de tierra
-      else { w.spawnPillar(this.pos.x, this.pos.z, this.pos.y); this.vy = Math.max(this.vy, 0); } // quieta: pilar de tierra (como siempre)
+      this.speedBoost(sdur, 1.6, 0.8); // SUBTERRANISMO: túnel de tierra (el pilar de roca pasó a Jaglion: doble pulsación de su roca)
     } else {
       // HIELO / SURF: funcionan SIEMPRE. Sobre la inundación añaden su efecto de agua (plataforma de hielo, correr
       // sobre el agua); lejos del agua (o en mundos sin inundación) son un impulso de velocidad normal

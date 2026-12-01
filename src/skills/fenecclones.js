@@ -108,6 +108,58 @@ function sandSpot(sk) {
   if (t && !t.prop) return { x: t.pos.x, z: t.pos.z };
   return { x: p.pos.x + Math.sin(f) * d.sandAhead, z: p.pos.z + Math.cos(f) * d.sandAhead };
 }
+// PIES DE ARENA: mientras un enemigo está atrapado, sus propios pies (y solo la parte baja de las piernas) se
+// convierten en arena: se clonan sus materiales con un frente de arena que sube desde el suelo hasta `lvl` (fracción
+// de su altura), con granos, ondas que giran y un borde irregular. Vale para cualquier modelo (orcos, soldados, jefes):
+// se aplica a todas sus mallas y se restaura al soltarlo (los clones se liberan).
+const SAND_FEET_VS = 'vSFY = (modelMatrix * vec4(transformed, 1.0)).y; vSFP = (modelMatrix * vec4(transformed, 1.0)).xyz;';
+function sandFeetMat(src, U) {
+  const m = src.clone();
+  const prev = src.onBeforeCompile && src.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile ? src.onBeforeCompile : null;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(src, sh, r);
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSFY; varying vec3 vSFP;')
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + SAND_FEET_VS);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        uniform float uSFLvl; uniform float uSFFeet; uniform float uSFHt; uniform float uSFT; varying float vSFY; varying vec3 vSFP;
+        float sfH(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float hh = (vSFY - uSFFeet) / max(0.01, uSFHt);
+          float grain = sfH(floor(vSFP * 60.0));
+          float edge = uSFLvl - hh + (sfH(floor(vSFP * 24.0)) - 0.5) * 0.05;       // borde irregular de granos
+          float k = smoothstep(-0.01, 0.025, edge);
+          float swirl = 0.5 + 0.5 * sin(atan(vSFP.z, vSFP.x) * 6.0 + vSFY * 18.0 - uSFT * 6.0);
+          vec3 sand = mix(vec3(0.34, 0.23, 0.11), vec3(0.6, 0.44, 0.24), grain * 0.55 + swirl * 0.45);
+          diffuseColor.rgb = mix(diffuseColor.rgb, sand, k);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.6, 0.34), (1.0 - smoothstep(0.0, 0.04, abs(edge))) * step(0.0005, uSFLvl) * 0.6); // filo de arena suelta
+        }`);
+  };
+  m.customProgramCacheKey = () => 'sandfeet-' + (src.customProgramCacheKey ? src.customProgramCacheKey() : src.type);
+  m.userData.own = true;
+  return m;
+}
+function heightOf(e) { return e.heavy && e.S ? e.S.height : e.barH ? Math.max(1, e.barH - 0.3) : 1.8; }
+function sandFeet(e) {
+  const root = e.group || (e.model && e.model.root) || e.mesh;
+  if (!root) return null;
+  const U = { uSFLvl: { value: 0 }, uSFFeet: { value: e.pos.y }, uSFHt: { value: heightOf(e) }, uSFT: { value: 0 } };
+  const swaps = [], cache = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material || o.userData.sandFeet) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.some((mm) => !mm.isMaterial || mm.isShaderMaterial || mm.isPointsMaterial)) return;
+    const out = mats.map((mm) => { if (!cache.has(mm)) cache.set(mm, sandFeetMat(mm, U)); return cache.get(mm); });
+    swaps.push({ o, mat: o.material });
+    o.material = Array.isArray(o.material) ? out : out[0];
+  });
+  return {
+    U,
+    update(dt, lvl) { U.uSFT.value += dt; U.uSFLvl.value = lvl; U.uSFFeet.value = e.pos.y + (e.flyHeight || 0); },
+    dispose() { for (const s of swaps) s.o.material = s.mat; for (const mm of cache.values()) mm.dispose(); swaps.length = 0; },
+  };
+}
 function quicksand(sk, m) {
   const g = sk.g, c = g.combat, p = sk.p, d = sk.def;
   if (!c) { m.job = null; return false; }
@@ -120,6 +172,7 @@ function quicksand(sk, m) {
   const fxDisc = sk.v2 ? sk.v2.quicksand(at.x, at.z, { r: R, hf: gy }) : null;
   const caught = new Map(); // objetivo → { ringT, puffT }
   let t = 0, waveT = 0, released = false;
+  const freeing = []; // pies de arena que se están deshaciendo al soltar
   const isFoe = (e) => !e.dead && !e.prop && !e.member && !e.ally;
   const holdOn = (e) => {
     c.root(e, 0.2);                                              // renovado cada fotograma: dura justo lo que dura la arena
@@ -141,18 +194,21 @@ function quicksand(sk, m) {
         sk.vfx.ring(at.x, y0 + 0.08, at.z, { r0: R * 0.2, r1: R * (form < 1 ? form + 0.15 : 1.05), dur: 0.7, color: 0xe9c476, opacity: 0.55 * (1 - fade), additive: false });
       }
       if (form < 1 && Math.random() < dt * 14) { const a = Math.random() * TAU, rr = R * form * Math.random(); sk.vfx.sand(at.x + Math.cos(a) * rr, y0 + 0.1, at.z + Math.sin(a) * rr, 1); }
+      for (let i = freeing.length - 1; i >= 0; i--) { const f = freeing[i]; f.s.lvl -= dt * 0.5; if (f.s.lvl <= 0 || f.e.dead) { f.s.feet.dispose(); freeing.splice(i, 1); } else { f.s.feet.update(dt, f.s.lvl); if (Math.random() < dt * 8) sk.vfx.sand(f.e.pos.x, f.e.pos.y + 0.1, f.e.pos.z, 1); } }
       const holding = t >= F && t < F + H;
       if (holding) {
         // ATRAPA: todo enemigo que esté dentro del remolino (o que entre) queda inmovilizado hasta el final de los 5 s
         for (const e of c.inCircle(at.x, at.z, R)) {
           if (!isFoe(e) || caught.has(e)) continue;
-          caught.set(e, { ringT: 0, puffT: Math.random() * 0.4 });
+          caught.set(e, { ringT: 0, puffT: Math.random() * 0.4, feet: sandFeet(e), lvl: 0 });
           sk.vfx.sand(e.pos.x, e.pos.y + 0.2, e.pos.z, 4);
           if (!released && caught.size === 1) { audio.sfx && audio.sfx('slurp'); }
         }
         for (const [e, s] of caught) {
-          if (e.dead) { caught.delete(e); continue; }
+          if (e.dead) { if (s.feet) s.feet.dispose(); caught.delete(e); continue; }
           holdOn(e);
+          s.lvl = Math.min(0.24, s.lvl + dt * 0.7);        // la arena le sube por los pies (0,35 s) y se queda ahí
+          if (s.feet) s.feet.update(dt, s.lvl);
           // la arena gira alrededor de sus pies: aros que se cierran hacia él y nubecillas de arena
           s.ringT -= dt; s.puffT -= dt;
           const rad = Math.max(0.6, (e.radius || 0.6) * 1.6);
@@ -163,11 +219,13 @@ function quicksand(sk, m) {
         // 5 s cumplidos: se sueltan todos a la vez (el estado `root` se agota solo en 0,2 s como mucho) y la arena se dispersa
         released = true;
         for (const e of caught.keys()) if (!e.dead) sk.vfx.sand(e.pos.x, e.pos.y + 0.3, e.pos.z, 3);
+        // los pies de arena se deshacen en 0,5 s (se ve cómo se liberan) y vuelven a su material
+        for (const [e, s] of caught) if (s.feet) freeing.push({ e, s });
         caught.clear();
         sk.vfx.dust && sk.vfx.dust(at.x, y0 + 0.2, at.z, 10, 1.4);
       }
     },
-    end() { caught.clear(); if (fxDisc) fxDisc.kill(); },
+    end() { for (const s of caught.values()) if (s.feet) s.feet.dispose(); for (const f of freeing) f.s.feet.dispose(); caught.clear(); freeing.length = 0; if (fxDisc) fxDisc.kill(); },
   });
   audio.sfx && audio.sfx('vortex');
   ui.banner('good', '🟡 ¡Arena movediza!', `Los enemigos atrapados no se mueven durante ${H} s`);
@@ -188,6 +246,9 @@ export function copyPower(sk, key, def, Cls, role) {
   try { ok = c.begin(); } catch (e) { console.warn('clon azul:', e); }
   if (!ok) { c.dispose(); return; }
   m.copy = c; m.ghost = ghost;
+  // ATAQUE COMBINADO: si el poder sabe hacerlo (Haboob), la copia y el original avanzan juntos y se fusionan
+  const orig = sk.hs.cur && sk.hs.cur.key === key ? sk.hs.cur : null;
+  if (orig && orig.twinWith) orig.twinWith(c);
   ui.banner('good', '🔵 ¡Ataque doble!', `El clon azul lanza ${def.name} contigo`);
 }
 // el clon azul se coloca a la derecha de Bada, mirando hacia donde mira ella (se ven bien los dos)

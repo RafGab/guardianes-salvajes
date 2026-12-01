@@ -368,9 +368,9 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   const pillars = [];
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x6a655c, roughness: 0.9, flatShading: true });
   const crystalM = new THREE.MeshStandardMaterial({ color: 0x19e070, emissive: 0x19e070, emissiveIntensity: 1.1, roughness: 0.2, flatShading: true });
-  W.spawnPillar = (x, z, standingY) => {
+  W.spawnPillar = (x, z, standingY, { rise = 12, height = 2.4, crystals: withCrystals = true, life = 26 } = {}) => {
     const base = Math.min(terrainH(x, z), standingY) - 0.4;
-    const topY = Math.max(standingY + 2.4, W.waterY + 2.0);
+    const topY = Math.max(standingY + height, W.waterY + 2.0);
     const g = new THREE.Group();
     g.position.set(x, base, z);
     const rock = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 1, 7), rockMat);
@@ -386,11 +386,11 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
       c.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4);
       crystals.add(c);
     }
-    g.add(crystals);
+    if (withCrystals) g.add(crystals);
     scene.add(g);
     const solid = { x0: x - 1.15, x1: x + 1.15, y0: base - 1, y1: base + 0.1, z0: z - 1.15, z1: z + 1.15, tag: 'pillar', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
     W.dynSolids.push(solid);
-    const p = { g, rock, crystals, solid, base, height: 0.1, target: topY - base, life: 26, sinking: false };
+    const p = { g, rock, crystals, solid, base, height: 0.1, target: topY - base, life, sinking: false, rise };
     pillars.push(p);
     if (pillars.length > 3) removePillar(pillars[0]);
     return p;
@@ -583,7 +583,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
       const prev = p.height;
       p.life -= dt;
       if (p.life <= 0) p.sinking = true;
-      if (!p.sinking) p.height = Math.min(p.target, p.height + dt * (p.height < p.target ? 12 : 0));
+      if (!p.sinking) p.height = Math.min(p.target, p.height + dt * (p.height < p.target ? p.rise : 0));
       else p.height -= dt * 3;
       if (p.height <= 0.05 && p.sinking) { removePillar(p); continue; }
       p.solid.dy = p.height - prev;

@@ -82,11 +82,11 @@ export class RainbowSlideSkill extends Skill {
     const d = this.def;
     return [
       // APARICIÓN: destello mágico bajo las patas y la superficie se forma bajo ella
-      { name: 'aparicion', dur: d.appear, enter: this.enterAppear, tick: (dt, k) => this.ride(dt, 0.35 + 0.65 * k) },
+      { name: 'aparicion', dur: d.appear, enter: this.enterAppear, tick: (dt, k) => { this.ride(dt, 0.35 + 0.65 * k); this.pose.dy += Math.sin(k * Math.PI) * 0.28; this.pose.rx -= Math.sin(k * Math.PI) * 0.12; } }, // entrada: pequeño salto sobre la pista
       // DESLIZAMIENTO: mientras dura el impulso de velocidad (menos la parte final, en la que decae)
       { name: 'deslizar', dur: Math.max(0.2, this.dur - d.appear - 0.9), tick: (dt) => this.ride(dt, 1) },
       // DESACELERACIÓN: el impulso decae poco a poco, la pista deja de crecer y la postura se relaja
-      { name: 'frenar', dur: 0.9, enter: () => { this.grow = false; }, tick: (dt, k) => this.ride(dt, 1 - k) },
+      { name: 'frenar', dur: 0.9, enter: () => { this.grow = false; }, tick: (dt, k) => { this.ride(dt, 1 - k); this.pose.rx -= Math.sin(k * Math.PI) * 0.1; } }, // salida: frena echando el peso atrás
       // FINAL: Kyra ya corre con normalidad; la pista que queda detrás se desvanece
       { name: 'final', dur: d.fadeOut, enter: () => { this.clearBones(); if (this.p.model) this.p.model.skate = 0; }, tick: (dt) => this.updateRibbon(dt, 0) },
     ];

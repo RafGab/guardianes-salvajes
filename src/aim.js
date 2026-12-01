@@ -66,7 +66,12 @@ export class AimSystem {
     if (!r) {
       r = document.createElement('div');
       r.id = 'reticle';
-      r.innerHTML = '<i class="rt-c"></i><i class="rt t"></i><i class="rt b"></i><i class="rt l"></i><i class="rt r"></i><span class="rt-name"></span>';
+      // MIRA PROFESIONAL: cuatro trazos finos con contorno oscuro (se leen sobre cualquier fondo) que se abren al
+      // disparar (retroceso) y se cierran al fijar un objetivo; aro segmentado de fijado; marca de impacto (X);
+      // ficha del objetivo (nombre, distancia, vida) y flechas laterales hacia enemigos fuera de la mira.
+      r.innerHTML = '<i class="rt-c"></i><i class="rt t"></i><i class="rt b"></i><i class="rt l"></i><i class="rt r"></i>'
+        + '<svg class="rt-ring" viewBox="0 0 60 60"><circle cx="30" cy="30" r="24"/></svg><i class="rt-hit"></i>'
+        + '<div class="rt-card"><span class="rt-name"></span><b class="rt-hp"><u></u></b></div><i class="rt-dir l">‹</i><i class="rt-dir r">›</i>';
       document.getElementById('hud')?.appendChild(r);
     }
     r.classList.toggle('show', this.on);
@@ -133,13 +138,35 @@ export class AimSystem {
     const r = document.getElementById('reticle');
     if (r) {
       r.classList.toggle('lock', !!best);
+      r.classList.toggle('prop', !!(best && best.t.prop));
       const nm = best ? (best.t.heavy && !best.t.prop ? best.t.name : best.t.prop ? best.t.label : best.t.cat && best.t.cat.name) || '' : '';
       r.querySelector('.rt-name').textContent = best ? `${nm} · ${Math.round(bt - t0)} m` : '';
+      const hp = best && best.t.hpMax ? Math.max(0, best.t.hp / best.t.hpMax) : 0;
+      r.querySelector('.rt-hp u').style.width = `${Math.round(hp * 100)}%`;
+      r.querySelector('.rt-hp').style.display = best && best.t.hpMax ? 'block' : 'none';
+      // FLECHAS DE DIRECCIÓN: el enemigo vivo más cercano que no está en la mira (a la izquierda o a la derecha)
+      let side = 0, sideK = 0;
+      if (!best) {
+        const fw = new THREE.Vector3(d.x, 0, d.z).normalize();
+        let bd = 40;
+        for (const t of g.combat.enemies()) {
+          const vx = t.pos.x - p.pos.x, vz = t.pos.z - p.pos.z, dist = Math.hypot(vx, vz);
+          if (dist > bd || dist < 1) continue;
+          const cross = fw.x * vz - fw.z * vx, dot = (fw.x * vx + fw.z * vz) / dist;
+          if (dot > 0.985) continue; // ya está prácticamente en la mira
+          bd = dist; side = cross > 0 ? -1 : 1; sideK = 1 - dist / 40;
+        }
+      }
+      r.querySelector('.rt-dir.l').style.opacity = side < 0 ? (0.35 + 0.65 * sideK).toFixed(2) : '0';
+      r.querySelector('.rt-dir.r').style.opacity = side > 0 ? (0.35 + 0.65 * sideK).toFixed(2) : '0';
     }
     if (best && best.t !== this.lastTarget) { // marca en el suelo al fijar un objetivo nuevo
       g.vfx.ring(best.t.pos.x, null, best.t.pos.z, { r0: 0.4, r1: (best.t.radius || 0.6) + 1.2, dur: 0.35, color: 0xff4a6a });
     }
     this.lastTarget = best ? best.t : null;
   }
+  // respuesta visual: retroceso de la mira al disparar y marca de impacto al acertar
+  fired() { const r = document.getElementById('reticle'); if (!r || !this.on) return; r.classList.remove('fire'); void r.offsetWidth; r.classList.add('fire'); }
+  hit() { const r = document.getElementById('reticle'); if (!r || !this.on) return; r.classList.remove('hitmark'); void r.offsetWidth; r.classList.add('hitmark'); }
   reset() { if (this.on) this.toggle(false); }
 }

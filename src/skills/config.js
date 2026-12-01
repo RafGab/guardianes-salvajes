@@ -13,6 +13,15 @@ export const HERO_SKILLS = {
       speedMul: 2.2, radius: 0.95,                // velocidad (× la normal) y radio de la bola (× media altura del héroe)
       hitDamage: 10, hitForce: 12, hitEvery: 0.6, // golpe al arrollar (por objetivo, cada hitEvery s)
       shake: 0.08,
+      // 1 pulsación = transformación en roca · 2 pulsaciones rápidas = ROCA EMERGENTE (pillar)
+      doubleTap: { window: 0.3, double: 'pillar' },
+    },
+    // ROCA EMERGENTE (doble pulsación del botón de la roca; antes era de Dona): una roca sale del suelo y lo eleva
+    pillar: {
+      id: 'rockpillar', name: 'Roca emergente', icon: '🪨',
+      quakeT: 0.35, riseT: 0.65, settleT: 0.45, // temblor y grietas · la roca emerge progresivamente · se yergue encima
+      height: 3, life: 20,            // altura sobre el suelo (m) y cuánto dura antes de hundirse
+      rec: 8,                         // recarga tras usarla (s)
     },
     skill: {
       id: 'tail', name: 'Cola Elástica', icon: '🪢', cd: 7,
@@ -49,6 +58,9 @@ export const HERO_SKILLS = {
       speedMul: 0.82,                       // pasos pesados: algo más lento, pero zancadas largas
       stepShake: 0.12, bodyPush: 9, bodyDamage: 4,
       slamRadius: 5.5, slamDamage: 16, slamForce: 14,
+      // PUÑETAZOS DE PIEDRA (solo en forma de gigante: botón ARMA o volver a pulsar el del Gigante)
+      punchWind: 0.16, punchStrike: 0.12, punchBack: 0.24, // carga · golpe · vuelta a la guardia (s)
+      punchReach: 1.7, punchDamage: 14, punchForce: 13,     // alcance (× su tamaño), daño y empuje
     },
     // ARMA — KATANA: tajo rápido en arco delante del héroe
     katana: { id: 'katana', name: 'Katana', icon: '🗡️', cd: 1.3, prep: 0.12, swing: 0.22, recover: 0.2, range: 3.4, arcDeg: 120, damage: 8, force: 5, color: 0xd8e8ff },
@@ -84,9 +96,9 @@ export const HERO_SKILLS = {
     // VUELO DE OREJAS: despega con sus enormes orejas, vuela un tiempo limitado
     ears: {
       id: 'ears', name: 'Vuelo de Orejas', icon: '👂', cd: 14,
-      chargeT: 3,                   // CARGA: 3 s en que las orejas se preparan y acumulan energía (sin despegar)
+      chargeT: 0.8,                 // CARGA: 0,8 s en que las orejas se preparan y acumulan energía (antes 3 s: tardaba demasiado)
       takeoffT: 0.5, flyT: 13,      // despegue y tiempo de vuelo: 13 s (3 s más que antes; luego desciende suave hasta el suelo)
-      speed: 7, climb: 5.5, sink: 1.1, ceil: 8.4, ceil2: 13, // nivel 1 (el de siempre) y NIVEL 2 (SALTAR otra vez arriba; V/Ctrl baja) // velocidad, subida (mantén SALTAR), descenso suave y altura máxima (algo más alta: 7,5 → 8,4 m; Ámbar llega a 24 m)
+      speed: 11.5, climb: 5.5, sink: 1.1, ceil: 8.4, ceil2: 13, // velocidad de vuelo 11,5 m/s (más rápida que andar: 7,8) · nivel 1 (el de siempre) y NIVEL 2 (SALTAR otra vez arriba; V/Ctrl baja) // velocidad, subida (mantén SALTAR), descenso suave y altura máxima (algo más alta: 7,5 → 8,4 m; Ámbar llega a 24 m)
       flap: 26,                     // velocidad del aleteo de las orejas
     },
     // ARMA — LANZA MORADA: estocada (golpe cercano) y proyección de cristal violeta que atraviesa
@@ -99,8 +111,8 @@ export const HERO_SKILLS = {
       id: 'seasons', name: 'Primavera', icon: '🌷', cd: 6.5,
       prep: 0.3, exec: 0.45, recover: 0.3,
       order: ['spring'],            // solo primavera (las cuatro estaciones siguen dentro de la Rueda ☸️)
-      // BOTÓN PRIMAVERA: 1 pulsación = Tobogán Arcoíris (slide) · 2 pulsaciones rápidas = Escudo de Primavera (este)
-      doubleTap: { window: 0.3, single: 'slide' }, // ventana (s) para la segunda pulsación
+      // BOTÓN PRIMAVERA: 1 pulsación = Escudo de Primavera (este) · 2 pulsaciones rápidas = Tobogán Arcoíris (slide)
+      doubleTap: { window: 0.3, double: 'slide' }, // ventana (s) para la segunda pulsación
       wheelOrder: ['spring', 'summer', 'autumn', 'winter'],
       seasons: {
         spring: { label: '🌷 Primavera', color: 0xff8ac8, range: 9, radius: 3.6, rootT: 1.9, duration: 2.6, damage: 3, trees: 6, mounds: 4 },
@@ -109,7 +121,7 @@ export const HERO_SKILLS = {
         winter: { label: '❄️ Invierno', color: 0x8ad8ff, range: 9.5, coneDeg: 38, slowF: 0.45, slowT: 3.2, damage: 4, force: 2 },
       },
     },
-    // TOBOGÁN ARCOÍRIS (botón Primavera, una pulsación): duración y temporizador del botón VELOCIDAD (skills/rainbowslide.js)
+    // TOBOGÁN ARCOÍRIS (botón Primavera, doble pulsación): duración y temporizador del botón VELOCIDAD (skills/rainbowslide.js)
     slide: {
       id: 'rainbowslide', name: 'Tobogán Arcoíris', icon: '🌈',
       boost: 1.65, ramp: 0.8,       // mismo impulso que la velocidad normal de Kyra (×1,65, acelera en 0,8 s)
@@ -229,7 +241,7 @@ export const HERO_SKILLS = {
   // NUTRIA — BLINK ACUÁTICO: se desvanece en una salpicadura y reaparece más allá, dejando una estela de agua
   nilo: {
     skill: {
-      id: 'blink', name: 'Blink Acuático', icon: '💧', cd: 5.5,
+      id: 'blink', name: 'Blink Acuático', icon: '💧', cd: 2.5, // hidroteletransporte: listo de nuevo en 2,5 s (antes 5,5)
       vanishT: 0.2, travelT: 0.12, appearT: 0.3, recover: 0.12, // fundirse en el agua, viajar por el arco, salir del géiser (el agua reconstruye su cuerpo)
       distance: 9.5,
       trailTime: 3.6, trailWidth: 2.0,

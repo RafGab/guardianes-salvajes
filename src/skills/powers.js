@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rnd, TAU } from './attack.js';
-import { Skill, DEG, ease, lerp, clamp, V } from './base.js';
+import { Skill, DEG, ease, lerp, clamp, V, boneWorld } from './base.js';
 import { terrainH } from '../terrain.js';
 import { ui } from '../ui.js';
 import { douseFires, smotherFires, propsNear, captureProp, dropFlung, wetGround } from './envreact.js';
@@ -789,8 +789,8 @@ export class FlightSkill extends Skill {
     const climbing = p.vy > 0.8, k = Math.min(1, Math.hypot(p.vx, p.vz) / d.speed);
     const lv = f.levels ? (f.ending ? 0 : f.level) : 2;
     // el águila aletea más cerca del suelo y planea con las alas abiertas en lo alto; el fénec aletea sin parar
-    this.flapRate = climbing ? 1.5 : this.ears ? 1 : f.ending ? 0.9 : [0.9, 0.7, 0.45, 0.22][lv] + 0.3 * (1 - k);
-    if (this.ears) { pose.rz = 0.12 * Math.sin(this.t * 2.3); pose.dy = 0.06 * Math.sin(this.t * d.flap * 0.5); } // cuelga y se balancea bajo las orejas
+    this.flapRate = climbing ? 1.5 : this.ears ? 1 + 0.7 * k : f.ending ? 0.9 : [0.9, 0.7, 0.45, 0.22][lv] + 0.3 * (1 - k);
+    if (this.ears) { pose.rz = 0.12 * Math.sin(this.t * 2.3) * (1 - 0.5 * k); pose.dy = 0.06 * Math.sin(this.t * d.flap * 0.5); pose.rx = (pose.rx || 0) + 0.16 * k; } // cuelga bajo las orejas y, al avanzar, se inclina hacia delante impulsada por ellas
     else pose.rz = clamp(-(p.vx * Math.cos(p.facing) - p.vz * Math.sin(p.facing)) * 0.03, -0.35, 0.35);
     // sonido de aleteo
     this.flapT -= dt * this.flapRate;
@@ -1191,7 +1191,7 @@ export class SolsticeSkill extends Skill {
       { name: 'contener', dur: AIM_MAX, enter: this.enterHold, tick: this.tickHold, exit: () => { this.at = aimPoint(this, d.range); aimHide(this); } },
       { name: 'lanzamiento', dur: d.fly, enter: this.enterThrow, tick: this.tickThrow },
       { name: 'expansion', dur: d.exec, enter: this.enterBurst, tick: this.tickBurst },
-      { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.amb.end(); if (this.sun && this.sun.end) this.sun.end(); }, tick: (dt, k) => { pose.dy = lerp(0.6, 0, ease(k)); pose.rx = lerp(0.15, 0, k); } },
+      { name: 'recuperacion', dur: d.recover, enter: () => { this.lock(false); this.amb.end(); if (this.sun && this.sun.end) this.sun.end(); }, tick: (dt, k) => { this.sunDy = lerp(0.6, 0, ease(k)); pose.rx = lerp(0.15, 0, k); } }, // Kyra sigue apoyada en el suelo
     ];
   }
   get canRecast() { return this.stageName === 'contener'; }
@@ -1222,7 +1222,7 @@ export class SolsticeSkill extends Skill {
     this.ball.mesh.position.set(x, y, z);
     this.ball.mesh.scale.setScalar(this.ballS * (1 + 0.5 * k));
     this.sunFx.update(dt, 1);
-    this.pose.rx = 0.15; this.pose.dy = 0.6 * (1 - k * 0.3);
+    this.pose.rx = 0.15; this.sunDy = 0.6 * (1 - k * 0.3);
     if (Math.random() < 0.8) this.vfx.sparks(x, y, z, 0xffe080, 2, 1.4);
   }
   enterAura() {
@@ -1244,12 +1244,12 @@ export class SolsticeSkill extends Skill {
     this.rayA = 0;
   }
   // posición del sol: delante de ella, a la altura del pecho
-  sunPos() { const p = this.p, f = this.fwd; return V(p.pos.x + f.x * 0.95, p.pos.y + p.H * 0.62 + (this.pose.dy || 0), p.pos.z + f.z * 0.95); }
+  sunPos() { const p = this.p, f = this.fwd; return V(p.pos.x + f.x * 0.95, p.pos.y + p.H * 0.62 + (this.sunDy || 0), p.pos.z + f.z * 0.95); } // el sol mantiene su altura; Kyra no se eleva
   tickAura(dt, k) {
     const d = this.def, pose = this.pose;
     this.p.evadeT = Math.max(this.p.evadeT, 0.15); // ESCUDO: la energía solar la protege (como antes)
     this.combat.deflect(this.p.pos.x, this.p.pos.z, 3);
-    pose.dy = 0.6 * ease(k); pose.rx = 0.15 * Math.sin(this.t * 4) * k; pose.sy = 1 + 0.06 * k;
+    this.sunDy = 0.6 * ease(k); pose.rx = 0.15 * Math.sin(this.t * 4) * k; pose.sy = 1 + 0.06 * k;
     // el sol acumula la energía: crece y late delante de ella
     const c = this.sunPos();
     this.ballS = 0.2 + 0.45 * ease(k) + 0.04 * Math.sin(this.t * 14);
@@ -1281,6 +1281,9 @@ export class SolsticeSkill extends Skill {
     this.vfx.ring(p.x, null, p.z, { r0: 0.5, r1: d.radius, dur: 0.6, color: 0xffd060 });
     this.vfx.ring(p.x, null, p.z, { r0: 0.5, r1: d.radius * 0.8, dur: 0.8, color: 0xff6a10 });
     this.vfx.fire(p.x, p.y + 0.2, p.z, 18, 1.4);
+    // la expansión solar apaga los focos de incendio de su zona (misma extinción que el resto de poderes)
+    const dz0 = smotherFires(this.g, p.x, p.z, d.radius, 'sun');
+    if (dz0) ui.banner('good', `🌞 ¡El Solsticio apaga ${dz0} ${dz0 > 1 ? 'focos' : 'foco'}!`, `+${30 * dz0} puntos`);
     const c = this.combat;
     for (const t of c.inCircle(p.x, p.z, d.radius)) {
       this.hit(t, d.damage);
@@ -1299,7 +1302,7 @@ export class SolsticeSkill extends Skill {
       if (e >= 1) this.ball.mesh.visible = false;
     }
     this.p.evadeT = Math.max(this.p.evadeT, 0.15);
-    this.pose.dy = 0.6; this.pose.rx = 0.15;
+    this.sunDy = 0.6; this.pose.rx = 0.15;
     this.dome.mesh.position.set(this.at.x, this.at.y + 0.6, this.at.z);
     this.dome.mesh.scale.set(d.radius * back(k), d.radius * 0.6 * back(k), d.radius * back(k));
     this.dome.mat.uniforms.uOp.value = 0.85 * (1 - k);
@@ -1739,6 +1742,68 @@ export class GiantSkill extends Skill {
     }
     fx.rot(B.spine || B.spine_1, 1, 0, 0, 0.1 * e + 0.08 * gk + 0.22 * pu - br * 0.5);
     fx.rot(B.neck || B.head, 1, 0, 0, -0.12 * gk); // levanta la cabeza: pose imponente
+    // PUÑETAZO DE PIEDRA: carga (brazo atrás y codo doblado, tronco girado) → golpe (brazo extendido al frente,
+    // tronco que acompaña) → recupera la guardia. El otro brazo se queda en guardia delante de la cara.
+    const P = this.punch;
+    if (P) {
+      const S = P.arm, sg = S === 'L' ? 1 : -1, O = S === 'L' ? 'R' : 'L';
+      const w = P.wind, x = P.ext;                          // 0…1 carga y 0…1 extensión
+      fx.rot(B[`upper_arm_${S}`], 1, 0, 0, 0.35 * w - 1.45 * x);
+      fx.rot(B[`upper_arm_${S}`], 0, 0, 1, sg * (0.25 * w - 0.15 * x));
+      fx.rot(B[`forearm_${S}`], 1, 0, 0, -1.4 * w * (1 - x) - 0.15 * x);
+      fx.rot(B[`upper_arm_${O}`], 1, 0, 0, -0.7 * (w + x) * 0.6);   // guardia del otro brazo
+      fx.rot(B[`forearm_${O}`], 1, 0, 0, -1.3 * (w + x) * 0.6);
+      fx.rot(B.spine || B.spine_1, 0, 1, 0, sg * (0.38 * w - 0.5 * x)); // el tronco gira: el golpe sale de la cadera
+      fx.rot(B.spine || B.spine_1, 1, 0, 0, 0.15 * x);
+    }
+  }
+  /* ---------- PUÑETAZOS EN FORMA DE GIGANTE (botón ARMA o volver a pulsar el del Gigante) ---------- */
+  get canPunch() { return this.stageName === 'gigante'; }
+  get canRecast() { return this.canPunch; }
+  recast() { return this.punchCmd(); }
+  punchCmd() {
+    if (!this.canPunch) return false;
+    if (this.punch) { this.punchQueued = true; return true; } // encadena el siguiente con el otro puño
+    this.startPunch();
+    return true;
+  }
+  startPunch() {
+    const d = this.def;
+    this.punchArm = this.punchArm === 'L' ? 'R' : 'L';
+    this.punch = { arm: this.punchArm, t: 0, wind: 0, ext: 0, hit: false, windT: d.punchWind, strikeT: d.punchStrike, backT: d.punchBack };
+    this.sfx('roll');
+  }
+  tickPunch(dt) {
+    const P = this.punch; if (!P) return;
+    P.t += dt;
+    const a = P.windT, b = a + P.strikeT, c = b + P.backT;
+    if (P.t < a) { const k = P.t / a; P.wind = k * k * (3 - 2 * k); P.ext = 0; }
+    else if (P.t < b) { const k = (P.t - a) / P.strikeT; P.wind = 1 - k; P.ext = 1 - Math.pow(1 - k, 3); this.pose.rx += 0.08 * P.ext; if (!P.hit && k > 0.45) this.punchHit(P); }
+    else if (P.t < c) { const k = (P.t - b) / P.backT; P.ext = 1 - k * k * (3 - 2 * k); P.wind = 0; }
+    else { this.punch = null; if (this.punchQueued && this.canPunch) { this.punchQueued = false; this.startPunch(); } return; }
+    // pequeño paso hacia delante con el golpe (todo el peso del gigante va en el puño)
+    if (P.t >= a && P.t < b) { const f = this.fwd; this.p.vx += f.x * 22 * dt; this.p.vz += f.z * 22 * dt; }
+    this.pose.spin += (P.arm === 'L' ? 1 : -1) * (0.18 * P.wind - 0.22 * P.ext);
+  }
+  // IMPACTO sincronizado con la extensión del brazo: daño real, empuje, fragmentos de piedra, polvo y temblor
+  punchHit(P) {
+    P.hit = true;
+    const d = this.def, p = this.p, f = this.fwd, sc = this.sc || d.scale;
+    const fist = boneWorld(this, `hand_${P.arm}`) || V(p.pos.x + f.x * 1.6 * sc, p.pos.y + p.H * 0.55, p.pos.z + f.z * 1.6 * sc);
+    const reach = d.punchReach * sc;
+    const hits = this.combat.inCone(p.pos.x, p.pos.z, p.facing, 40 * DEG, reach);
+    for (const t of hits) {
+      this.hit(t, d.punchDamage);
+      this.combat.push(t, f.x, f.z, d.punchForce);
+      this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.3, r1: 2.2, dur: 0.35, color: 0xc8a878, opacity: 0.6, additive: false });
+    }
+    const n = hits.length ? 14 : 6;
+    for (let i = 0; i < n; i++) this.g.fx.rock(fist.x, fist.y, fist.z);
+    for (let i = 0; i < (hits.length ? 6 : 2); i++) this.g.fx.dustPuff(fist.x + (Math.random() - 0.5) * 0.8, fist.y, fist.z + (Math.random() - 0.5) * 0.8, 1.2);
+    this.vfx.orb(fist.clone(), { r: 0.35, color: 0xffe0b0, opacity: 0.8, life: 0.12, grow: 2.2 });
+    this.shake(hits.length ? 0.32 : 0.12);
+    this.sfx(hits.length ? 'boom' : 'crack');
+    if (hits.length) { this.g.slowT = Math.max(this.g.slowT || 0, 0.07); this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 3); }
   }
   // tamaño actual: escala del modelo, colisionador, velocidad de la animación y cámara
   setScale(s) {
@@ -1853,6 +1918,7 @@ export class GiantSkill extends Skill {
       this.combat.push(t, dx, dz, d.bodyPush);
       this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.3, r1: 1.8, dur: 0.3, color: 0xc8a878, opacity: 0.5 });
     }
+    this.tickPunch(dt);
     // ATAQUE FINAL: preparación (levanta los puños) y golpe pesado al suelo justo antes de volver a su tamaño
     const wind = clamp((k - 0.72) / 0.2, 0, 1), down = clamp((k - 0.92) / 0.08, 0, 1);
     this.punchK = easeInOut(wind) * (1 - easeInOut(down)) - 0.25 * easeInOut(down);

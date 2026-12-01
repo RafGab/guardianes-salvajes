@@ -584,7 +584,7 @@ export class Vfx2 {
      con ondas que se expanden y un borde dorado. La fase la marca quien lo usa: setPhase(a, grow) con a = opacidad
      (0…1) y grow = extensión (0…1); kill() lo retira. Sigue el relieve con un disco segmentado. */
   quicksand(x, z, { r = 4.2, hf = terrainH } = {}) {
-    const g = new THREE.Group();
+    const g = new THREE.Group(), y0 = hf(x, z); // el grupo va a la altura del suelo (la arena del jefe oculta lo que está en y = 0)
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
@@ -611,7 +611,7 @@ export class Vfx2 {
     const segR = 20, segA = 56, pos = [], idx = [];
     for (let i = 0; i <= segR; i++) for (let j = 0; j <= segA; j++) {
       const rr = (i / segR) * r, aa = (j / segA) * TAU, px = Math.cos(aa) * rr, pz = Math.sin(aa) * rr;
-      pos.push(px, hf(x + px, z + pz) + 0.07, pz);                                    // pegado al relieve (el hundimiento lo da el sombreado)
+      pos.push(px, hf(x + px, z + pz) - y0 + 0.07, pz);                                   // pegado al relieve (el hundimiento lo da el sombreado)
       if (i < segR && j < segA) { const b = i * (segA + 1) + j; idx.push(b, b + segA + 1, b + 1, b + 1, b + segA + 1, b + segA + 2); }
     }
     const geo = new THREE.BufferGeometry();
@@ -632,11 +632,11 @@ export class Vfx2 {
           gl_FragColor = vec4(c, s * pow(1.0 - vUv.y, 2.2) * 0.32 * uA); }`,
     });
     const veil = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.96, r * 0.92, 0.5, 56, 2, true), veilMat);
-    veil.position.y = hf(x, z) + 0.25;
+    veil.position.y = 0.25;
     veil.renderOrder = 4;
     g.add(veil);
     own(g);
-    g.position.set(x, 0, z);
+    g.position.set(x, y0, z);
     this.scene.add(g);
     const h = {
       group: g, x, z, r,

@@ -311,7 +311,7 @@ export class SpeedFxSkill extends Skill {
       hopY = Math.sin(Math.min(1, S.hop) * Math.PI) * 0.32;
       if (S.hop >= 1) { S.hop = 0; const f = this.feet(0, bx, bz); for (let i = 0; i < 10; i++) fx.spray(f.x, f.y + 0.1, f.z, rnd(-2, 2), rnd(0.8, 2.2), rnd(-2, 2), 0.7); this.vfx.ring(f.x, null, f.z, { r0: 0.2, r1: 1.3, dur: 0.35, color: 0xffffff, opacity: 0.5 }); }
     }
-    sm.rx = lerp(sm.rx, (0.1 + 0.3 * charge + 0.24 * I * (1 - charge)) * (on || I > 0.05 ? 1 : 0), kk);
+    sm.rx = lerp(sm.rx, (0.05 + 0.14 * charge + 0.09 * I * (1 - charge)) * (on || I > 0.05 ? 1 : 0), kk); // postura de patinadora: algo adelantada, sin tumbarse
     sm.sy = lerp(sm.sy, 1 - 0.1 * charge - 0.05 * I, kk);
     sm.dy = lerp(sm.dy, 0.12 * I * (1 - charge), kk); // va montada sobre la corriente, un poco por encima del suelo
     pose.rx = Math.max(pose.rx, sm.rx); pose.rz = this.carve; pose.sy = Math.min(pose.sy, sm.sy); pose.dy = sm.dy + hopY;
@@ -832,7 +832,9 @@ export class SpearSkill extends WeaponSkill {
     this.aimed = ai ? { point: ai.point.clone(), target: ai.target } : null;
     if (this.aimed) { this.target = this.aimed.target; this.face(this.aimed.point.x, this.aimed.point.z); }
     else this.target = this.aim(this.def.range, this.def.coneDeg * 2);
-    this.draw(); this.start(); return true;
+    this.draw(); this.start();
+    if (this.g.aimSys) this.g.aimSys.fired(); // retroceso de la mira
+    return true;
   }
   build() {
     const d = this.def, extra = this.drawn ? 0.1 : 0;
@@ -872,6 +874,7 @@ export class SpearSkill extends WeaponSkill {
   projectile(k) {
     const d = this.def, p = this.p, f = this.fwd;
     const m = this.tipPos().clone();
+    { const gm = terrainH(m.x, m.z); if (m.y < gm + 0.5) m.y = gm + 0.5; } // la estocada baja la punta casi al suelo: el disparo sale siempre por encima
     const t = this.aimed ? (this.aimed.target && !this.aimed.target.dead ? this.aimed.target : null) : this.target && !this.target.dead ? this.target : this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, d.coneDeg * DEG, d.range);
     const to = t ? V(t.pos.x, t.pos.y + (t.heavy ? t.S.height * 0.5 : 0.6), t.pos.z) : this.aimed ? this.aimed.point.clone() : V(m.x + f.x * d.range, m.y, m.z + f.z * d.range);
     if (this.aimed && !t && to.distanceTo(m) < 1) to.addScaledVector(V(f.x, 0, f.z), d.range); // punto demasiado cerca: sigue de frente
@@ -885,7 +888,8 @@ export class SpearSkill extends WeaponSkill {
     g.traverse((o) => { o.userData.own = true; });
     g.position.copy(m);
     g.lookAt(to);
-    const combat = this.combat, vfx = this.vfx, fx = this.g.fx, W = this.W, life = d.range / d.speed, hits = new Set(), mul = this.mul;
+    const combat = this.combat, vfx = this.vfx, fx = this.g.fx, W = this.W, life = d.range / d.speed, hits = new Set(), mul = this.mul, world = this.g.world, tmpS = [];
+    let flown = 0; // metros recorridos: los primeros 1,2 m no chocan (sale de la punta de la lanza, junto al suelo)
     let left = d.pierce;
     vfx.add(g, life, (it, dt) => {
       g.position.addScaledVector(dir, d.speed * dt);
@@ -893,16 +897,47 @@ export class SpearSkill extends WeaponSkill {
       vfx.orb(g.position.clone(), { r: 0.16 * k, color: 0xb050ff, life: 0.22 });
       if (Math.random() < 0.8) fx.sparkle(g.position.x, g.position.y, g.position.z, Math.random() < 0.5 ? 0xd890ff : 0x8a2aff, 1.2);
       if (left <= 0) { it.t = life; return; }
+      // IMPACTO CONTRA EL ESCENARIO (como un proyectil de bazuca): el suelo o un sólido que no se puede romper
+      // detienen el disparo con una explosión; no lo atraviesa sin reacción
+      const P = g.position;
+      flown += d.speed * dt;
+      if (flown > 1.2 && (P.y < terrainH(P.x, P.z) - 0.05 || (world && world.solidsNear && world.solidsNear(P.x - 0.15, P.x + 0.15, P.z - 0.15, P.z + 0.15, tmpS).some((s) => !s.dyn && !SPEAR_PASS.has(s.tag) && P.x > s.x0 && P.x < s.x1 && P.z > s.z0 && P.z < s.z1 && P.y > s.y0 && P.y < s.y1)))) {
+        spearBlast(this, P, mul, false); it.t = life; return;
+      }
       for (const tt of combat.inCircle(g.position.x, g.position.z, 0.6 * k)) {
         if (hits.has(tt) || Math.abs(g.position.y - tt.pos.y - (tt.heavy ? tt.S.height * 0.5 : 0.6)) > (tt.heavy ? tt.S.height : 1.6)) continue;
+        // OBJETO DESTRUCTIBLE (escombros, rocas, obstáculos): estalla contra él y lo destroza
+        if (tt.prop) { spearBlast(this, P, mul, true); it.t = life; return; }
         hits.add(tt); left--;
         combat.damage(tt, d.damage * mul);
+        if (this.g.aimSys) this.g.aimSys.hit(); // marca de impacto en la mira
         combat.push(tt, dir.x, dir.z, d.force);
         W.impact(g.position.x, g.position.y, g.position.z, 1);
         for (let i = 0; i < 6; i++) fx.gem(g.position.x, g.position.y, g.position.z);
       }
     });
     this.v2.beam(m, m.clone().addScaledVector(dir, 2.2), { r: 0.06, color: 0xd890ff, opacity: 0.8, life: 0.16 });
+  }
+}
+
+// EXPLOSIÓN DEL DISPARO DE LA LANZA: destello violeta, onda, fragmentos de piedra y polvo, temblor y sonido.
+// Contra objetos destructibles hace daño de demolición en un pequeño radio (los rompe de verdad: onBreak del objeto);
+// contra lo que no se puede romper solo se ve el impacto. A los enemigos cercanos les llega una onda leve.
+const SPEAR_PASS = new Set(['tree', 'rail', 'fence', 'obstacle']); // follaje y vallas finas: no detienen el disparo
+function spearBlast(sk, P, mul, onProp) {
+  if (onProp && sk.g.aimSys) sk.g.aimSys.hit();
+  const d = sk.def, c = sk.combat, fx = sk.g.fx, vfx = sk.vfx, R = d.blastR || 2.2;
+  vfx.orb(P.clone(), { r: 0.35, color: 0xe8c0ff, opacity: 1, life: 0.22, grow: 3.2 });
+  vfx.ring(P.x, null, P.z, { r0: 0.3, r1: R * 1.4, dur: 0.45, color: 0xb050ff, opacity: 0.8 });
+  vfx.ring(P.x, null, P.z, { r0: 0.2, r1: R, dur: 0.35, color: 0xffd8a0, opacity: 0.6 });
+  for (let i = 0; i < 12; i++) fx.rock(P.x, P.y, P.z);
+  for (let i = 0; i < 8; i++) fx.dustPuff(P.x + (Math.random() - 0.5) * 1.2, P.y, P.z + (Math.random() - 0.5) * 1.2, 1.4);
+  vfx.sparks(P.x, P.y, P.z, 0xd890ff, 14, 3.2);
+  sk.W.impact(P.x, P.y, P.z, 1.4);
+  sk.shake(onProp ? 0.22 : 0.12); sk.sfx('boom');
+  for (const t of c.inCircle(P.x, P.z, R)) {
+    if (t.prop) { c.damage(t, d.damage * mul * (d.demolish || 3)); continue; } // demolición: rompe el objeto
+    c.damage(t, d.damage * mul * 0.35); c.push(t, t.pos.x - P.x, t.pos.z - P.z, d.force);
   }
 }
 

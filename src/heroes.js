@@ -6,7 +6,7 @@ import { makeCanvas, texFromCanvas, makeRng, clamp, lerp, damp, TAU } from './ut
 import STRIP from './weapons/strip.json';
 import { augmentSkeleton, poseAnatomy } from './anatomy.js';
 import { upgradeLira } from './characters/lira.js';
-import { upgradeKyraTails } from './characters/kyratails.js';
+import { upgradeKyraTails, snowFur } from './characters/kyratails.js';
 
 /* Quita de la malla de los GLB las armas que venían incrustadas (katana, hacha, lanza a la espalda,
    bumerán): cada héroe solo debe llevar el arma nueva de src/weapons, y únicamente cuando la saca.
@@ -73,7 +73,7 @@ export const HEROES = [
   },
   {
     id: 'lira', name: 'Dona', species: 'Lince', element: 'tierra',
-    power: { type: 'pillar', icon: '🌱', name: 'Túnel de Tierra', cd: 10, desc: 'Corriendo, se zambulle bajo tierra, avanza por debajo levantando el terreno y emerge varios metros más adelante con una explosión de tierra y rocas. Quieta, la tierra se alza bajo sus pies: un pilar de roca, una plataforma segura sobre el peligro.' },
+    power: { type: 'pillar', icon: '🌱', name: 'Túnel de Tierra', cd: 10, desc: 'Corriendo, se zambulle bajo tierra, avanza por debajo levantando el terreno y emerge varios metros más adelante con una explosión de tierra y rocas.' },
     stats: { speed: 7.3, jump: 8.8, swim: 4.6, carry: 2 },
     bio: 'Lince valiente, fuerte, ágil y leal. Su guadaña de energía manipula el terreno, crea barreras y aumenta su fuerza en combate. "La fuerza de la tierra también habita en la agilidad."',
   },
@@ -1453,6 +1453,7 @@ class GLBHero {
     // Kyra: física secundaria, partículas de su estación y material de las cuatro colas (characters/kyratails.js)
     this.kyraTails = null;
     if (def.id === 'kyra') { try { this.kyraTails = upgradeKyraTails(this); } catch (e) { console.warn('Kyra: no se pudieron mejorar las colas', e); } }
+    if (def.id === 'kyra') { try { snowFur(this); } catch (e) { console.warn('Kyra: pelaje', e); } } // pelaje blanco nieve
     this.landT = 0; this.airT = 0;
     this._touched = new Set();
     const qa = new THREE.Quaternion(), qp = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3();
@@ -1538,7 +1539,7 @@ class GLBHero {
     // movimiento procedural adicional (inclinación y rebote) que se suma a las animaciones del GLB
     const b = this.body;
     const bob = this.mixer ? 0 : Math.abs(Math.sin(this.phase)) * 0.07 * Math.min(run, 1.3);
-    let lean = 0.14 * run;
+    let lean = 0.14 * run * (1 - 0.75 * Math.min(1, this.skate || 0)); // patinando (Kyra): el cuerpo apenas se inclina
     let y = bob;
     // en el agua: tumbado al nadar, vertical y meciéndose al flotar quieto, algo inclinado al vadear
     const swimMove = swim && (run > 0.12 || !this.clips.tread);
