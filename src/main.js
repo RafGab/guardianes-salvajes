@@ -9,7 +9,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { HEROES, ELEMENTS, getHeroModel, preloadGLBHeroes, hasGLB } from './heroes.js';
 import { preloadVictimModels } from './npcs.js';
-import { preloadProps } from './props.js';
+import { preloadProps, preloadWorldProps } from './props.js';
 import { createWorld } from './world.js';
 import { CFG, terrainH } from './city.js';
 import { Player, ChaseCam } from './player.js';
@@ -162,6 +162,7 @@ async function loadLevel(level, minMs = 2600) {
   ui.showLevelIntro(level);
   ui.levelIntroProgress(0.12, 'Preparando el escenario 3D…');
   await nextFrame();
+  await preloadWorldProps(level.scenario); // enemigos y árboles propios de este mundo
   if (!world || world.scenario !== level.scenario) {
     ui.levelIntroProgress(0.3, `Construyendo: ${level.place}…`);
     await nextFrame();

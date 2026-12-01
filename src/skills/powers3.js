@@ -4,6 +4,45 @@ import { Skill, ease, lerp, clamp, V, boneWorld } from './base.js';
 import { terrainH } from '../terrain.js';
 import { ui } from '../ui.js';
 import { douseFires } from './envreact.js';
+import { cloudMat } from './fx3.js';
+
+/* RAYO DE VERDAD (Tormenta de Ámbar): trayectoria quebrada con ramas, hecha de tubos (núcleo blanco que satura el
+   bloom + halo azul aditivo), con el parpadeo real de un relámpago (destello, apagón, segundo destello y se apaga).
+   Devuelve también los puntos para colocar luz y chispas. */
+const _boltCore = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xeaf4ff).multiplyScalar(2.2), toneMapped: false });
+const _boltGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x6aaaff).multiplyScalar(1.4), toneMapped: false, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+function jagged(a, b, segs, jag) {
+  const pts = [a.clone()], dir = b.clone().sub(a), L = dir.length();
+  const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(), up = new THREE.Vector3().crossVectors(dir, side).normalize();
+  for (let i = 1; i < segs; i++) {
+    const u = i / segs, w = Math.sin(u * Math.PI) * jag * L * 0.06;
+    pts.push(a.clone().addScaledVector(dir, u).addScaledVector(side, rnd(-1, 1) * w).addScaledVector(up, rnd(-0.5, 0.5) * w));
+  }
+  pts.push(b.clone());
+  return pts;
+}
+function tubeOf(pts, r) {
+  const path = new THREE.CurvePath();
+  for (let i = 0; i < pts.length - 1; i++) path.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+  return new THREE.TubeGeometry(path, pts.length * 2, r, 5, false);
+}
+function realBolt(sk, a, b, { r = 0.07, branches = 3, life = 0.26 } = {}) {
+  const g = new THREE.Group(), geos = [];
+  const main = jagged(a, b, 22, 1.2);
+  const add = (pts, rr) => { const g1 = tubeOf(pts, rr), g2 = tubeOf(pts, rr * 3.2); geos.push(g1, g2); g.add(new THREE.Mesh(g1, _boltCore), new THREE.Mesh(g2, _boltGlow)); };
+  add(main, r);
+  for (let i = 0; i < branches; i++) { // ramas que salen del rayo principal y se pierden en el aire
+    const k = 4 + Math.floor(Math.random() * (main.length - 9)), o = main[k];
+    const end = o.clone().add(new THREE.Vector3(rnd(-1, 1), -rnd(0.4, 1), rnd(-1, 1)).multiplyScalar(rnd(1.2, 2.8)));
+    add(jagged(o, end, 8, 1.4), r * 0.55);
+  }
+  sk.vfx.add(g, life, (it) => {
+    const u = it.t / life;
+    g.visible = u < 0.18 || (u > 0.3 && u < 0.55) || (u >= 0.55 && Math.random() < 1 - u); // destello · apagón · 2.º destello · se apaga
+    if (u > 0.97) { for (const gg of geos) gg.dispose(); geos.length = 0; }
+  });
+  return main;
+}
 
 /* ======================================================================
    PODERES NUEVOS (actualización de habilidades)
@@ -277,6 +316,8 @@ export class OverloadShieldSkill extends Skill {
    FASE 2 · La nube descarga: lluvia y rayos que caen sobre la zona (buscan a los enemigos), con destellos,
    truenos y luz. La lluvia APAGA EL FUEGO de la zona (poder de Ámbar contra el fuego: Tormenta Eléctrica).
    ====================================================================== */
+const _flashCol = new THREE.Color(0xcfe2ff);
+const _scorchGeo = new THREE.CircleGeometry(0.9, 18);
 let _cloudGeo = null;
 export class ElectricStormSkill extends Skill {
   begin() {
@@ -297,17 +338,23 @@ export class ElectricStormSkill extends Skill {
   cloudTop() { return this.p.pos.y + this.def.height; }
   enterCharge() {
     const d = this.def;
-    if (!_cloudGeo) _cloudGeo = new THREE.IcosahedronGeometry(1, 2);
-    this.mat = new THREE.MeshStandardMaterial({ color: 0x15171d, roughness: 1, emissive: 0x9aa8d0, emissiveIntensity: 0, transparent: true, opacity: 0.95, flatShading: true });
+    if (!_cloudGeo) _cloudGeo = new THREE.SphereGeometry(1, 28, 18);
+    // NUBE DE TORMENTA VOLUMÉTRICA: tres capas con el sombreador de nube (ruido fbm, bordes suaves, sin facetas):
+    // base negra y densa, cúmulos que se levantan encima (algo más claros) y jirones colgantes por debajo. Cada
+    // relámpago la ilumina desde dentro (uLight se acerca al azul blanco).
+    const mk = (dark, light, op, sc, rise, swirl, puff) => cloudMat({ dark, light, opacity: op, scale: sc, rise, swirl, puff, vertical: false, rim: 0.12 });
+    this.mats = [mk(0x07080c, 0x2a3040, 0.96, 2.2, 0.04, 0.12, 0.45), mk(0x0c0e14, 0x4a5468, 0.9, 2.8, 0.09, -0.16, 0.55), mk(0x0a0b10, 0x323a4c, 0.7, 3.4, -0.05, 0.25, 0.3)];
+    this.light0 = this.mats.map((m) => m.uniforms.uLight.value.clone());
+    this.mat = { opacity: 1 }; // (compatibilidad con el cálculo anterior de opacidad)
     this.cloud = new THREE.Group();
-    for (let i = 0; i < 11; i++) {
-      const a = (i / 11) * TAU + rnd(-0.2, 0.2), r = i === 0 ? 0 : rnd(1.5, d.radius * 0.55);
-      const m = new THREE.Mesh(_cloudGeo, this.mat);
-      m.position.set(Math.cos(a) * r, rnd(-0.4, 0.6), Math.sin(a) * r);
-      m.scale.set(rnd(2, 3.4), rnd(1.1, 1.7), rnd(2, 3.4));
-      this.cloud.add(m);
-    }
-    this.cloud.scale.setScalar(0.01);
+    this.puffs = [];
+    const add = (mat, x, y, z, sx, sy, sz, delay) => { const m = new THREE.Mesh(_cloudGeo, mat); m.position.set(x, y, z); m.userData.s = new THREE.Vector3(sx, sy, sz); m.userData.d = delay; m.userData.ph = rnd(0, TAU); m.scale.setScalar(0.001); m.renderOrder = 5; this.cloud.add(m); this.puffs.push(m); };
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU + rnd(-0.2, 0.2), r = i < 3 ? rnd(0, 1.5) : rnd(1.5, d.radius * 0.62); add(this.mats[0], Math.cos(a) * r, rnd(-0.3, 0.3), Math.sin(a) * r, rnd(2.4, 3.6), rnd(1.0, 1.5), rnd(2.4, 3.6), r / d.radius * 0.5); }
+    for (let i = 0; i < 9; i++) { const a = rnd(0, TAU), r = rnd(0, d.radius * 0.45); add(this.mats[1], Math.cos(a) * r, rnd(1.0, 2.2), Math.sin(a) * r, rnd(1.8, 2.8), rnd(1.4, 2.2), rnd(1.8, 2.8), 0.25 + r / d.radius * 0.4); }
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, r = rnd(1, d.radius * 0.5); add(this.mats[2], Math.cos(a) * r, rnd(-1.3, -0.9), Math.sin(a) * r, rnd(1.2, 2), rnd(0.5, 0.8), rnd(1.2, 2), 0.45); }
+    this.track({ kill: () => { for (const m of this.mats) m.dispose(); } });
+    this.cloudK = 0;
+    this.cloud.scale.setScalar(1);
     this.prop(this.cloud);
     // luz de los relámpagos: ilumina el escenario con cada descarga
     this.light = new THREE.PointLight(0x9fc8ff, 0, d.radius * 3.5, 1.6);
@@ -331,13 +378,21 @@ export class ElectricStormSkill extends Skill {
   cloudAt(k, g) {
     const p = this.p, H = this.cloudTop();
     this.cloud.position.set(lerp(p.pos.x, this.c.x, 0.5), H, lerp(p.pos.z, this.c.z, 0.5));
-    this.cloud.scale.setScalar(Math.max(0.01, k));
-    this.cloud.rotation.y += 0.004;
-    this.mat.opacity = 0.95 * Math.min(1, k * 1.5);
+    // FORMACIÓN: cada masa crece a su ritmo (de dentro afuera y de abajo arriba) y luego hierve despacio
+    this.cloudK = k;
+    const tt = this.t;
+    for (const m of this.puffs) {
+      const e = clamp((k - m.userData.d * 0.6) / 0.55, 0, 1), ee = e * e * (3 - 2 * e), s = m.userData.s, b = 1 + 0.06 * Math.sin(tt * 1.3 + m.userData.ph);
+      m.scale.set(Math.max(0.001, s.x * ee * b), Math.max(0.001, s.y * ee * (2 - b)), Math.max(0.001, s.z * ee * b));
+    }
+    this.cloud.rotation.y += 0.0035;
     this.flashK = Math.max(0, this.flashK - 1 / 60 * 6);
-    this.mat.emissiveIntensity = g * 0.05 + this.flashK * this.flashK * 0.55; // nube negra: solo se ilumina con los relámpagos
-    this.light.position.copy(this.cloud.position).y -= 1;
-    this.light.intensity = (g * 3 + this.flashK * 26) * k;
+    // nube negra: solo se ilumina por dentro con los relámpagos (y un leve resplandor mientras se carga)
+    const fl = this.flashK * this.flashK, glow = g * 0.12 + fl;
+    this.mats.forEach((m, i) => { m.uniforms.uT.value = tt; m.uniforms.uLight.value.copy(this.light0[i]).lerp(_flashCol, Math.min(1, glow * (i === 2 ? 0.9 : 0.75))); m.uniforms.uOp.value = [0.96, 0.9, 0.7][i] * Math.min(1, k * 1.6); });
+    this.boltLight = Math.max(0, (this.boltLight || 0) - 1 / 60 * 7);
+    if (this.boltLight <= 0.01) this.light.position.copy(this.cloud.position).y -= 1;
+    this.light.intensity = (g * 3 + this.flashK * 26 + this.boltLight * 40) * k;
   }
   innerBolt(power) {
     const o = this.cloud.position, R = this.def.radius * 0.5;
@@ -364,8 +419,12 @@ export class ElectricStormSkill extends Skill {
   }
   strike(at) {
     const top = V(this.cloud.position.x + rnd(-1.5, 1.5), this.cloud.position.y - 0.8, this.cloud.position.z + rnd(-1.5, 1.5));
-    this.vfx.bolt(top, at, { color: 0xcfe6ff, life: 0.18, jag: 1.1, segs: 16 });
-    this.vfx.bolt(top, at, { color: 0x6aa8ff, life: 0.12, jag: 1.6, segs: 12 });
+    realBolt(this, top, at, { r: 0.13, branches: 2 + Math.floor(Math.random() * 3) });
+    // luz del relámpago en el punto de impacto (ilumina al enemigo y al suelo) y marca quemada que se enfría
+    this.light.position.set(at.x, at.y + 2, at.z); this.boltLight = 1;
+    const sc = new THREE.Mesh(_scorchGeo, new THREE.MeshBasicMaterial({ color: 0x0a0a12, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+    sc.rotation.x = -Math.PI / 2; sc.position.set(at.x, terrainH(at.x, at.z) + 0.04, at.z); sc.scale.setScalar(rnd(0.9, 1.4)); sc.userData.own = true;
+    this.vfx.add(sc, 2.4, (it) => { sc.material.opacity = 0.55 * (1 - it.t / 2.4); if (it.t > 2.35) sc.material.dispose(); });
     this.vfx.ring(at.x, null, at.z, { r0: 0.3, r1: 2.6, dur: 0.35, color: 0x9fd0ff });
     this.vfx.orb(V(at.x, at.y + 0.3, at.z), { r: 0.8, color: 0xdff0ff, opacity: 0.8, life: 0.12 });
     this.vfx.sparks(at.x, at.y + 0.2, at.z, 0xcfe6ff, 8, 3.5);

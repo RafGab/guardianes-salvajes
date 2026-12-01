@@ -3,6 +3,7 @@ import { rnd, TAU } from './attack.js';
 import { clamp, lerp, V, boneWorld } from './base.js';
 import { Trail } from '../weapons/system.js';
 import { cometDisc, speedLines } from './magicfx.js';
+import { cloudMat } from './fx3.js';
 
 // MEJORAS DEL BOTÓN DE VELOCIDAD (se instalan sobre SpeedFxSkill, en powers2.js):
 //  · KAIRO — carrera de FUEGO tipo cometa: llamas en los pies, estela de fuego dinámica y chispas, todo por debajo
@@ -407,6 +408,7 @@ export const SPEED2 = {
     T.group.scale.set(R, H, R);
     T.spin += dt * W.rate * 0.5;
     T.bands.forEach((b, i) => { b.rotation.y = T.spin * b.userData.sp; });
+    if (T.shells) T.shells.forEach((s) => { s.rotation.y = T.spin * s.userData.sp; s.material.uniforms.uT.value = this.t; s.material.uniforms.uOp.value = s.userData.op * W.k * (1 - spread); s.material.uniforms.uSpread.value = spread * 0.6; });
     T.base.rotation.z = -T.spin * 0.6;
     T.base.scale.setScalar(1 + spread * 0.9);
     T.U.uT.value = this.t; T.U.uK.value = W.k; T.U.uGrow.value = grow; T.U.uSpread.value = spread;
@@ -422,6 +424,28 @@ export const SPEED2 = {
       const u0 = rnd(0.05, 0.8);
       this.vfx.bolt(ring(u0), ring(Math.min(1, u0 + rnd(0.15, 0.35))), { color: Math.random() < 0.5 ? 0x5ab0ff : 0xbfe4ff, life: 0.08, jag: 0.22, segs: 8 });
       if (Math.random() < 0.2) { const a = rnd(0, TAU), r = rnd(0.6, 1.6); this.vfx.bolt(ring(rnd(0.05, 0.3)), V(p.pos.x + Math.cos(a) * r, p.pos.y + 0.03, p.pos.z + Math.sin(a) * r), { color: 0x7ac4ff, life: 0.07, jag: 0.25, segs: 6 }); }
+    }
+    // INTERACCIÓN CON EL ENTORNO: arranca piedrecitas y hojas del suelo, que suben en espiral por el embudo
+    this.debT = (this.debT || 0) - dt;
+    if (W.ph !== 'out' && this.debT <= 0 && p.grounded !== false) {
+      this.debT = 0.07;
+      const a = rnd(0, TAU), r = R * rnd(0.6, 1.3), tg = 6 + 6 * W.k;
+      fx.spark.emit(p.pos.x + Math.cos(a) * r, p.pos.y + 0.1, p.pos.z + Math.sin(a) * r, -Math.sin(a) * tg - Math.cos(a) * 1.5, rnd(4, 8), Math.cos(a) * tg - Math.sin(a) * 1.5, rnd(0.6, 1.0), 0.07, 0.05, Math.random() < 0.5 ? 0x8a7a62 : 0x6a8a3a, 0x5a4a3a, 0.95, 0, -6, 0);
+    }
+    // IMPACTO SOBRE LOS ENEMIGOS: el remolino los atrapa, los hace girar a su alrededor, los electrocuta y los
+    // despide hacia fuera (cada enemigo, como mucho cada 0,6 s)
+    if (W.ph !== 'out' && W.k > 0.5 && this.combat) {
+      this.tornHit = this.tornHit || new Map();
+      for (const [t, c] of this.tornHit) this.tornHit.set(t, c - dt);
+      for (const t of this.combat.inCircle(p.pos.x, p.pos.z, R * 1.7 + 0.4)) {
+        if (t.prop || (this.tornHit.get(t) || 0) > 0) continue;
+        this.tornHit.set(t, 0.6);
+        const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1;
+        this.combat.damage(t, 3);
+        this.combat.push(t, dx / l * 0.6 - dz / l, dz / l * 0.6 + dx / l, 9); // tangencial + hacia fuera: sale girando
+        this.vfx.bolt(V(p.pos.x, p.pos.y + H * 0.5, p.pos.z), V(t.pos.x, t.pos.y + 0.8, t.pos.z), { color: 0x9fd0ff, life: 0.1, jag: 0.4, segs: 8 });
+        this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.3, r1: 1.4, dur: 0.3, color: 0xcfe6ff, opacity: 0.5 });
+      }
     }
     // RÁFAGAS DE VIENTO en espiral (pocas: no llenan la pantalla); al deshacerse salen despedidas hacia fuera
     const nW = Math.round(1 + 2.5 * I);
@@ -615,11 +639,18 @@ function ambarFunnel(scene) {
   base.rotation.x = -Math.PI / 2; base.position.y = 0.04; base.renderOrder = 5;
   const baseHolder = new THREE.Group(); baseHolder.add(base);
   group.add(baseHolder);
+  // VOLUMEN: un núcleo de aire denso y una piel exterior de nube que sube girando (sombreado de nube, no aditivo):
+  // el tornado deja de ser solo bandas brillantes y tiene masa, profundidad y sombra propia
+  const shells = [[0.5, 0.42, 0x50627c, 0xdfeaff, 2.6, 1.6, 1.1], [1.16, 0.3, 0x6a7e98, 0xeef5ff, 3.2, 1.1, -0.8]].map(([r, op, dk, lt, sc, rise, sw], i) => {
+    const mat = cloudMat({ dark: dk, light: lt, opacity: op, scale: sc, rise, swirl: sw, puff: 0.22, vertical: true, rim: 0.15 });
+    const m = new THREE.Mesh(_funGeo, mat); m.scale.set(r, 1 - i * 0.04, r); m.renderOrder = 4 + i; m.userData.op = op; m.userData.sp = i ? -0.6 : 1.1;
+    group.add(m); return m;
+  });
   group.visible = false;
   scene.add(group);
   return {
-    group, bands, base, U, k: 0, spin: 0,
-    dispose() { scene.remove(group); for (const b of bands) b.material.dispose(); baseMat.dispose(); },
+    group, bands, base, U, k: 0, spin: 0, shells,
+    dispose() { scene.remove(group); for (const b of bands) b.material.dispose(); for (const s of shells) s.material.dispose(); baseMat.dispose(); },
   };
 }
 

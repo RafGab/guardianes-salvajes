@@ -1,3 +1,4 @@
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as THREE from 'three';
 import { loadGLB, cachedGLB, normalizeModel, prepareMeshes } from './glb.js';
 import { modelUrl } from './scale.js';
@@ -32,13 +33,39 @@ const FILES = {
 // modelos que NO son objetos del escenario (piezas de personajes, armas y efectos): la Aurora no los congela aparte
 const NOT_FROSTABLE = new Set(['soldado', 'hacha', 'martillo', 'roca']);
 
+// MODELOS POR MUNDO (enemigos y árboles nuevos): solo se descargan al entrar en su mundo, no en el arranque
+const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jefe_lava: 'props/jefe_lava.glb', jefe_orco: 'props/jefe_orco.glb', arbol_otono: 'props/arbol_otono.glb' };
+const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti'], fire: ['jefe_lava', 'arbol_otono'], rockslide: ['jefe_orco'], quake: ['jefe_orco'] };
+export function preloadWorldProps(id) { return Promise.all((WORLD_PROPS[id] || []).map((n) => loadGLB(modelUrl(LAZY[n])).catch(() => null))); }
+// Modelo CON ESQUELETO (jefes de Tripo): se clona con sus huesos para que cada copia se pueda animar por separado
+export function propModelRig(name) {
+  const g = cachedGLB(modelUrl(FILES[name] || LAZY[name]));
+  if (!g) return null;
+  const { root } = normalizeModel(SkeletonUtils.clone(g.scene));
+  // la caja de una malla con esqueleto no sale de su geometría (unidades del FBX): se mide con los huesos aplicados
+  // y se corrige la escala para que mida 1 de alto con los pies en y = 0, como el resto de modelos
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3(), b = new THREE.Box3();
+  root.traverse((o) => { if (o.isSkinnedMesh) { o.computeBoundingBox(); b.copy(o.boundingBox).applyMatrix4(o.matrixWorld); box.union(b); } });
+  if (!box.isEmpty()) {
+    const h = Math.max(1e-4, box.max.y - box.min.y), fix = new THREE.Group();
+    while (root.children.length) fix.add(root.children[0]);
+    const c = box.getCenter(new THREE.Vector3());
+    fix.scale.setScalar(1 / h); fix.position.set(-c.x / h, -box.min.y / h, -c.z / h);
+    root.add(fix);
+  }
+  prepareMeshes(root);
+  root.traverse((o) => { if (o.isMesh) o.frustumCulled = !o.isSkinnedMesh; });
+  if (!NOT_FROSTABLE.has(name)) root.userData.frostable = name;
+  return root;
+}
 export function preloadProps() {
   return Promise.all(Object.values(FILES).map((f) => loadGLB(modelUrl(f)).catch(() => null)));
 }
 
 // modelo normalizado (pies en y=0, centrado, altura 1) o null si aún no está cargado
 export function propModel(name) {
-  const g = cachedGLB(modelUrl(FILES[name]));
+  const g = cachedGLB(modelUrl(FILES[name] || LAZY[name]));
   if (!g) return null;
   const { root } = normalizeModel(g.scene.clone(true));
   prepareMeshes(root);

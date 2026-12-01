@@ -16,13 +16,16 @@ import { NPC_KINDS } from './skills/config.js';
    ====================================================================== */
 // campamentos por mundo (solo en algunos tableros)
 export const ORC_WORLDS = { sandstorm: 2, quake: 2, rockslide: 3, fire: 2, extreme: 3 };
+// JEFE DEL CAMPAMENTO con modelo propio en estos mundos: [modelo, altura (m) antes del tamaño de jefe ×1,25].
+// ESCALA: el jefe mide unos 1,8 m de pie (1,25 × tamaño de jefe 1,25 con su volumen), como los héroes más altos (Voya 1,85, Kairo 1,9): nunca más grande que ellos
+const ORC_BOSS = { fire: ['jefe_lava', 1.25], rockslide: ['jefe_orco', 1.25], quake: ['jefe_orco', 1.25] };
 const AGGRO = 11, LEASH = 26;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const SKIP = new Set(['tree', 'rail', 'fence', 'obstacle']);
 
 class Orc extends Soldier {
   constructor(combat, x, z, cat, home) {
-    super(combat, x, z, cat, { accent: 0xff4a3a, kind: cat === NPC_KINDS.orcoJefe ? 'bruto' : 'orco', glb: 'soldado' });
+    super(combat, x, z, cat, { accent: 0xff4a3a, kind: cat === NPC_KINDS.orcoJefe ? 'bruto' : 'orco', glb: (cat === NPC_KINDS.orcoJefe && ORC_BOSS[combat.game.mission && combat.game.mission.id]) || 'soldado' });
     this.orc = true;
     this.home = home;
     this.aggro = false;

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { terrainH } from './terrain.js';
 import { newStatus, tickStatus } from './combat.js';
-import { propModel } from './props.js';
+import { propModel, propModelRig } from './props.js';
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _ax = new THREE.Vector3(); // giros de los huesos del modelo
 import { iceShatter } from './skills/magicfx.js';
 
 /* ======================================================================
@@ -83,7 +84,7 @@ export class Soldier {
     this.slot = Math.random() * TAU; // ángulo propio alrededor del objetivo: así no se amontonan
     this.color = color;
     this.rig = buildRig(color, accent);
-    if (glb) this.useModel(glb);
+    if (glb) Array.isArray(glb) ? this.useModel(glb[0], glb[1]) : this.useModel(glb);
     this.group = new THREE.Group();
     this.group.add(this.rig.root);
     // anillo rojo bajo los pies: enemigo activo (y amarillo si está marcado)
@@ -184,11 +185,17 @@ export class Soldier {
 
   // MODELO 3D PROPIO (el soldado de Tripo que acompaña a Kerberos): sustituye a las piezas del cuerpo y va unido a la
   // columna del esqueleto, así hereda las mismas animaciones (balanceo, inclinación, giro del ataque, caída...).
-  useModel(name) {
-    const m = propModel(name);
+  // h: altura del modelo (m) antes del tamaño de su categoría. Los modelos con ESQUELETO DE TRIPO (jefes) no son
+  // estatuas: sus brazos bajan de la pose en T y sus brazos, piernas y cabeza siguen la misma animación del soldado
+  // (andar, preparar y descargar el golpe, encogerse al recibirlo, caer y levantarse) hueso a hueso.
+  useModel(name, h = 1.4) {
+    const rigM = propModelRig(name);
+    let hasRig = false;
+    if (rigM) rigM.traverse((o) => { if (o.isSkinnedMesh) hasRig = true; });
+    const m = hasRig ? rigM : propModel(name);
     if (!m) return;
     this.rig.root.traverse((o) => { if (o.isMesh) o.visible = false; });
-    m.scale.setScalar(1.4);
+    m.scale.setScalar(h);
     m.position.set(0, -0.74, 0); // la columna está a 0,74 m del suelo en reposo
     this.glbMats = [];
     m.traverse((o) => {
@@ -200,6 +207,41 @@ export class Soldier {
     });
     this.rig.B.spine.add(m);
     this.glbM = m;
+    if (hasRig) {
+      const MB = {};
+      m.traverse((o) => { if (o.isBone) { MB[o.name] = o; o.userData.q0 = o.quaternion.clone(); } });
+      // dos convenciones de nombres: la de Tripo (L_Upperarm…) y la del auto-rig del proyecto (upper_arm_L…)
+      const pick = (a, b) => MB[a] || MB[b];
+      const map = { uaL: pick('L_Upperarm', 'upper_arm_L'), uaR: pick('R_Upperarm', 'upper_arm_R'), faL: pick('L_Forearm', 'forearm_L'), faR: pick('R_Forearm', 'forearm_R'),
+        thL: pick('L_Thigh', 'thigh_L'), thR: pick('R_Thigh', 'thigh_R'), caL: pick('L_Calf', 'shin_L'), caR: pick('R_Calf', 'shin_R'), head: pick('Head', 'head') };
+      if (map.uaL && map.uaR && map.thL && map.thR) { this.mb = MB; this.mbm = map; }
+    }
+  }
+  // gira un hueso del modelo en el espacio del personaje (X = su izquierda, Y = arriba, Z = delante)
+  mbRot(b, x, y, z, ang) {
+    if (!b || !ang) return;
+    const qm = _q1, qp = _q2, qa = _q3;
+    this.glbM.getWorldQuaternion(qm);
+    _ax.set(x, y, z).applyQuaternion(qm);
+    qa.setFromAxisAngle(_ax, ang);
+    b.parent.getWorldQuaternion(qp);
+    b.quaternion.premultiply(qp).premultiply(qa).premultiply(qp.invert());
+  }
+  // animación del esqueleto del modelo a partir de la del soldado (mismos ángulos que sus huesos de piezas)
+  animateModelRig() {
+    const MB = this.mb, M = this.mbm, B = this.rig.B;
+    for (const k in MB) MB[k].quaternion.copy(MB[k].userData.q0);
+    this.glbM.updateMatrixWorld(true);
+    const DOWN = 1.2; // de la pose en T (brazos abiertos) a los brazos caídos junto al cuerpo
+    this.mbRot(M.uaL, 0, 0, 1, -DOWN); this.mbRot(M.uaR, 0, 0, 1, DOWN);
+    this.glbM.updateMatrixWorld(true);
+    this.mbRot(M.uaL, 1, 0, 0, B.sh[0].rotation.x); this.mbRot(M.uaR, 1, 0, 0, B.sh[1].rotation.x);
+    this.glbM.updateMatrixWorld(true);
+    this.mbRot(M.faL, 1, 0, 0, B.arm[0].rotation.x); this.mbRot(M.faR, 1, 0, 0, B.arm[1].rotation.x);
+    this.mbRot(M.thL, 1, 0, 0, B.th[0].rotation.x); this.mbRot(M.thR, 1, 0, 0, B.th[1].rotation.x);
+    this.glbM.updateMatrixWorld(true);
+    this.mbRot(M.caL, 1, 0, 0, B.shin[0].rotation.x); this.mbRot(M.caR, 1, 0, 0, B.shin[1].rotation.x);
+    this.mbRot(M.head, 1, 0, 0, B.head.rotation.x);
   }
 
   // ANIMACIÓN POR HUESOS (rotaciones locales de cada hueso)
@@ -234,6 +276,7 @@ export class Soldier {
     B.arm[0].rotation.x = foreL; B.arm[1].rotation.x = foreR;
     // modelo propio: contoneo al andar y la alabarda acompaña el golpe
     if (this.glbM) { this.glbM.rotation.z = s * 0.07 * k; this.glbM.rotation.y = (armR + 0.5) * -0.35; }
+    if (this.mb) this.animateModelRig();
   }
 
   // ¿está congelado ahora mismo? (Aurora Polar: congelación general o el hielo propio del orco)

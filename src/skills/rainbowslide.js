@@ -21,7 +21,11 @@ const BANDS = 'vec3 rb(float v){ v = clamp(v, 0.0, 0.999); float i = floor(v * 7
   ' if (i < 1.0) return vec3(1.0, 0.18, 0.22); if (i < 2.0) return vec3(1.0, 0.55, 0.1); if (i < 3.0) return vec3(1.0, 0.9, 0.2);' +
   ' if (i < 4.0) return vec3(0.25, 0.9, 0.35); if (i < 5.0) return vec3(0.2, 0.7, 1.0); if (i < 6.0) return vec3(0.35, 0.35, 1.0); return vec3(0.75, 0.35, 1.0); }';
 const RAINBOW = [0xff2e38, 0xff8c1a, 0xffe633, 0x40e65a, 0x33b3ff, 0x5a5aff, 0xc05aff];
-const MAXP = 150, AHEAD = 9;   // puntos de la pista (cada ~0,3 m) y del tramo que se proyecta delante
+const MAXP = 150, AHEAD = 9;
+// OLAS DE LA PISTA: cada cresta sube suavemente durante WAVE_W metros hasta su altura y termina en un labio corto
+// (como una ola que rompe). u = (distancia − cresta) / WAVE_W
+const WAVE_W = 3.4;
+const waveShape = (u) => (u < -1 || u > 0.3 ? 0 : u < 0 ? 0.5 - 0.5 * Math.cos(Math.PI * (u + 1)) : 1 - (u / 0.3) * (u / 0.3) * (3 - 2 * (u / 0.3)));   // puntos de la pista (cada ~0,3 m) y del tramo que se proyecta delante
 
 // cinta de arcoíris que sigue el suelo (geometría dinámica reutilizada: no crea objetos cada fotograma)
 function makeRibbon(scene) {
@@ -73,6 +77,8 @@ export class RainbowSlideSkill extends Skill {
     this.ahead = 0;                     // 0 → 1: el tramo de delante se va formando
     this.grow = true;                   // la pista sigue creciendo delante de ella
     this.yawRate = 0; this.lastYaw = p.facing; this.bank = 0; this.dy = 0; this.stance = 0;
+    this.crests = []; this.lastCrest = 2.5; this.airK = 0; this.wasAir = false; this.landT = 0; // olas, vuelo y aterrizaje
+    this.camD = this.g.chase.distTarget;
     this.ribbon = makeRibbon(g.scene);
     this.track({ kill: () => { this.ribbon.dispose(); if (this.p.model) this.p.model.skate = 0; } });
     this.start();
@@ -100,6 +106,35 @@ export class RainbowSlideSkill extends Skill {
     this.pushPoint(true);
     this.setBones((B, dt, t, fx) => this.boardPose(B, dt, t, fx));
   }
+  // altura de la pista ondulante a `d` metros del inicio (suma de las crestas cercanas)
+  waveY(d) { let y = 0; for (const c of this.crests) y += c.h * waveShape((d - c.d) / WAVE_W); return y; }
+  // crea las crestas que van apareciendo por delante (separación y altura variables: nunca un ritmo mecánico)
+  growWaves() {
+    while (this.lastCrest < this.dist + 14) {
+      this.lastCrest += 7 + Math.random() * 3.5;
+      this.crests.push({ d: this.lastCrest, h: 0.26 + Math.random() * 0.16, used: false });
+    }
+    while (this.crests.length && this.crests[0].d < this.dist - 30) this.crests.shift();
+  }
+  // IMPULSO: al pasar por la cresta, la propia ola la lanza hacia delante y un poco hacia arriba (física real del salto)
+  waveLaunch() {
+    const p = this.p, sp = Math.hypot(p.vx, p.vz);
+    for (const c of this.crests) {
+      if (c.used || this.dist < c.d) continue;
+      c.used = true;
+      if (!p.grounded || sp < 4 || !this.grow) continue;
+      const f = this.fwd;
+      p.vy = Math.min(5.2, 2.6 + c.h * 4 + sp * 0.06);       // salto pequeño y elegante: depende de la ola y la velocidad
+      p.vx += f.x * 2.2; p.vz += f.z * 2.2;                  // empujón hacia delante (sensación de aceleración)
+      p.grounded = false; p.support = null;
+      // estallido prismático en la cresta: destellos arcoíris, cristales de hielo y un aro de luz
+      const q = p.pos, g = this.g;
+      for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; g.fx.sparkle(q.x + Math.cos(a) * 0.4, q.y + 0.2 + c.h, q.z + Math.sin(a) * 0.4, RAINBOW[i % 7], 1.6); }
+      for (let i = 0; i < 5; i++) g.fx.iceShard(q.x, q.y + 0.2 + c.h, q.z, 0.7);
+      this.vfx.ring(q.x, q.y + 0.08 + c.h, q.z, { r0: 0.3, r1: 1.6, dur: 0.35, color: RAINBOW[(Math.random() * 7) | 0], opacity: 0.7 });
+      this.sfx('flap'); this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 3);
+    }
+  }
   // un paso del deslizamiento; w = intensidad de la postura (0 normal … 1 surfeando)
   ride(dt, w) {
     const p = this.p, m = p.model;
@@ -116,6 +151,24 @@ export class RainbowSlideSkill extends Skill {
     pose.rz += this.bank * k + Math.sin(this.t * 5.3) * 0.025 * k * spK; // se inclina hacia el giro y corrige el equilibrio
     pose.rx += 0.1 * k * (0.5 + 0.5 * spK);                       // cuerpo adelantado con la velocidad
     pose.dy += this.dy * k;
+    // OLAS: crecen por delante; sobre el suelo, Kyra sube y baja con la superficie (sus patas siempre encima)
+    this.growWaves();
+    this.waveLaunch();
+    const air = !p.grounded;
+    this.airK = lerp(this.airK, air ? 1 : 0, 1 - Math.exp(-(air ? 10 : 14) * dt));
+    if (!air) pose.dy += this.waveY(this.dist) * k;
+    pose.rx += 0.2 * this.airK * k;                       // en el aire: postura aerodinámica, cuerpo adelantado
+    // ATERRIZAJE: amortigua con las piernas y suelta un destello en la pista; sigue deslizando sin parar
+    if (this.wasAir && !air && this.stance > 0.5) {
+      this.landT = 0.22;
+      const q = p.pos; for (let i = 0; i < 10; i++) this.g.fx.sparkle(q.x + (Math.random() - 0.5), q.y + 0.1, q.z + (Math.random() - 0.5), RAINBOW[i % 7], 0.9);
+      this.vfx.ring(q.x, q.y + 0.06, q.z, { r0: 0.2, r1: 1.1, dur: 0.3, color: 0xffffff, opacity: 0.5 });
+      this.sfx('land');
+    }
+    this.wasAir = air;
+    if (this.landT > 0) { this.landT -= dt; pose.sy *= 1 - 0.07 * Math.sin((1 - this.landT / 0.22) * Math.PI); }
+    // cámara: se aleja un poco mientras surfea para que no se pierda de vista en los saltos (vuelve sola al final)
+    if (this.camD) this.g.chase.distTarget = lerp(this.g.chase.distTarget, this.camD + 0.8 * k, 1 - Math.exp(-3 * dt));
     this.ahead = Math.min(1, this.ahead + dt * 2.5);
     if (this.grow) this.pushPoint(false);
     this.updateRibbon(dt, this.grow ? this.ahead : 0);
@@ -135,7 +188,8 @@ export class RainbowSlideSkill extends Skill {
     const k = this.stance, p = this.p;
     if (k < 0.01) return;
     const spK = clamp(Math.hypot(p.vx, p.vz) / 12, 0, 1), bob = Math.sin(t * (6 + 4 * spK)) * 0.05 * k;
-    const flex = (0.3 + 0.12 * spK) * k + bob;
+    const air = this.airK || 0;
+    const flex = (0.3 + 0.12 * spK) * k + bob + 0.3 * air * k; // en el aire recoge las piernas
     for (const s of ['L', 'R']) {
       const front = s === 'L' ? 1 : 0.8;                          // pie adelantado algo más flexionado
       fx.rot(B[`thigh_${s}`], 1, 0, 0, -flex * front);
@@ -145,6 +199,8 @@ export class RainbowSlideSkill extends Skill {
       fx.rot(B[`upper_arm_${s}`], 0, 0, 1, sg * (1.25 * k + this.bank * 0.8 * sg + Math.sin(t * 2.3 + sg) * 0.1 * k)); // brazos abiertos
       fx.rot(B[`upper_arm_${s}`], 1, 0, 0, 0.5 * k);              // y separados del pecho (no por delante)
       fx.rot(B[`forearm_${s}`], 0, 1, 0, -sg * 0.35 * k);
+      fx.rot(B[`upper_arm_${s}`], 1, 0, 0, 0.55 * air * k);     // brazos hacia atrás en el salto
+      fx.rot(B[`ear_${s}_1`], 1, 0, 0, 0.45 * air * k);        // orejas pegadas por el viento
     }
     fx.rot(B.spine, 1, 0, 0, 0.12 * k);
     fx.rot(B.head, 0, 1, 0, -0.45 * k);                          // mira hacia donde avanza (el cuerpo va de medio lado)
@@ -160,7 +216,7 @@ export class RainbowSlideSkill extends Skill {
     if (!force && d < 0.3) return;
     this.dist += d;
     const dir = last ? Math.atan2(q.x - last.x, q.z - last.z) : p.facing;
-    const y = p.floorY(q.x, q.z, q.y + 0.5) + 0.05;
+    const y = p.floorY(q.x, q.z, (p.grounded ? q.y : q.y - 1.5) + 0.5) + 0.05; // en el aire: la pista sigue en el suelo
     P.push({ x: q.x, y, z: q.z, rx: Math.cos(dir), rz: -Math.sin(dir), t: this.t, d: this.dist });
     if (P.length > MAXP) P.shift();
   }
@@ -178,7 +234,7 @@ export class RainbowSlideSkill extends Skill {
     };
     for (const s of P) {
       const age = this.t - s.t, a = clamp(1 - (age - life) / 0.9, 0, 1) * clamp(age / 0.12 + 0.3, 0, 1);
-      put(s.x, s.y, s.z, s.rx, s.rz, s.d, a);
+      put(s.x, s.y + this.waveY(s.d), s.z, s.rx, s.rz, s.d, a);
     }
     // delante: se forma progresivamente (crece en longitud y en brillo), sigue el suelo y la dirección
     if (aheadK > 0 && P.length) {
@@ -187,8 +243,8 @@ export class RainbowSlideSkill extends Skill {
       const fx = Math.sin(f), fz = Math.cos(f), rx = Math.cos(f), rz = -Math.sin(f);
       for (let j = 1; j <= AHEAD; j++) {
         const u = j / AHEAD, x = p.pos.x + fx * L * u, z = p.pos.z + fz * L * u;
-        const y = p.floorY(x, z, p.pos.y + 1) + 0.05;
-        put(x, y, z, rx, rz, last.d + Math.hypot(x - last.x, z - last.z), aheadK * (1 - u * 0.85));
+        const y = p.floorY(x, z, p.pos.y + 1) + 0.05, dd = last.d + Math.hypot(x - last.x, z - last.z);
+        put(x, y + this.waveY(dd), z, rx, rz, dd, aheadK * (1 - u * 0.85));
       }
     }
     // los vértices que no se usan quedan invisibles
@@ -198,6 +254,7 @@ export class RainbowSlideSkill extends Skill {
     geo.attributes.position.needsUpdate = true; geo.attributes.uv.needsUpdate = true; geo.attributes.aA.needsUpdate = true;
   }
   dispose() {
+    if (this.camD) this.g.chase.distTarget = this.camD;
     if (this.p.model) this.p.model.skate = 0;
     super.dispose();
   }
