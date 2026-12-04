@@ -37,10 +37,11 @@ export const BOSS_SCALE = {
   fenrir:    { nombre: 'Fenrir', tipo: 'Jefe · cuadrúpedo', height: 3.8, radius: 2.2, glb: 'fenrir.glb', yaw: 0, notas: 'Enorme por volumen, altura al lomo y longitud.' },
   long:      { nombre: 'Dragón Long', tipo: 'Jefe · dragón volador', height: 4.0, radius: 1.4, glb: 'long.glb', yaw: 0, fly: 2.0, notas: 'Vuela; el modelo entregado es un dragón enroscado (poca longitud).' },
   kraken:    { nombre: 'Kraken', tipo: 'Jefe · cefalópodo', height: 5.5, radius: 1.9, glb: 'kraken.glb', yaw: 0, notas: 'Cuerpo visible 5–6 m; los tentáculos del modelo dan alcance.' },
-  // FÉNIX OSCURO (Ignivar, Camp Fire): modelo DARK_FENIX (H2.5 MAX) con esqueleto de 51 huesos (alas, cuello, cabeza,
-  // patas y 5 plumas de cola) y 10 animaciones de vuelo (tools/rig_geo.mjs + tools/make_fenix_anims.mjs).
+  // FÉNIX (Ignivar, Camp Fire): modelo FENIX (JEFES DE ZONA/H3.5), ave de fuego roja y dorada, en lugar del DARK_FENIX.
+  // Mismo esqueleto de 51 huesos (alas, cuello, cabeza, patas y 5 plumas de cola: tools/rigspecs/fenix_h35.json) y las
+  // mismas 10 animaciones de vuelo y combate (tools/rig_geo.mjs + tools/make_fenix_anims.mjs).
   // metricDy: las subidas y bajadas de sus ataques (anim.dy) están en metros, como en su modelo procedural de reserva.
-  fenix:     { nombre: 'Fénix Oscuro', tipo: 'Jefe · ave de fuego voladora', height: 4.2, radius: 1.6, glb: 'fenix.glb', yaw: 0, fly: 2.4, metricDy: true, notas: 'Alas abiertas: envergadura ≈ 6 m.' },
+  fenix:     { nombre: 'Fénix Oscuro', tipo: 'Jefe · ave de fuego voladora', height: 3.6, radius: 1.5, glb: 'fenix.glb', yaw: 0, fly: 2.4, metricDy: true, notas: 'Alas abiertas: envergadura ≈ 4,4 m (cuerpo ≈ 1,5 m: presencia de jefe sin doblar a los héroes).' },
   // LEVIATÁN (Apocalia): dragón alado de cuatro patas (modelo LEBIATAN, jefes H3.5). Jefe de zona del último nivel.
   leviatan:  { nombre: 'Leviatán', tipo: 'Jefe final · dragón alado', height: 4.4, radius: 2.2, glb: 'leviatan.glb', yaw: 0, notas: 'Cuadrúpedo con alas; cabeza a unos 4 m.' },
   // Jefe final de Apocalia: sin modelo GLB (procedural). PROPUESTA NUEVA — no está en la tabla del prompt.

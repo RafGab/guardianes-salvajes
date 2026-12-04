@@ -168,6 +168,7 @@ async function loadLevel(level, minMs = 2600) {
     await nextFrame();
     await buildGame(level.scenario);
   }
+  if (world.ensureDecor) world.ensureDecor(); // (mundo del título, construido antes de la precarga de modelos)
   ui.levelIntroProgress(0.85, 'Colocando a las personas y animales…');
   await nextFrame();
   const el = performance.now() - t0;

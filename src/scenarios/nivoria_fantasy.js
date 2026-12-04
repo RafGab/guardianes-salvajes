@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { unitBox, unitCyl, unitCone, unitIco, M4 } from '../kit.js';
 import { terrainH, smoothstep, lerp, pathDist } from './common.js';
 import { makeRng } from '../utils.js';
+import { propModel } from '../props.js';
 
 /* ---------------------------------------------------------------- */
 /*  Ubicaciones (fuera de caminos, rescates y portal)               */
@@ -356,8 +357,51 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
     group.add(crown);
   }
 
+  /* ---------------- ISLAS DE HIELO FLOTANTES (modelo ICE_ISLAND de la carpeta MUNDOS) ----------------
+     Témpanos con raíces de hielo suspendidos en el cielo del reino, a los lados y detrás del castillo, a la altura de sus
+     torres: forman parte del paisaje de fondo (no se pisan, no tapan caminos ni el portal). Flotan y giran muy despacio,
+     y dejan caer un fino polvo de hielo brillante. */
+  if (propModel('isla_hielo')) {
+    for (const [x, y, z, h, ry, ph] of [[-46, 44, -128, 11, 0.6, 0], [60, 50, -136, 8, 2.4, 2.1], [-14, 62, -168, 14, 4.1, 4.2], [96, 38, -92, 6, 1.3, 1.1], [-92, 40, -100, 7, 5.2, 3.3]]) {
+      const m = propModel('isla_hielo');
+      m.scale.setScalar(h); m.position.set(x, y, z); m.rotation.y = ry;
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; o.material = o.material.clone(); o.material.emissive = new THREE.Color(0x3a8ad8); o.material.emissiveIntensity = 0.18; } });
+      let mesh = null; m.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
+      // el grupo no se dibuja: la animación va en su malla (se aplica en el siguiente fotograma)
+      if (mesh) mesh.onBeforeRender = () => { const t = performance.now() / 1000; m.position.y = y + Math.sin(t * 0.35 + ph) * 0.9; m.rotation.y = ry + t * 0.02; };
+      group.add(m);
+    }
+  }
+
   /* ---------------- DESFILADERO: PUENTE ANCESTRAL y cascadas heladas ---------------- */
-  {
+  // PUENTE DE PIEDRA HELADA (modelo ICE_STONE_BRIDGE de la carpeta MUNDOS) ante el castillo: arco de piedra con lomo y
+  // barandillas de madera. Su tramo largo (x del modelo) cruza el desfiladero de sur a norte; sus plataformas de los extremos
+  // quedan a ras de los dos rellanos y los pies del arco se hunden en las paredes. El tablero transitable sigue el lomo
+  // real del modelo (se mide con rayos tras colocarlo) en franjas de 0,5 m: se sube y se baja andando.
+  const newBridge = () => {
+    if (!propModel('puente_hielo')) return false;
+    const { x: bx, zS, zN, y, w } = BRIDGE, mz = (zS + zN) / 2, half = (zS - zN) / 2 + 1.5;
+    const H = half / 0.8, ZS = 0.55, y0 = y - 0.45 * H;
+    const m = propModel('puente_hielo');
+    m.scale.set(H, H, H * ZS); m.rotation.y = Math.PI / 2; m.position.set(bx, y0, mz);
+    m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    group.add(m);
+    m.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
+    const deckAt = (x, z) => { o.set(x, y0 + H * 1.2, z); ray.set(o, dn); const h = ray.intersectObject(m, true); return h.length ? h[0].point.y : null; };
+    const hw = Math.min(w / 2, 0.42 * H * ZS);
+    // franjas de 0,25 m: el arco es empinado y así cada escalón queda por debajo de lo que el héroe sube andando (0,5 m)
+    let k = 0;
+    for (let t = -half - 1; t < half + 1; t += 0.25, k++) {
+      const z = mz + t + 0.125, ys = [deckAt(bx, z), deckAt(bx - hw * 0.6, z), deckAt(bx + hw * 0.6, z)].filter((v) => v != null).sort((a, b) => a - b);
+      if (!ys.length) continue;
+      const top = Math.max(ys[Math.floor(ys.length / 2)], Math.abs(t) > half - 0.5 ? y : -1e9); // a ras del rellano en los extremos
+      K.solid(bx - hw, bx + hw, top - 1.4, top, z - 0.125, z + 0.125, 'bridge');
+      if (k % 2 === 0) for (const sgn of [-1, 1]) K.solid(bx + sgn * hw - 0.25, bx + sgn * hw + 0.25, top - 1, top + 1.1, z - 0.125, z + 0.375, 'rail');
+    }
+    return true;
+  };
+  if (!newBridge()) {
     const { x: bx, zS, zN, y, w } = BRIDGE, L = zS - zN, mz = (zS + zN) / 2, STONE = 0x7c8aa0, STONE2 = 0x66748a, TRIM = 0xaebdd2;
     // tablero transitable (se apoya en los dos rellanos: sin huecos)
     flat(unitBox, M4(bx, y - 1.4, mz, w, 1.4, L + 3), STONE);
@@ -395,6 +439,9 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
       K.solid(px - 0.6, px + 0.6, y - 1, y + 3.4, pz - 0.6, pz + 0.6, 'rail');
       if (pz !== mz) banner(group, px + s * 0.66, y + 3.0, pz, s > 0 ? Math.PI / 2 : -Math.PI / 2, 1.1, 2.4);
     }
+  }
+  {
+    const bx = BRIDGE.x;
     // cascadas heladas: en la pared norte del desfiladero y junto al castillo
     const fallMat = new THREE.ShaderMaterial({
       uniforms: { uT: timeU }, transparent: true, depthWrite: false,
@@ -440,6 +487,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
   const canPlace = (cx, cz, ry, w, d) => { const [e, f] = footprint(cx, cz, ry, w, d); return [[0, 0], [e, f], [-e, f], [e, -f], [-e, -f], [e, 0], [-e, 0], [0, f], [0, -f]].every(([a, b]) => okSpot(cx + a, cz + b, 4.5, 6)); };
   // casa de aldea: piedra abajo, madera/entramado arriba, tejado empinado con nieve, ventanas cálidas
   const house = (cx, cz, ry, w, d, { wall = 0xb8b0a4, wood = 0x5a3a22, roof = 0x3f4854, stone = 0x6f7884, floors = 1, warm = true, ruined = false, spire = false } = {}) => {
+    if (!ruined) { const sh = snowHouse(cx, cz, ry, w, d); if (sh !== undefined) return sh; } // casa de nieve 3D (las ruinas siguen igual)
     if (!canPlace(cx, cz, ry, w + 1, d + 1)) return null;
     const g = groundOf(cx, cz, ry, w, d), H = floors === 2 ? 6.2 : 3.6;
     flat(unitBox, M4(cx, g - 2, cz, w, 2 + 1.2, d, ry), stone);                                   // planta baja de piedra
@@ -475,6 +523,25 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
     const [e, f] = footprint(cx, cz, ry, w, d);
     K.solid(cx - e, cx + e, g - 2, g + H + (ruined ? 0 : 1), cz - f, cz + f, 'building');
     return { g, H };
+  };
+  // CASA DE NIEVE (modelo 3D de la carpeta MUNDOS): cabaña de madera con tejado nevado sobre su propia base de nieve.
+  // Medidas del modelo (altura 1): cuerpo 1,27 de ancho (x) × 1,45 de fondo (z), centrado en (−0,015, −0,125); puerta en +z.
+  // Se escala para que su ancho sea el de la casa que sustituye y conserva un bloque de colisión con la forma del cuerpo.
+  // Devuelve undefined si el modelo no está cargado (se construye la casa de antes) y null si no cabe.
+  const snowHouse = (cx, cz, ry, w, d) => {
+    const H = w / 1.27, bw = 1.27 * H, bd = 1.45 * H;
+    const [ox, oz] = rot(0, 0, ry, -0.015 * H, -0.125 * H), bx = cx + ox, bz = cz + oz;
+    if (!propModel('casa_nieve')) return undefined;
+    if (!canPlace(cx, cz, ry, w + 1, d + 1)) return null; // mismo hueco que la casa de antes (las aldeas no pierden casas)
+    const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => { const [x, z] = rot(bx, bz, ry, a * bw / 2, b * bd / 2); return terrainH(x, z); });
+    const g = corners.reduce((a, b) => a + b, 0) / 4;
+    const m = propModel('casa_nieve');
+    m.scale.setScalar(H); m.position.set(cx, g - 0.12, cz); m.rotation.y = ry;
+    m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    group.add(m);
+    const [e, f] = footprint(bx, bz, ry, bw * 0.92, bd * 0.92);
+    K.solid(bx - e, bx + e, g - 2, g + H * 0.72, bz - f, bz + f, 'building');
+    return { g, H: H * 0.6 };
   };
   const PRISM = (() => { const s = new THREE.Shape(); s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 1); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); g.translate(0, 0, -0.5); return g; })();
   const lantern = (x, z, col = 0xffb760) => {

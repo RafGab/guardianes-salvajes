@@ -3,6 +3,7 @@ import { terrainH, CFG } from './terrain.js';
 import { makeRng } from './utils.js';
 import { HEAL_ITEMS, PICKUP_SPAWN } from './skills/config.js';
 import { Save } from './save.js';
+import { propModel } from './props.js';
 
 // OBJETOS DE RECUPERACIÓN EN EL MAPA: bebidas energéticas y botiquines (normales y especiales por porcentaje).
 // Se recogen por proximidad y se guardan en la mochila. Si ese almacenamiento está lleno, el objeto se queda en el suelo.
@@ -44,7 +45,21 @@ function makeMesh(type) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  if (type === 'drink') {
+  // MODELOS 3D (carpeta MUNDOS): la poción mágica sustituye a la lata y el maletín BOTIQUIN a la caja con cruz.
+  // Los botiquines especiales conservan su color (brillo del maletín, anillo, haz y etiqueta con el porcentaje).
+  const model = propModel(type === 'drink' ? 'pocion' : 'botiquin');
+  if (model) {
+    const h = type === 'drink' ? 0.72 : 0.56;
+    model.scale.setScalar(h);
+    model.position.y = -h / 2; // centrado en el cuerpo, como las piezas de antes (el cuerpo flota y gira)
+    const special = type !== 'kit' && type !== 'drink';
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      if (special || type === 'drink') { o.material = o.material.clone(); o.material.emissive = col.clone(); o.material.emissiveIntensity = special ? 0.32 : 0.12; }
+    });
+    body.add(model);
+  } else if (type === 'drink') {
     // lata de bebida energética: cuerpo de color, tapas metálicas y un rayo pintado
     const can = new THREE.Mesh(g.can, new THREE.MeshStandardMaterial({ color: col, roughness: 0.3, metalness: 0.4, emissive: col, emissiveIntensity: 0.35 }));
     can.castShadow = true;
@@ -55,7 +70,7 @@ function makeMesh(type) {
     body.add(bolt);
     const bolt2 = bolt.clone(); bolt2.position.z = -0.205; body.add(bolt2);
   } else {
-    // maletín de botiquín: el normal es blanco con cruz roja; los especiales, de su color con cruz blanca
+    // maletín de botiquín de reserva (si el modelo aún no ha cargado): blanco con cruz roja; los especiales, de su color
     const special = type !== 'kit';
     const boxMat = special ? new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, emissive: col, emissiveIntensity: 0.45 }) : g.white;
     const box = new THREE.Mesh(g.box, boxMat);
@@ -69,7 +84,9 @@ function makeMesh(type) {
     const handle = new THREE.Mesh(g.handle, g.metal);
     handle.position.y = 0.25;
     body.add(handle);
-    if (special) {
+  }
+  {
+    if (type !== 'drink' && type !== 'kit') {
       // etiqueta con el porcentaje sobre el maletín
       const c = document.createElement('canvas'); c.width = 128; c.height = 64;
       const x = c.getContext('2d');

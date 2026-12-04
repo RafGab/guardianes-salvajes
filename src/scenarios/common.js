@@ -94,6 +94,7 @@ export function makeDescriptor(K, scene, o) {
     mapView: o.mapView || { cx: 0, cz: -15, half: 105 },
     water: o.water || { mode: 'none' }, allowObstacles: o.allowObstacles !== false, windCover: !!o.windCover, coverKind: o.coverKind,
     windAmp: o.windAmp ?? 1, hazard: o.hazard || o.id,
+    noDecor: o.noDecor || null, // zonas donde no van los cristales ni la torre de fantasía (monumentos, aldeas…)
     // arena por defecto para el combate final contra el jefe: un poco antes del refugio,
     // sobre la ruta ya recorrida (los escenarios evitan poner sólidos cerca de SAFE/START)
     bossArena: (() => {

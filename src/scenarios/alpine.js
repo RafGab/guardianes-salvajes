@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { unitIco, unitCone, unitBox, M4 } from '../kit.js';
 import { makeRng } from '../utils.js';
+import { propModel } from '../props.js';
 import { shapeTerrain, buildFantasy, drawVillagePaths, reserved, linkDist } from './nivoria_fantasy.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
@@ -68,11 +69,27 @@ export function build(K, { scene }) {
     const g = terrainH(x, z);
     const hw = rr(8, 10), hd = rr(6, 8), hc = rng.pick([0x6b4428, 0x7a4e2c, 0x5e3a22]); // madera oscura de chalé
     const fdx = -nx, fdz = -nz, facing = Math.atan2(fdx, fdz); // la puerta mira a la carretera
-    K.house({ x, z, w: hw, d: hd, h: 3.4, color: hc, roofColor: 0x3f4854, roof: 'gable', facing, chimney: true, base: g, cand: 'chalets' });
-    chalets.push({ x, z, w: hw, d: hd, g, h: 3.4 });
-    const px = x + fdx * (Math.max(hw, hd) / 2 + 1.6), pz = z + fdz * (Math.max(hw, hd) / 2 + 1.6);
-    K.box(px, g, pz, 3.2, 0.5, 3.2, 0x9a7048, { tag: 'porch' });
-    K.cand('balcony', px, g + 0.52, pz, { zone: 'chalets' });
+    // CASA DE NIEVE (modelo 3D de la carpeta MUNDOS) en lugar del chalé de cajas: cuerpo 1,27 × 1,45 de su altura,
+    // puerta (+z del modelo) hacia la carretera, sobre su base de nieve y con un bloque de colisión con la forma del cuerpo
+    const SH = propModel('casa_nieve');
+    if (SH) {
+      const H = hw / 1.27, bw = 1.27 * H, bd = 1.45 * H, c = Math.cos(facing), sn = Math.sin(facing);
+      const ox = -0.015 * H, oz = -0.125 * H, bx = x + c * ox + sn * oz, bz = z - sn * ox + c * oz;
+      SH.scale.setScalar(H); SH.position.set(x, g - 0.12, z); SH.rotation.y = facing;
+      SH.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      scene.add(SH);
+      const e = (Math.abs(c) * bw + Math.abs(sn) * bd) * 0.46, f = (Math.abs(sn) * bw + Math.abs(c) * bd) * 0.46;
+      K.solid(bx - e, bx + e, g - 2, g + H * 0.72, bz - f, bz + f, 'building');
+      K.buildings.push({ x: bx, z: bz, w: e * 2, d: f * 2, h: H * 0.6, roofY: g + H * 0.6, kind: 'chalets', solid: null });
+      const front = 0.6 * H + 1.2, px = bx + fdx * front, pz = bz + fdz * front;
+      K.cand('balcony', px, terrainH(px, pz) + 0.02, pz, { zone: 'chalets' });
+    } else {
+      K.house({ x, z, w: hw, d: hd, h: 3.4, color: hc, roofColor: 0x3f4854, roof: 'gable', facing, chimney: true, base: g, cand: 'chalets' });
+      chalets.push({ x, z, w: hw, d: hd, g, h: 3.4 });
+      const px = x + fdx * (Math.max(hw, hd) / 2 + 1.6), pz = z + fdz * (Math.max(hw, hd) / 2 + 1.6);
+      K.box(px, g, pz, 3.2, 0.5, 3.2, 0x9a7048, { tag: 'porch' });
+      K.cand('balcony', px, g + 0.52, pz, { zone: 'chalets' });
+    }
     const sx = x + fdx * 8 + tx * rr(-2, 2), sz = z + fdz * 8 + tz * rr(-2, 2);
     K.cand('street', sx, terrainH(sx, sz), sz, { zone: 'chalets', type: 'ground' });
   }
@@ -242,6 +259,7 @@ export function build(K, { scene }) {
   buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }); // reino de hielo: auroras, árbol, castillo, puente, aldeas, flora
 
   return makeDescriptor(K, scene, {
+    noDecor: (x, z) => reserved(x, z) || pathDist(x, z, ROAD).d < 9 || onLake(x, z, 6), // cristales y torre: fuera de aldeas, monumentos, carretera y lago
     id: 'ice', look, paint, refugeStyle: 'nivoria', groundDetail: 'snow', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 1.6,
     extra: { warmSpots: warm, lake: LAKE },
   });

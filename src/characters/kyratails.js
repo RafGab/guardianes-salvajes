@@ -311,7 +311,10 @@ export function upgradeKyraTails(hero) {
       body.air = air;
       // PATINAJE (velocidad de Kyra): las colas se abren hacia el lado contrario de cada empuje para equilibrarla
       const sk = Math.min(1, hero.skate || 0);
-      if (sk > 0.05) { drive.b += Math.sin(t * 4.2) * 0.22 * sk; drive.a += 0.08 * sk; }
+      const sf = Math.min(1, hero.surf || 0);
+      if (sk > 0.05) { drive.b += Math.sin(t * 4.2) * 0.22 * sk * (1 - sf); drive.a += 0.08 * sk * (1 - sf); }
+      // SURF (Tobogán Arcoíris): colas estiradas hacia atrás, casi horizontales, que solo ceden con la inercia de los giros
+      if (sf > 0.01) { drive.a = THREE.MathUtils.lerp(drive.a, -0.24 + (air ? 0.08 : 0), sf); drive.run = THREE.MathUtils.lerp(drive.run, 1, sf); }
       for (const T of tails) tailPhysics(T, dt, t, fx, drive);
       // posiciones en el mundo de los huesos y las puntas (para las partículas)
       root.updateMatrixWorld(true);

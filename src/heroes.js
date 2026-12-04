@@ -1524,6 +1524,8 @@ class GLBHero {
       // patinaje (velocidad de la Zorra Ártica): zancadas más largas y lentas, se desliza entre impulso e impulso
       if (this.skate > 0 && (name === 'run' || name === 'walk' || name === 'sprint')) sp *= 1 - 0.8 * this.skate;
       this.skate = Math.max(0, (this.skate || 0) - dt * 2.5);
+      // SURF (Tobogán Arcoíris de Kyra): sobre la tabla no da zancadas; la postura de surf la pone la habilidad
+      if (this.surf > 0.5 && C.idle && (name === 'run' || name === 'walk' || name === 'sprint' || name === 'jump' || name === 'fall' || name === 'land')) { name = 'idle'; sp = 1; }
       this.play(name, fade, sp);
       // los huesos que movió una habilidad vuelven a su reposo antes de animar (así no se acumulan giros)
       for (const bn of this._touched) { bn.quaternion.copy(bn.userData.q0); bn.scale.copy(bn.userData.s0); }

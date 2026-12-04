@@ -7,6 +7,7 @@ import { createSky, createWater, createRain, Ripples, createBirds } from './env.
 import { carGeometry } from './bodies.js';
 import { IS_TOUCH } from './platform.js';
 import { SCENARIOS } from './scenarios/index.js';
+import { placeFantasyDecor } from './fantasydecor.js';
 import { generateRescues, computeReach } from './spawn.js';
 import { toonMat, cartoonLook } from './toon.js';
 import { createBackdrop } from './backdrop.js';
@@ -17,11 +18,14 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   const mobile = IS_TOUCH;
   const K = createKit({ scene, seed: def.seed || 555, mobile });
   const sc = def.build(K, { scene, quality, mobile });
+  let decorOk = placeFantasyDecor(K, sc, scenario, scene); // cristales mágicos y torre de fantasía con los colores de cada mundo
   const look = cartoonLook(sc.look, scenario); // paleta viva común a todos los escenarios (toon.js)
   sc.look = look;
   const wcfg = sc.water || { mode: 'none' };
   const hasWater = wcfg.mode !== 'none';
   const W = { time: 0, waterY: hasWater ? wcfg.base : -50, quality, scenario, hasWater, look, fogBase: look.fogD, sc, K, duration: 360, mobile, missionT: 0 };
+  // si el mundo se construyó antes de cargar los modelos (el del título), los cristales y la torre se colocan al empezar
+  W.ensureDecor = () => { if (!decorOk) decorOk = placeFantasyDecor(K, sc, scenario, scene); };
   const rng = makeRng(555);
   W.rng = rng;
 

@@ -23,19 +23,27 @@ const FILES = {
   // versiones ligeras (menos polígonos) para repartir muchas copias instanciadas por Cenizara
   // roca de la Transformación en Roca de Jaglion (modelo de Tripo aligerado, con sus texturas PBR)
   roca: 'props/roca.glb',
-  // hacha de Kyra (modelo 3D hacha.glb, se monta en su mano: weapons/models.js)
+  // hacha de Kyra (modelo 3D hacha.glb = HACHA_WHITEFOX de la carpeta ARMAS, se monta en su mano: weapons/models.js)
   hacha: 'props/hacha.glb',
   // martillo de Kairo (modelo 3D martillo.glb, carpeta ARMAS: MARTILLO_KOMODO; se monta en su mano: weapons/models.js)
   martillo: 'props/martillo.glb',
+  // guadaña de Dona (lince) y báculo de Voya (carpeta ARMAS: DALLE_BOBCAT y BACULO_VOYA; se montan en su mano: weapons/models.js)
+  guadana: 'props/guadana.glb', baculo: 'props/baculo.glb',
+  // objetos de recuperación del mapa (carpeta MUNDOS: BOTIQUIN y MAGIC_POTION_BOTTLE): botiquines y poción (+20)
+  botiquin: 'props/botiquin.glb', pocion: 'props/pocion.glb',
+  // en todos los mundos (carpeta MUNDOS): torre de fantasía y cristales mágicos, teñidos con la paleta de cada mundo
+  torre: 'props/torre.glb', cristal_mundos: 'props/cristal_mundos.glb',
   arbolseco_lo: 'props/arbolseco_lo.glb', arbolfuego_lo: 'props/arbolfuego_lo.glb', cristal_lo: 'props/cristal_lo.glb', rocas_lo: 'props/rocas_lo.glb',
 };
 
 // modelos que NO son objetos del escenario (piezas de personajes, armas y efectos): la Aurora no los congela aparte
-const NOT_FROSTABLE = new Set(['soldado', 'hacha', 'martillo', 'roca']);
+const NOT_FROSTABLE = new Set(['soldado', 'hacha', 'martillo', 'guadana', 'baculo', 'botiquin', 'pocion', 'roca']);
 
 // MODELOS POR MUNDO (enemigos y árboles nuevos): solo se descargan al entrar en su mundo, no en el arranque
-const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jefe_lava: 'props/jefe_lava.glb', jefe_orco: 'props/jefe_orco.glb', arbol_otono: 'props/arbol_otono.glb' };
-const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti'], fire: ['jefe_lava', 'arbol_otono'], rockslide: ['jefe_orco'], quake: ['jefe_orco'] };
+const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jefe_lava: 'props/jefe_lava.glb', jefe_orco: 'props/jefe_orco.glb', arbol_otono: 'props/arbol_otono.glb',
+  // Glacier (Nivoria): casa de nieve (CASA DE NIEVE, sus 256 piezas unidas en una), puente de piedra helada e isla de hielo
+  casa_nieve: 'props/casa_nieve.glb', puente_hielo: 'props/puente_hielo.glb', isla_hielo: 'props/isla_hielo.glb' };
+const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo'], fire: ['jefe_lava', 'arbol_otono'], rockslide: ['jefe_orco'], quake: ['jefe_orco'] };
 export function preloadWorldProps(id) { return Promise.all((WORLD_PROPS[id] || []).map((n) => loadGLB(modelUrl(LAZY[n])).catch(() => null))); }
 // Modelo CON ESQUELETO (jefes de Tripo): se clona con sus huesos para que cada copia se pueda animar por separado
 export function propModelRig(name) {
