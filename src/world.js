@@ -26,7 +26,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   const hasWater = wcfg.mode !== 'none';
   const W = { time: 0, waterY: hasWater ? wcfg.base : -50, quality, scenario, hasWater, look, fogBase: look.fogD, sc, K, duration: 360, mobile, missionT: 0 };
   // si el mundo se construyó antes de cargar los modelos (el del título), los cristales y la torre se colocan al empezar
-  W.ensureDecor = () => { if (!decorOk) decorOk = placeFantasyDecor(K, sc, scenario, scene); };
+  W.ensureDecor = () => { if (!decorOk) decorOk = placeFantasyDecor(K, sc, scenario, scene); if (sc.ensureDecor) sc.ensureDecor(); };
   const rng = makeRng(555);
   W.rng = rng;
 
@@ -524,7 +524,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
     W.time = t;
     W.missionT = missionT;
     W.backdrop.update(dt, camPos);
-    if (sc.tick) sc.tick(dt, t, camPos, playerPos);
+    if (sc.tick) sc.tick(dt, t, camPos, playerPos, W);
     W.waterY = hasWater ? W.levelAt(missionT) + Math.sin(t * 0.7) * 0.02 : -50;
     const wu = water.uniforms;
     wu.uTime.value = t;

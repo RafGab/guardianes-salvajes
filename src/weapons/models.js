@@ -487,7 +487,9 @@ function axeGLB(L) {
    · VOYA — BÁCULO (BACULO_VOYA): asta dorada recta con la esfera de cristal y sus anillos de Saturno arriba.
    Si el modelo aún no ha cargado se usa el arma de antes.
    ====================================================================== */
-const GUADANA = { pommel: [-0.36, 0.06, 0.09], head: [-0.12, 0.88, -0.05], grip: [-0.3, 0.27, 0.05], tb: [0.02, 0.84, -0.05], tt: [0.3, 0.16, 0], size: 1.25 };
+// tamaño 0,92 (antes 1,25): la guadaña ocupaba 1,45 m frente a los 1,65 m de Dona y la hoja le cruzaba la cara;
+// ahora mide ≈1,05 m, sigue imponente y la hoja queda por encima del hombro, sin tocar la cabeza
+const GUADANA = { pommel: [-0.36, 0.06, 0.09], head: [-0.12, 0.88, -0.05], grip: [-0.3, 0.27, 0.05], tb: [0.02, 0.84, -0.05], tt: [0.3, 0.16, 0], size: 0.92 };
 const BACULO = { pommel: [0, 0.02, 0], head: [0, 0.8, 0], grip: [0, 0.36, 0], tb: [0, 0.68, 0], tt: [0, 0.98, 0], size: 1.6 };
 function glbWeapon(model, P, name, color, color2, fallback) {
   const src = propModel(model);
@@ -940,7 +942,7 @@ export const WEAPONS = {
   kyra:   { id: 'axe',       name: 'Hacha',         build: () => axeGLB(0.9),       hand: 'L', restDir: [0, -0.15, 1], restSide: [0, 1, 0], axisX: 1, guard: { x: -0.25, y: 0.1, f: -1.05, w: 0, r: 1.4 }, defense: { x: -1.0, y: 0.7, f: -1.3, w: 0.3 }, dir: [0, 1, 0.35], face: [0, 0, 1], color: 0x6ab0ff, color2: 0xc06aff },
   kairo:  { id: 'hammer',    name: 'Martillo',      build: () => hammerGLB(1.15),   hand: 'R', restDir: [-1, 0.15, 0.6], axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.9, y: 0.7, f: -1.25, w: 0.3 }, dir: [0, 1, 0.45], face: [1, 0, 0], color: 0x3aff6a, color2: 0xffc040 },
   ambar:  { id: 'disc',      name: 'Dos discos',    build: () => disc(0.36),     hand: 'R', dual: true, lightOnThrow: true, holdBy: 'wing', wingAt: 0.3, wingOffset: [0.025, 0, 0.04], axisX: 1, upperScale: 0.2, gripOffset: [0.1, 0, 0], guard: { x: 0.25, y: 0.3, f: 0.15, w: 0 }, defense: { x: 0.7, y: 1.1, f: 0.7, w: 0.2 }, dir: [0, 1, 0], face: [1, 0, 0], color: 0xff3a1a, color2: 0xffc020 },
-  lira:   { id: 'scythe',    name: 'Guadaña',       build: () => glbWeapon('guadana', GUADANA, 'guadana', 0x3a9aff, 0xbfeeff, () => scythe(1.15)),   hand: 'R', restDir: [-0.7, 1, 0.25], axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.95, y: 0.75, f: -1.2, w: 0.3 }, dir: [0, 1, 0.12], face: [-1, 0, 0], color: 0x3a9aff, color2: 0xbfeeff },
+  lira:   { id: 'scythe',    name: 'Guadaña',       build: () => glbWeapon('guadana', GUADANA, 'guadana', 0x3a9aff, 0xbfeeff, () => scythe(1.15)),   hand: 'R', backUp: -0.16, restDir: [-1.1, 1, 0.4], axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.95, y: 0.75, f: -1.2, w: 0.3 }, dir: [0, 1, 0.12], face: [-1, 0, 0], color: 0x3a9aff, color2: 0xbfeeff },
   nilo:   { id: 'boomerang', name: 'Bumerán',       build: () => boomerang(0.62), hand: 'L', axisX: 1, guard: { x: -0.3, y: 0.1, f: -0.8, w: 0 }, defense: { x: -1.0, y: 0.6, f: -1.2, w: 0.3 }, dir: [0, 1, 0.5], face: [1, 0, 0], color: 0x3ad8ff, color2: 0xff3a2a },
   halley: { id: 'spear',     name: 'Lanza morada',  build: () => spear(0.88),    hand: 'R', restDir: [-0.7, 1, 0.3], axisX: 1, guard: { x: -0.2, y: 0.05, f: -1.1, w: 0 }, defense: { x: -0.95, y: 0.75, f: -1.2, w: 0.3 }, dir: [0, 1, 0.2], face: [1, 0, 0], color: 0xb050ff, color2: 0xe8c0ff },
   voya:   { id: 'saturnstaff', name: 'Cetro de Saturno', build: () => glbWeapon('baculo', BACULO, 'cetro', 0x6aa8ff, 0xffe2a8, () => saturnStaff(1.3)), hand: 'R', restDir: [-0.8, 1, 0.3], axisX: 1, guard: { x: -0.2, y: 0.1, f: -1.0, w: 0 }, defense: { x: -0.95, y: 0.75, f: -1.2, w: 0.3 }, dir: [0, 1, 0.12], face: [1, 0, 0], color: 0x6aa8ff, color2: 0xffe2a8 },

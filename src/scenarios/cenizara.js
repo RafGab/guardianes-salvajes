@@ -3,6 +3,7 @@ import { propAt } from '../props.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { lavaMaterial } from './cenizara_rt.js';
 import { createCenizaraFX } from './cenizara_fx.js';
+import { decorLava } from './mundos_decor.js';
 
 /* ======================================================================
    NIVEL 3 · CENIZARA — el volcán de fuego y la ciudad arrasada
@@ -1028,6 +1029,8 @@ export function build(K, { scene }) {
 
   extra.eruption = { x: VOLC.x, y: VOLC.lake, z: VOLC.z, r: VOLC.crater - 1.5, mobile: K.mobile };
   // el héroe aparece en el portal de rescate (game.js) mirando al volcán en erupción
+  // piezas de MUNDO LAVA: plataformas rituales de runas y fortalezas de agujas, fuera del recorrido (solo decorado)
+  const deco = decorLava(K, scene, { volc: VOLC });
   const desc = makeDescriptor(K, scene, {
     id: 'fire', look, paint, refugeStyle: 'camp', mapView: { cx: 0, cz: -8, half: 112 }, windAmp: 1.1, hazard: 'fire',
     extra: {
@@ -1038,7 +1041,7 @@ export function build(K, { scene }) {
       roadPts: ROAD,
       noSpawn: (x, z) => lavaNear(x, z, 0.6) || Math.hypot(x - 46, z - 33.2) < 4.2,
       campfire: { collectibles: coll, secrets, caves, logs: [] },
-      cenizara: extra,
+      cenizara: extra, tick: deco.tick,
     },
   });
   return desc;

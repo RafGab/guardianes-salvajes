@@ -1,5 +1,6 @@
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { createDesertFX } from './desert_fx.js';
+import { decorArena } from './mundos_decor.js';
 
 export const seed = 6606;
 
@@ -159,10 +160,14 @@ export function build(K, { scene }) {
   }
   createDesertFX(scene, K, { OASIS, TRACK, RIVERS, free, pathDist, rng, houses: pts });
 
+  // piezas de MUNDO ARENA: templo y patio en ruinas, palmeras del oasis, barca varada y el muro del haboob en el horizonte
+  const clearSand = (x, z) => free(x, z) && pathDist(x, z, TRACK).d > 9 && RIVERS.every((R) => pathDist(x, z, R.pts).d > 9) && pts.every((p) => Math.hypot(p[0] - x, p[1] - z) > 14);
+  const deco = decorArena(K, scene, { OASIS, clear: clearSand });
+
   return makeDescriptor(K, scene, {
     id: 'sandstorm', look, paint, refugeStyle: 'oasis', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 2.2, windCover: true, coverKind: 'sand',
     extra: {
-      shadeSpots: shade,
+      shadeSpots: shade, tick: deco.tick,
       slowAt: (x, z) => 0.78 + 0.22 * (1 - smoothstep(4.5, 6.5, terrainH(x, z))),
     },
   });

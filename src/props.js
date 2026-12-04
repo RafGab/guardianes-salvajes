@@ -45,8 +45,13 @@ const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jef
   casa_nieve: 'props/casa_nieve.glb', puente_hielo: 'props/puente_hielo.glb', isla_hielo: 'props/isla_hielo.glb',
   // Apocalia (carpeta SOLDADOS): ALIEN (ALLIEN.glb) y MONSTRUO con esqueleto propio, JEFE APOCALIA (esqueleto de Tripo)
   // y el OJO MÁGICO (carpeta MUNDOS)
-  alien: 'props/alien.glb', monstruo: 'props/monstruo.glb', jefe_apocalia: 'props/jefe_apocalia.glb', ojo: 'props/ojo.glb' };
-const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo'], fire: ['jefe_lava', 'arbol_otono'], rockslide: ['jefe_orco'], quake: ['jefe_orco'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo'] };
+  alien: 'props/alien.glb', monstruo: 'props/monstruo.glb', jefe_apocalia: 'props/jefe_apocalia.glb', ojo: 'props/ojo.glb',
+  // PIEZAS DE LAS MAQUETAS DE MUNDO (carpeta MUNDOS: MUNDO AGUA, MUNDO ARENA, MUNDO LAVA, MUNDO CAMP FIRE y CORAL_AGUA):
+  // cada maqueta se separó en piezas con nombre dentro de un solo GLB (texturas compartidas); se usan con propPiece()
+  mundo_agua: 'props/mundos/mundo_agua.glb', coral_agua: 'props/mundos/coral_agua.glb', mundo_arena: 'props/mundos/mundo_arena.glb',
+  mundo_lava: 'props/mundos/mundo_lava.glb', mundo_campfire: 'props/mundos/mundo_campfire.glb' };
+const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo'], fire: ['jefe_lava', 'arbol_otono', 'mundo_lava'],
+  flood: ['mundo_agua', 'coral_agua'], sandstorm: ['mundo_arena'], campfire: ['mundo_campfire'], rockslide: ['jefe_orco'], quake: ['jefe_orco'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo'] };
 // cargas propias de un mundo además de sus modelos (p. ej. el modelo y el relieve de la isla de Apocalia): las registra
 // el propio escenario al importarse
 const WORLD_LOADERS = {};
@@ -89,6 +94,19 @@ export function propModel(name) {
   prepareMeshes(root);
   root.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
   if (!NOT_FROSTABLE.has(name)) root.userData.frostable = name; // la Aurora Polar puede congelarlo
+  return root;
+}
+
+// Una PIEZA con nombre de un GLB de varias piezas (maquetas de MUNDOS): normalizada como propModel (altura 1, pies en
+// y=0, centrada) o null si el modelo no se cargó o no tiene esa pieza. Son decorado: la Aurora no las congela.
+export function propPiece(name, piece) {
+  const g = cachedGLB(modelUrl(FILES[name] || LAZY[name]));
+  const src = g && g.scene.getObjectByName(piece);
+  if (!src) return null;
+  const c = src.clone(true); // conserva la transformación del nodo (la descuantización de la malla)
+  const { root } = normalizeModel(c);
+  prepareMeshes(root);
+  root.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
   return root;
 }
 

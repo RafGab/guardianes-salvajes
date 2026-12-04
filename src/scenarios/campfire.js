@@ -1,4 +1,5 @@
 import { paintedCar, propModel } from '../props.js';
+import { decorCampfire } from './mundos_decor.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, gauss, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
 /* ======================================================================
@@ -517,6 +518,16 @@ export function build(K, { scene }) {
     m.rotation.y = c.ry;
     scene.add(m);
   }
+  // piezas de MUNDO CAMP FIRE: cabañas, pagoda, santuario y árboles de la maqueta en claros libres del bosque
+  // (lejos de la carretera, el río, el lago, el pueblo, la cueva, el túnel, el barranco, los senderos y los coleccionables)
+  const inBox = (x, z, b, m) => x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m;
+  const clearCamp = (x, z) => pathDist(x, z, ROAD).d > 12 && pathDist(x, z, RIVER).d > 12 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 9
+    && !inBox(x, z, TOWN, 10) && !inBox(x, z, CAVE, 14) && !inBox(x, z, { x0: TUN.x0, x1: TUN.x1, z0: TUN.z - 8, z1: TUN.z + 8 }, 8)
+    && !inBox(x, z, { x0: RAV.x0, x1: RAV.x1, z0: RAV.z - RAV.half, z1: RAV.z + RAV.half }, 10)
+    && [TRAIL_W, TRAIL_F, TRAIL_E].every((T) => pathDist(x, z, T).d > 8) && Math.hypot(x - SEQ.x, z - SEQ.z) > 14
+    && coll.every((c) => Math.hypot(c.x - x, c.z - z) > 8) && burnCenters.every(([bx, bz]) => Math.hypot(bx - x, bz - z) > 10);
+  decorCampfire(K, scene, { clear: clearCamp });
+
   return makeDescriptor(K, scene, {
     id: 'campfire', look, paint, refugeStyle: 'camp', mapView: { cx: 0, cz: 0, half: 112 }, windAmp: 1.2, hazard: 'fire', allowObstacles: false,
     water: { mode: 'rise', base: WATER_Y, max: WATER_Y, pow: 1, amp: 0.7, colors: { shallow: 0x46b4d0, deep: 0x15607a, mud: 0x6aa090 } },

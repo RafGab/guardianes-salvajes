@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildCity, paintRiver } from '../city.js';
 import { terrainH } from '../terrain.js';
+import { decorAgua } from './mundos_decor.js';
 import { smoothstep, clamp } from '../utils.js';
 import { boatGeometry, busGeometry, raftGeometry, crateGeometry, barrelGeometry, logGeometry } from '../bodies.js';
 
@@ -65,6 +66,11 @@ export function build(K, { scene, quality }) {
     if (rng.chance(0.5)) K.site('road', t, line + randIn(-3, 3), 0); else K.site('road', line + randIn(-3, 3), t, Math.PI / 2);
   }
 
+  // piezas de MUNDO AGUA y CORAL_AGUA (corales, medusas, ballena, ciudad hundida y la ola del tsunami): solo decorado
+  K.allSolids = [...city.solids, ...K.solids];
+  const deco = decorAgua(K, scene, { riverX: 80, bridgesZ: [-30, 30] });
+  delete K.allSolids;
+
   const paint = () => {
     const gr = city.paint();
     paintRiver(gr.canvas, gr.tex);
@@ -76,7 +82,7 @@ export function build(K, { scene, quality }) {
     facade: city.facade, safeObj: city.safeObj, signs: city.signs, cands: K.cands, sites: K.sites, paint,
     terrainTint: true, bounds: 112, mapView: { cx: 5, cz: -15, half: 105 }, bossArena: { x: 5, z: -15, r: 14 },
     water: { mode: 'rise', base: 0.1, max: 6.2, surgeAt: 120, surge: 1.25, colors: { shallow: 0x4b8f8a, deep: 0x0f3a4a, mud: 0x6f6a4a }, amp: 1 },
-    allowObstacles: true, windCover: false, hazard: 'flood',
+    allowObstacles: true, windCover: false, hazard: 'flood', tick: deco.tick, ensureDecor: deco.ensure,
     flowAt(x, z, W, out) {
       const inCity = Math.abs(x) < 72 && Math.abs(z) < 72;
       let fx = 0, fz = 0;
