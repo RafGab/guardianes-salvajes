@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIND } from './wind.js';
 import { makeRng } from './utils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -16,7 +17,7 @@ const THEMES = {
   hurricane: { shape: 'round', col: [0x3a9f9c, 0x66bfc2, 0xa6e0e4], cloud: 0xeaf6ff },
   sandstorm: { shape: 'dune',  col: [0xd8a042, 0xe9c476, 0xf4dcaa], cloud: 0xfff2d6 },
   ice:       { shape: 'peak',  col: [0x86b8e0, 0xb4d6f0, 0xe2f1fb], cloud: 0xdde6f0 }, // Nivoria: cordilleras facetadas (iceRange)
-  extreme:   { shape: 'cone',  col: [0x2e2220, 0x4a302a, 0x6a4232], cloud: 0x5a4440, glow: true }, // Apocalia: montañas fracturadas bajo nubes de humo y ceniza
+  extreme:   { shape: 'cone',  col: [0x2a1e34, 0x3e2a4a, 0x5a3a5e], cloud: 0x5a3a5a, noHills: true }, // Apocalia: la isla flota sobre el abismo (sin colinas en el horizonte; solo nubes de ceniza)
 };
 
 // Capas: radio del anillo, nº de formas, tamaño base, factor de parallax (más lejos = sigue más a la cámara)
@@ -97,6 +98,7 @@ export function createBackdrop(scene, scenario, look) {
   const geo = new THREE.SphereGeometry(1, 20, 12);
   const sh = SHAPE[theme.shape] || SHAPE.round;
   LAYERS.forEach((L, li) => {
+    if (theme.noHills) return;
     if (scenario === 'ice') { const g = iceRange(L, li, rng, look); root.add(g); layers.push({ g, follow: L.follow }); return; }
     const g = new THREE.Group();
     const col = theme.col[li];
@@ -163,7 +165,7 @@ export function createBackdrop(scene, scenario, look) {
     update(dt, camPos) {
       for (const L of layers) L.g.position.set(camPos.x * L.follow, 0, camPos.z * L.follow);
       for (const c of clouds) {
-        c.position.x += c.userData.drift * dt;
+        c.position.x += c.userData.drift * dt * WIND.k;
         if (c.position.x - camPos.x * 0.94 > 700) c.position.x -= 1400;
       }
     },

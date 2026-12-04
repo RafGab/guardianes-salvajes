@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIND } from './wind.js';
 import { clamp, damp, dampAngle, smoothstep, TAU } from './utils.js';
 import { CFG, terrainH } from './city.js';
 import { HERO_SCALE, cameraFor } from './scale.js';
@@ -491,10 +492,14 @@ export class Player {
       pos.z += this.flow.z * dt;
     } else this.flow.set(0, 0, 0);
     // viento (tormenta de hielo)
-    if (this.env.wind && (this.env.wind.x || this.env.wind.z) && !this.rescueT) {
-      const wk = this.grounded ? 1 : 1.6;
+    if (this.env.wind && (this.env.wind.x || this.env.wind.z) && !this.rescueT && WIND.k > 0) {
+      const wk = (this.grounded ? 1 : 1.6) * WIND.k;
+      // (Apocalia, isla sobre el abismo: el viento empuja con las colisiones normales, así la barrera del borde lo detiene)
+      if (w.city && w.city.void) { this.moveAxis(this.env.wind.x * dt * wk, 0); this.moveAxis(0, this.env.wind.z * dt * wk); }
+      else {
       pos.x += this.env.wind.x * dt * wk;
       pos.z += this.env.wind.z * dt * wk;
+      }
     }
     // empuje de escombros
     w.pushAt(pos.x, pos.z, this.R, this.push);

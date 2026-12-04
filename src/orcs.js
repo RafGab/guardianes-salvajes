@@ -18,14 +18,18 @@ import { NPC_KINDS } from './skills/config.js';
 export const ORC_WORLDS = { sandstorm: 2, quake: 2, rockslide: 3, fire: 2, extreme: 3 };
 // JEFE DEL CAMPAMENTO con modelo propio en estos mundos: [modelo, altura (m) antes del tamaño de jefe ×1,25].
 // ESCALA: el jefe mide unos 1,8 m de pie (1,25 × tamaño de jefe 1,25 con su volumen), como los héroes más altos (Voya 1,85, Kairo 1,9): nunca más grande que ellos
-const ORC_BOSS = { fire: ['jefe_lava', 1.25], rockslide: ['jefe_orco', 1.25], quake: ['jefe_orco', 1.25] };
+const ORC_BOSS = { fire: ['jefe_lava', 1.25], rockslide: ['jefe_orco', 1.25], quake: ['jefe_orco', 1.25], extreme: ['jefe_apocalia', 1.25] };
+// SOLDADOS con modelo propio en algunos mundos (se alternan): Apocalia → alienígena (1,8 m, brazos en T) y monstruo (1,2 m encorvado, brazos ya caídos)
+const ORC_SOLDIERS = { extreme: [['alien', 1.8, { down: 0.9 }], ['monstruo', 1.2, { down: 0 }]] };
+let soldierN = 0;
+const orcModel = (id, boss) => boss ? ORC_BOSS[id] : ORC_SOLDIERS[id] ? ORC_SOLDIERS[id][soldierN++ % ORC_SOLDIERS[id].length] : null;
 const AGGRO = 11, LEASH = 26;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const SKIP = new Set(['tree', 'rail', 'fence', 'obstacle']);
 
 class Orc extends Soldier {
   constructor(combat, x, z, cat, home) {
-    super(combat, x, z, cat, { accent: 0xff4a3a, kind: cat === NPC_KINDS.orcoJefe ? 'bruto' : 'orco', glb: (cat === NPC_KINDS.orcoJefe && ORC_BOSS[combat.game.mission && combat.game.mission.id]) || 'soldado' });
+    super(combat, x, z, cat, { accent: 0xff4a3a, kind: cat === NPC_KINDS.orcoJefe ? 'bruto' : 'orco', glb: orcModel(combat.game.mission && combat.game.mission.id, cat === NPC_KINDS.orcoJefe) || 'soldado' });
     this.orc = true;
     this.home = home;
     this.aggro = false;
@@ -93,10 +97,14 @@ export function spawnOrcs(game) {
   if (!n) return;
   const S = CFG.START, tmp = [], camps = [];
   const victims = game.victims || [];
+  // mundos con campamentos fijos (Apocalia: plazas elegidas sobre el suelo alcanzable de la isla)
+  const fixed = w.city && w.city.orcCamps;
+  if (fixed) for (const c of fixed) if (camps.length < n && !victims.some((v) => v.root && Math.hypot(v.root.position.x - c.x, v.root.position.z - c.z) < 6)) camps.push(new THREE.Vector3(c.x, terrainH(c.x, c.z), c.z));
   for (let tries = 0; tries < 600 && camps.length < n; tries++) {
     const a = Math.random() * Math.PI * 2, r = rnd(24, 78);
     const x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r;
     if (Math.abs(x) > 100 || Math.abs(z) > 100) continue;
+    if (w.city && w.city.noSpawn && w.city.noSpawn(x, z)) continue;
     const th = terrainH(x, z);
     if (w.hasWater && th < w.waterY + 0.3) continue;
     let flat = true;

@@ -5,6 +5,7 @@
 // bajo el hielo. Todo usa su propio generador aleatorio y comprueba caminos, zonas de rescate y portal: no cambia la
 // jugabilidad. Los brillos son contenidos (poco resplandor) para no perder visibilidad.
 import * as THREE from 'three';
+import { WIND } from '../wind.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { unitBox, unitCyl, unitCone, unitIco, M4 } from '../kit.js';
 import { terrainH, smoothstep, lerp, pathDist } from './common.js';
@@ -690,7 +691,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
       #ifdef USE_INSTANCING
         ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.5;
       #endif
-      transformed.x += sin(uT * 1.4 + ph) * 0.06 * position.y; transformed.z += cos(uT * 1.1 + ph) * 0.04 * position.y;`); }; return mat; };
+      transformed.x += sin(uT * 1.4 + ph) * 0.06 * position.y * uWindK; transformed.z += cos(uT * 1.1 + ph) * 0.04 * position.y * uWindK;`).replace('uniform float uT;', 'uniform float uT;\nuniform float uWindK;'); sh.uniforms.uWindK = { get value() { return WIND.k; } }; }; return mat; };
     const grassMat = sway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.88, emissive: 0x0e3a5a, emissiveIntensity: 0.35 }));
     const flowerMat = sway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.9, emissive: 0x1a2a6a, emissiveIntensity: 0.3 }));
     // lugares: alrededor del árbol, rocas, lago, cristales y aldeas, en grupos pequeños

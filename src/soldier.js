@@ -84,7 +84,7 @@ export class Soldier {
     this.slot = Math.random() * TAU; // ángulo propio alrededor del objetivo: así no se amontonan
     this.color = color;
     this.rig = buildRig(color, accent);
-    if (glb) Array.isArray(glb) ? this.useModel(glb[0], glb[1]) : this.useModel(glb);
+    if (glb) Array.isArray(glb) ? this.useModel(glb[0], glb[1], glb[2]) : this.useModel(glb);
     this.group = new THREE.Group();
     this.group.add(this.rig.root);
     // anillo rojo bajo los pies: enemigo activo (y amarillo si está marcado)
@@ -188,7 +188,9 @@ export class Soldier {
   // h: altura del modelo (m) antes del tamaño de su categoría. Los modelos con ESQUELETO DE TRIPO (jefes) no son
   // estatuas: sus brazos bajan de la pose en T y sus brazos, piernas y cabeza siguen la misma animación del soldado
   // (andar, preparar y descargar el golpe, encogerse al recibirlo, caer y levantarse) hueso a hueso.
-  useModel(name, h = 1.4) {
+  // opts.down: cuánto bajan los brazos desde la pose del modelo (1,2 = pose en T; 0 = el modelo ya tiene los brazos caídos)
+  useModel(name, h = 1.4, opts = {}) {
+    this.mbDown = opts.down ?? 1.2;
     const rigM = propModelRig(name);
     let hasRig = false;
     if (rigM) rigM.traverse((o) => { if (o.isSkinnedMesh) hasRig = true; });
@@ -232,7 +234,7 @@ export class Soldier {
     const MB = this.mb, M = this.mbm, B = this.rig.B;
     for (const k in MB) MB[k].quaternion.copy(MB[k].userData.q0);
     this.glbM.updateMatrixWorld(true);
-    const DOWN = 1.2; // de la pose en T (brazos abiertos) a los brazos caídos junto al cuerpo
+    const DOWN = this.mbDown ?? 1.2; // de la pose en T (brazos abiertos) a los brazos caídos junto al cuerpo
     this.mbRot(M.uaL, 0, 0, 1, -DOWN); this.mbRot(M.uaR, 0, 0, 1, DOWN);
     this.glbM.updateMatrixWorld(true);
     this.mbRot(M.uaL, 1, 0, 0, B.sh[0].rotation.x); this.mbRot(M.uaR, 1, 0, 0, B.sh[1].rotation.x);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIND } from '../wind.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { terrainH } from './common.js';
 
@@ -230,6 +231,8 @@ export function createDesertFX(scene, K, { OASIS, TRACK, RIVERS, free, pathDist,
   }));
   sand.frustumCulled = false;
   sand.onBeforeRender = () => { su.uT.value = performance.now() / 1000; };
+  // (viento apagado: la arena arrastrada no se muestra; ver wind.js)
+  Object.defineProperty(sand, 'visible', { get: () => WIND.k > 0, set: () => {} });
   group.add(sand);
   return group;
 }

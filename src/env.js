@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { WIND } from './wind.js';
+const WIND_U = { get value() { return WIND.k; } };
 import { makeRng, TAU } from './utils.js';
 
 /* ------------------------------------------------------------------ */
@@ -194,6 +196,7 @@ export function createRain(scene, count = 3500) {
     uSpeed: { value: 30 },
     uLen: { value: 0.9 },
     uWind: { value: new THREE.Vector3(3.5, 0, 1.2) },
+    uWindK: WIND_U, // intensidad global del viento (wind.js)
     uAlpha: { value: 0.32 },
     uColor: { value: new THREE.Color(0.72, 0.8, 0.9) },
   };
@@ -204,6 +207,7 @@ export function createRain(scene, count = 3500) {
     vertexShader: /* glsl */ `
       uniform float uTime, uArea, uHeight, uSpeed, uLen;
       uniform vec3 uCam, uWind;
+      uniform float uWindK;
       attribute vec3 aSeed;
       attribute float aEnd;
       varying float vA;
@@ -213,7 +217,7 @@ export function createRain(scene, count = 3500) {
         p.x = mod(aSeed.x * uArea - c.x + uArea * 0.5, uArea) - uArea * 0.5 + c.x;
         p.z = mod(aSeed.z * uArea - c.z + uArea * 0.5, uArea) - uArea * 0.5 + c.z;
         p.y = mod(aSeed.y * uHeight - uTime * uSpeed * (0.85 + aSeed.x * 0.3), uHeight) + c.y - uHeight * 0.4;
-        vec3 dir = normalize(vec3(uWind.x, -uSpeed, uWind.z));
+        vec3 dir = normalize(vec3(uWind.x * uWindK, -uSpeed, uWind.z * uWindK));
         p -= dir * uLen * aEnd;
         vA = 1.0 - aEnd * 0.8;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);

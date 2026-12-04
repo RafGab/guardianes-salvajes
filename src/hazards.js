@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIND } from './wind.js';
 import { CrushHazard } from './crush.js';
 import { CFG, terrainH } from './terrain.js';
 import { clamp, damp, smoothstep, makeRng, TAU } from './utils.js';
@@ -647,7 +648,7 @@ class IceHazard {
       q.m.material.opacity = 0.26 * Math.sin(u * Math.PI) * (0.4 + 0.6 * gust);
     }
     // nieve arrastrada por el viento a ras de suelo
-    if (Math.random() < dt * 1.5) { const a = Math.random() * TAU, r = 2 + Math.random() * 10, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; fx.spray(x, terrainH(x, z) + 0.1, z, wx * 1.2, 0.3 + Math.random() * 0.5, wz * 1.2, 0.4); } // polvo de nieve suave a ras de suelo
+    if (WIND.k > 0 && Math.random() < dt * 1.5) { const a = Math.random() * TAU, r = 2 + Math.random() * 10, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; fx.spray(x, terrainH(x, z) + 0.1, z, wx * 1.2, 0.3 + Math.random() * 0.5, wz * 1.2, 0.4); } // polvo de nieve suave a ras de suelo
     // pequeños desprendimientos de nieve en las laderas cercanas
     this.slideT -= dt;
     if (this.slideT <= 0) {

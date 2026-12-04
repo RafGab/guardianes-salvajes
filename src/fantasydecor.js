@@ -23,7 +23,7 @@ const THEMES = {
   flood:     { glow: 0x20d8e8, glow2: 0x8af4ff, stone: 0x7a96a0, k: 0.55 }, // ciudad del agua: turquesa
   fire:      { glow: 0xff4a1a, glow2: 0xffa030, stone: 0x5a4642, k: 0.65 }, // volcán: rojo, naranja y ámbar; roca de basalto
   ice:       { glow: 0xbfe8ff, glow2: 0x7fc8ff, stone: 0xd8e6f4, k: 0.5, ice: true }, // glaciar: blanco translúcido y reflejos azules
-  extreme:   { glow: 0xa040ff, glow2: 0xd890ff, stone: 0x5a4a6a, k: 0.65 }, // mundo oscuro: violeta mágico
+  extreme:   { glow: 0xa040ff, glow2: 0xff8a2a, stone: 0x5a4a6a, k: 0.65 }, // Apocalia: violeta cósmico y naranja incandescente
 };
 
 // Material teñido: mezcla, según la saturación de cada píxel de la textura, entre la piedra (gris matizado) y la energía
@@ -114,8 +114,10 @@ export function placeFantasyDecor(K, sc, scenario, scene) {
 
   // TORRE DE FANTASÍA: una por mundo, como monumento en el borde del mapa (la piedra y la energía con el tono del mundo)
   if (propModel('torre')) {
-    const H = 15, r = 0.42 * H;
-    const p = spot(70, 104, r, 12) || spot(50, 108, r * 0.8, 10, 900, 0.7); // en laderas, la base se hunde un poco
+    // (Apocalia: sitio fijo y monumental, elegido sobre el suelo de la isla en tools/apocalia)
+    const DS = sc.decorSpots;
+    const H = DS ? DS.towerH || 15 : 15, r = 0.42 * H;
+    const p = DS ? (DS.tower ? [DS.tower.x, DS.tower.z] : null) : spot(70, 104, r, 12) || spot(50, 108, r * 0.8, 10, 900, 0.7); // en laderas, la base se hunde un poco
     if (p) {
       const [x, z] = p; let g = terrainH(x, z);
       for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; g = Math.min(g, terrainH(x + Math.cos(a) * r * 0.6, z + Math.sin(a) * r * 0.6)); }
@@ -126,15 +128,16 @@ export function placeFantasyDecor(K, sc, scenario, scene) {
       if (solids !== K.solids) solids.push(K.solids[K.solids.length - 1]); // (algunos mundos copian la lista de sólidos)
       placed.push({ x, z, r });
       // luz de la torre: un punto de color del mundo en su cúpula (una sola luz por mundo)
-      const L = new THREE.PointLight(th.glow, 6, 26, 2); L.position.set(x, g + H * 0.78, z); group.add(L);
+      const L = new THREE.PointLight(th.glow, DS ? 14 : 6, DS ? 40 : 26, 2); L.position.set(x, g + H * 0.78, z); group.add(L);
     }
   }
 
   // CRISTALES MÁGICOS: grupos de 2-3 cristales de tamaños y giros distintos, hundidos en el terreno
-  const clusters = 9;
+  const fixedC = sc.decorSpots && sc.decorSpots.crystals; // Apocalia: fuentes de energía en sitios fijos
+  const clusters = fixedC ? fixedC.length : 9;
   for (let c = 0; c < clusters; c++) {
-    const big = rr(1.6, 3.4);
-    const p = spot(46, 106, big * 0.6 + 0.6, 8);
+    const big = fixedC ? rr(2.2, 3.8) : rr(1.6, 3.4);
+    const p = fixedC ? [fixedC[c].x, fixedC[c].z] : spot(46, 106, big * 0.6 + 0.6, 8);
     if (!p) continue;
     const [cx, cz] = p;
     placed.push({ x: cx, z: cz, r: big * 0.6 + 0.6 });

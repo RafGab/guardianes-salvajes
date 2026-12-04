@@ -42,9 +42,19 @@ const NOT_FROSTABLE = new Set(['soldado', 'hacha', 'martillo', 'guadana', 'bacul
 // MODELOS POR MUNDO (enemigos y árboles nuevos): solo se descargan al entrar en su mundo, no en el arranque
 const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jefe_lava: 'props/jefe_lava.glb', jefe_orco: 'props/jefe_orco.glb', arbol_otono: 'props/arbol_otono.glb',
   // Glacier (Nivoria): casa de nieve (CASA DE NIEVE, sus 256 piezas unidas en una), puente de piedra helada e isla de hielo
-  casa_nieve: 'props/casa_nieve.glb', puente_hielo: 'props/puente_hielo.glb', isla_hielo: 'props/isla_hielo.glb' };
-const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo'], fire: ['jefe_lava', 'arbol_otono'], rockslide: ['jefe_orco'], quake: ['jefe_orco'] };
-export function preloadWorldProps(id) { return Promise.all((WORLD_PROPS[id] || []).map((n) => loadGLB(modelUrl(LAZY[n])).catch(() => null))); }
+  casa_nieve: 'props/casa_nieve.glb', puente_hielo: 'props/puente_hielo.glb', isla_hielo: 'props/isla_hielo.glb',
+  // Apocalia (carpeta SOLDADOS): ALIEN (ALLIEN.glb) y MONSTRUO con esqueleto propio, JEFE APOCALIA (esqueleto de Tripo)
+  // y el OJO MÁGICO (carpeta MUNDOS)
+  alien: 'props/alien.glb', monstruo: 'props/monstruo.glb', jefe_apocalia: 'props/jefe_apocalia.glb', ojo: 'props/ojo.glb' };
+const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo'], fire: ['jefe_lava', 'arbol_otono'], rockslide: ['jefe_orco'], quake: ['jefe_orco'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo'] };
+// cargas propias de un mundo además de sus modelos (p. ej. el modelo y el relieve de la isla de Apocalia): las registra
+// el propio escenario al importarse
+const WORLD_LOADERS = {};
+export function registerWorldLoader(id, fn) { WORLD_LOADERS[id] = fn; }
+export function preloadWorldProps(id) {
+  const extra = WORLD_LOADERS[id] ? [WORLD_LOADERS[id]().catch(() => null)] : [];
+  return Promise.all([...(WORLD_PROPS[id] || []).map((n) => loadGLB(modelUrl(LAZY[n])).catch(() => null)), ...extra]);
+}
 // Modelo CON ESQUELETO (jefes de Tripo): se clona con sus huesos para que cada copia se pueda animar por separado
 export function propModelRig(name) {
   const g = cachedGLB(modelUrl(FILES[name] || LAZY[name]));

@@ -901,7 +901,7 @@ export class BossBase {
   }
 
   syncTransform() {
-    const gy = this.groundY(this.pos.x, this.pos.z) + this.flyHeight;
+    const gy = this.groundY(this.pos.x, this.pos.z) + this.flyHeight - (this.riseY || 0); // riseY: entrada desde abajo (arena de Apocalia)
     this.model.root.position.set(this.pos.x, gy, this.pos.z);
     this.model.root.rotation.y = this.facing;
     // REACCIÓN AL IMPACTO (skills/impactfx.js): retrocede en la dirección del golpe y se echa hacia atrás un instante

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIND } from './wind.js';
 import { makeRng, clamp, damp, smoothstep, TAU } from './utils.js';
 import { CFG, terrainH } from './terrain.js';
 import { buildTerrain, bakeHeightMap } from './city.js';
@@ -59,13 +60,16 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
 
   /* ---------- terreno y estructuras ---------- */
   const ground = sc.paint();
-  buildTerrain(scene, ground.tex, { tint: !!sc.terrainTint, detail: sc.groundDetail });
+  const terrainMesh = buildTerrain(scene, ground.tex, { tint: !!sc.terrainTint, detail: sc.groundDetail });
+  // (Apocalia) el suelo visible es el propio modelo del mundo: el terreno solo da la física y el minimapa
+  if (sc.hideTerrain && terrainMesh) terrainMesh.visible = false;
   W.groundCanvas = ground.canvas;
   W.city = sc; // compatibilidad (minimapa)
   W.mapView = sc.mapView || { cx: 0, cz: -15, half: 95 };
 
   const treeTime = { value: 0 };
-  const windAmp = { value: sc.windAmp ?? 1 };
+  // (el valor que fijan mundo y peligros se guarda; el balanceo real se multiplica por la intensidad global del viento)
+  const windAmp = { raw: sc.windAmp ?? 1, get value() { return this.raw * WIND.k; }, set value(v) { this.raw = v; } };
   W.windAmp = windAmp;
   const mats = {
     flat: toonMat({ vertexColors: true }),
@@ -76,10 +80,11 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   if (sc.facade) mats.facade = toonMat({ map: sc.facade.map, emissiveMap: sc.facade.em, emissive: 0xffffff, emissiveIntensity: 1.6, vertexColors: true });
   mats.trees.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = treeTime;
+    shader.uniforms.uWindK = { get value() { return WIND.k; } }; // intensidad global del viento (wind.js)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uWindK;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        float kk = clamp((transformed.y - 2.5) / 8.0, 0.0, 1.0);
+        float kk = clamp((transformed.y - 2.5) / 8.0, 0.0, 1.0) * uWindK;
         transformed.x += sin(uTime * 1.5 + transformed.z * 0.15 + transformed.x * 0.1) * 0.16 * kk * kk;
         transformed.z += cos(uTime * 1.2 + transformed.x * 0.13) * 0.12 * kk * kk;`);
   };
@@ -519,6 +524,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
     W.time = t;
     W.missionT = missionT;
     W.backdrop.update(dt, camPos);
+    if (sc.tick) sc.tick(dt, t, camPos, playerPos);
     W.waterY = hasWater ? W.levelAt(missionT) + Math.sin(t * 0.7) * 0.02 : -50;
     const wu = water.uniforms;
     wu.uTime.value = t;
@@ -619,7 +625,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
     const fp = so.flag.geometry.attributes.position;
     for (let i = 0; i < fp.count; i++) {
       const x = fp.getX(i);
-      fp.setZ(i, Math.sin(x * 2.2 + t * 4) * 0.12 * (x + 1.3) / 2.6);
+      fp.setZ(i, Math.sin(x * 2.2 + t * 4) * 0.12 * (x + 1.3) / 2.6 * WIND.k); // la bandera ondea con el viento
     }
     fp.needsUpdate = true;
     W.ripples.update(dt);

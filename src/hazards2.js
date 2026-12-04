@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIND } from './wind.js';
 import { CFG, terrainH } from './terrain.js';
 import { clamp, damp, smoothstep, TAU } from './utils.js';
 import { HEALTH } from './skills/config.js';
@@ -75,7 +76,7 @@ export class HurricaneHazard {
     if (world.sun) world.sun.intensity = 0.7 + (this.inEye ? 1.4 : 0);
     // objetos voladores
     this.spawnT -= dt;
-    if (this.spawnT <= 0 && !this.inEye) {
+    if (this.spawnT <= 0 && !this.inEye && WIND.k > 0) {
       this.spawnT = rnd(1.6, 3.2) / (hz * (0.4 + s));
       if (this.debris.length < 16) {
         const dirx = Math.cos(ang), dirz = Math.sin(ang);
@@ -188,7 +189,7 @@ export class SandstormHazard {
     world.windAmp.value = 1 + s * 2;
     // matojos rodantes
     this.spawnT -= dt;
-    if (this.spawnT <= 0) {
+    if (this.spawnT <= 0 && WIND.k > 0) {
       this.spawnT = rnd(4, 8) / hz;
       if (this.weeds.length < 8) {
         const dirx = Math.cos(ang), dirz = Math.sin(ang);
@@ -231,7 +232,7 @@ export class SandstormHazard {
       }
     }
     // nubes de polvo a ras de suelo, lejos de la cámara (no delante de la vista)
-    if (Math.random() < dt * 12) { const a = rnd(0, Math.PI * 2), r = rnd(7, 20), x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r; if ((x - player.pos.x) * (ctx.camera.position.x - player.pos.x) + (z - player.pos.z) * (ctx.camera.position.z - player.pos.z) < 0) fx.dustPuff(x, 0.3 + terrainH(x, z), z, 1.8); }
+    if (WIND.k > 0 && Math.random() < dt * 12) { const a = rnd(0, Math.PI * 2), r = rnd(7, 20), x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r; if ((x - player.pos.x) * (ctx.camera.position.x - player.pos.x) + (z - player.pos.z) * (ctx.camera.position.z - player.pos.z) < 0) fx.dustPuff(x, 0.3 + terrainH(x, z), z, 1.8); }
     ctx.ui.setOverlay('dust', this.whiteout * 0.18); // velo de polvo en pantalla muy suave
   }
 

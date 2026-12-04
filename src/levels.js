@@ -75,10 +75,10 @@ export const LEVELS = [
     boss: 'fenrir', bossName: 'Fenrir', bossTitle: 'Hielo Eterno',
   },
   {
-    n: 9, id: 'extreme', scenario: 'extreme', icon: '☄️', kicker: 'MUNDO 9 · APOCALIA', name: 'Apocalia', place: 'Valle Titán: río, volcán lejano y ciudad en ladera', color: '#212121', d: 10,
-    desc: 'Todos los elementos se desequilibran a la vez: terremotos, crecida del río, ceniza y viento. Al rescatar a todos, Leviatán se alza para el duelo final.',
+    n: 9, id: 'extreme', scenario: 'extreme', icon: '☄️', kicker: 'MUNDO 9 · APOCALIA', name: 'Apocalia', place: 'Ciudad flotante en ruinas sobre el abismo de energía, vigilada por un ojo gigante', color: '#212121', d: 10,
+    desc: 'Todos los elementos se desequilibran a la vez sobre una ciudad flotante: terremotos, incendios, ceniza y viento. Al rescatar a todos, Leviatán se alza para el duelo final.',
     time: 460, victims: 14, animalRatio: 0.45, minSep: 22, minStart: 44, hz: 2.3, obstacles: 7, best: ['aire', 'agua', 'tierra', 'fuego', 'hielo'],
-    gauge: 'PELIGRO', intro: '☄️ ¡APOCALIA!', introSub: 'Terremoto, crecida, ceniza y viento: ¡todo a la vez!',
+    gauge: 'PELIGRO', intro: '☄️ ¡APOCALIA!', introSub: 'Terremoto, fuego, ceniza y viento: ¡todo a la vez!',
     failTitle: 'La catástrofe ha sido demasiado grande', reward: 'star',
     mechanic: 'Varias catástrofes se suman: usa todas tus herramientas.',
     boss: 'leviatan', bossName: 'Leviatán', bossTitle: 'Jefe de zona de Apocalia', ally: 'voya', allyName: 'Voya',
