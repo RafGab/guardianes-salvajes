@@ -1,0 +1,3 @@
+{ "parts": { "0": "TAIL", "1": "HEAD", "2": ["HIPS", "shin_L", "shin_R"], "3": "LOWERLEG_L", "4": "TORSO", "5": "LOWERLEG_R", "6": ["PACK", "head", "clavicle_L"],
+  "7": "FOREARM_R", "8": "FOREARM_L", "9": "SHOULDER_R", "10": "SHOULDER_L", "11": "HEAD", "12": "EAR_L", "13": "COLLAR", "14": "TORSO", "15": "HIPLEG_R", "16": "COLLAR" },
+  "names": { "2": "pantalón", "6": "capa del hombro izq", "11": "ojos y frente", "14": "espalda", "15": "bolsa de la cadera" } }

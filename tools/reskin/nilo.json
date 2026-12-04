@@ -1,0 +1,64 @@
+{
+ "parts": {
+  "0": "TAIL",
+  "1": "HEAD",
+  "2": "TORSO",
+  "3": "LEGFULL_R",
+  "4": "COLLAR",
+  "5": "LEGFULL_L",
+  "6": "ARM_R",
+  "7": "ARM_L",
+  "8": "HEAD",
+  "9": "HIPS",
+  "10": [
+   "root",
+   "spine",
+   "chest",
+   "thigh_L",
+   "clavicle_L",
+   "upper_arm_L"
+  ],
+  "11": [
+   "root",
+   "spine",
+   "chest",
+   "thigh_L",
+   "shin_L"
+  ],
+  "12": "CLAV_L",
+  "13": "HEAD",
+  "14": "HEAD",
+  "15": "HEAD",
+  "16": "HEAD"
+ },
+ "names": {
+  "4": "mejillas y cuello",
+  "8": "cara",
+  "10": "cuerda azul (arriba)",
+  "11": "cuerda azul (rollo en la cadera)",
+  "13": "mechón",
+  "15": "bigote"
+ },
+ "posePieces": [
+  {
+   "pieces": [
+    7
+   ],
+   "pivot": [
+    0.135,
+    0.655
+   ],
+   "angle": -1.2
+  },
+  {
+   "pieces": [
+    6
+   ],
+   "pivot": [
+    -0.135,
+    0.655
+   ],
+   "angle": 1.2
+  }
+ ]
+}

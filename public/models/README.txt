@@ -117,3 +117,15 @@ DETALLE HORNEADO DEL ORIGINAL (noviembre 2026)
   Repetir el horneado cada vez que se regenere un modelo. Informe completo y copias en
   "JUEGO MATEO/imagenes para crear 3D/3D/OPTIMIZADOS_JUEGO".
 
+
+SEGMENTACIÓN DE TRIPO EN LOS PESOS DE PIEL (diciembre 2026)
+  Carpeta de origen: "JUEGO MATEO/imagenes para crear 3D/3D/SEGMENTACIÓN" (AMBAR, BADA, DONA, JAGLION, KAIRO, KYRA,
+  NILO, VOYA). Cada segmentación es el mismo original de Tripo partido en piezas (sin esqueleto). Sirve para que cada
+  hueso solo mueva su pieza (y la vecina con la que se articula): manos, alas, orejas, cuerdas y armaduras ya no se
+  estiran con huesos ajenos. Malla, normales, UV, texturas, huesos y animaciones NO cambian.
+    node tools/reskin_parts.mjs public/models/NOMBRE.glb "SEGMENTACIÓN/X/X 3d model.glb" SALIDA.glb tools/reskin/NOMBRE.json [--report]
+  tools/reskin/NOMBRE.json: región anatómica de cada pieza (HEAD, TORSO, ARM_L, LEGFULL_R, TAIL, WING_L, …; ver REGION
+  en la herramienta). --report da, por pieza, dónde está y qué huesos la mueven ahora.
+  Kyra: solo el cuerpo (sus 4 colas son otra malla). Nilo: su segmentación está en pose T; "posePieces" baja sus dos
+  brazos 1,2 rad sobre el hombro (lo mismo que hizo tools/bakepose.mjs con el modelo del juego).
+  Voya se hizo antes (tools/reskin/voya.json) y no se ha vuelto a procesar.

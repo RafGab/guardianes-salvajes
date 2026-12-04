@@ -1,0 +1,3 @@
+{ "parts": { "0": "TAIL", "1": "EAR_R", "2": "EAR_L", "3": "COLLAR", "4": "LEG_R", "5": "LEG_L", "6": "FOOT_R", "7": "ARM_R", "8": "ARM_L", "9": "FOOT_L",
+  "10": "PACK", "11": "HEAD", "12": "HIPS", "13": ["PACK", "clavicle_R"], "14": "HEAD", "15": "HIPS", "16": "CLAV_L", "17": "CLAV_R", "18": "HIPS", "19": "CLAV_L" },
+  "names": { "10": "mochila", "11": "hocico", "12": "cinturón", "13": "correa de la mochila", "15": "cinturón bajo", "18": "hebilla" } }

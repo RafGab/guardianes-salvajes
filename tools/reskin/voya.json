@@ -1,0 +1,14 @@
+{
+  "parts": {
+    "0": ["root", "spine", "chest", "neck", "head", "ear_"],
+    "1": ["root", "tail_"],
+    "2": ["root", "spine", "thigh_L", "thigh_R"],
+    "14": ["root", "spine"],
+    "5": ["root", "spine", "chest", "neck", "clavicle_", "upper_arm_"],
+    "3": ["root", "thigh_L", "shin_L", "foot_L"], "7": ["shin_L", "foot_L", "toe_L"],
+    "4": ["root", "thigh_R", "shin_R", "foot_R"], "8": ["shin_R", "foot_R", "toe_R"],
+    "6": ["chest", "clavicle_L", "upper_arm_L", "forearm_L"], "9": ["upper_arm_L", "forearm_L", "hand_L"], "12": ["forearm_L", "hand_L"],
+    "11": ["chest", "clavicle_R", "upper_arm_R", "forearm_R"], "10": ["upper_arm_R", "forearm_R", "hand_R"], "13": ["forearm_R", "hand_R"]
+  },
+  "names": { "0": "cabeza/melena", "1": "cola", "2": "cinturón", "14": "hebilla", "5": "torso", "3": "pierna izq", "7": "pie izq", "4": "pierna der", "8": "pie der", "6": "hombro izq", "9": "antebrazo izq", "12": "mano izq", "11": "hombro der", "10": "antebrazo der", "13": "mano der" }
+}

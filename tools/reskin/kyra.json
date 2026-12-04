@@ -1,0 +1,7 @@
+{ "prim": 0,
+  "parts": { "0": "LEGFULL_R", "1": "HIPS", "2": "LEGFULL_L", "3": "HEAD", "4": "HIPLEG_R", "5": "HIPLEG_L", "6": "HIPS", "7": "EAR_R", "8": "EAR_L", "9": "MIXED_L",
+  "10": "HEAD", "11": "TORSO", "12": "FOOT_L", "13": "HAND_L", "14": "HAND_R", "15": "LOWERLEG_R", "16": "HIPLEG_L", "17": "FOREARM_R", "18": "TORSO", "19": "FOREARM_L",
+  "20": "LOWERLEG_L", "21": "COLLAR", "22": "MIXED_R", "23": "SHOULDER_L", "24": "SHOULDER_R", "25": "ARM_L", "26": "HIPS", "27": "CLAV_R", "28": "TORSO", "29": "MIXED_R",
+  "30": "HEAD", "31": "LEGFULL_R", "32": "LEGFULL_L", "33": "HIPLEG_R", "34": "CLAV_L", "35": ["root", "spine", "chest"], "36": "LOWERLEG_L", "37": "CLAV_R", "38": "HEAD", "39": "CLAV_L",
+  "40": "ARM_R", "41": "ARM_L", "42": "HIPS", "43": "LOWERLEG_R", "44": "SHOULDER_R", "45": "HEAD", "46": "HEAD", "47": "SHOULDER_R", "48": "HAND_R" },
+  "names": { "35": "hebilla central" } }
