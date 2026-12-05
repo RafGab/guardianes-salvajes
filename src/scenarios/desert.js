@@ -1,6 +1,7 @@
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { createDesertFX } from './desert_fx.js';
 import { decorArena } from './mundos_decor.js';
+import { modelBatch, withModelHouses } from './modelos3d.js';
 
 export const seed = 6606;
 
@@ -59,18 +60,24 @@ export function build(K, { scene }) {
   const free = (x, z) => Math.hypot(x - T.x, z - T.z) > 13 && Math.hypot(x - S.x, z - S.z) > 15;
   const adobe = [0xc8946a, 0xd0a070, 0xb8845a, 0xd8b088];
 
-  // ---- pueblo de adobe ----
+  // ---- asentamiento de CASA DESIERTO (cabañas sobre pilotes con techo de paja; sustituyen a las casas de adobe) ----
+  const M = modelBatch();
   const pts = [];
+  withModelHouses(K, M, { file: 'casa_desierto', H: 6.6, doorYaw: 0, solidK: 0.8, solidTop: 0.9, sink: 0.12, fit: 0.82 }, () => {
   for (let i = 0; i < 24; i++) {
     const x = rr(-46, 50), z = rr(-46, 42);
     if (!free(x, z) || Math.hypot(x - OASIS.x, z - OASIS.z) < 17 || pts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 13) || pathDist(x, z, TRACK).d < 6) continue;
+    if (K.mobile && pts.length >= 8) continue;   // en móvil, menos cabañas (rendimiento)
     pts.push([x, z]);
     const w = rr(7, 10), d = rr(6, 8), tall = rng.chance(0.3);
     const g = Math.max(terrainH(x, z), terrainH(x + w / 2, z), terrainH(x - w / 2, z), terrainH(x, z + d / 2), terrainH(x, z - d / 2));
-    K.house({ x, z, w, d, h: tall ? 6 : 3.4, color: rng.pick(adobe), roofColor: 0xb88458, roof: rng.chance(0.25) ? 'dome' : 'flat', facing: rng.pick([0, Math.PI]), base: g, cand: 'casas de adobe' });
+    // las escaleras de cada cabaña miran hacia el centro del poblado
+    const facing = Math.atan2(2 - x, -2 - z);
+    K.house({ x, z, w, d, h: tall ? 6 : 3.4, color: rng.pick(adobe), roofColor: 0xb88458, roof: rng.chance(0.25) ? 'dome' : 'flat', facing, base: g, cand: 'casas de adobe', zone: 'poblado del desierto' });
     K.cand('street', x + rr(-3, 3), terrainH(x, z + d / 2 + 4), z + d / 2 + 4, { zone: 'calles del pueblo', type: 'ground' });
     K.site('road', x + rr(-4, 4), z + d / 2 + 4.5, rr(0, 3.14));
   }
+  });
   // ---- oasis: palmeras, cabaña y pozo ----
   for (let i = 0; i < 12; i++) {
     const a = rr(0, Math.PI * 2), r = rr(7, 12);
@@ -164,6 +171,7 @@ export function build(K, { scene }) {
   const clearSand = (x, z) => free(x, z) && pathDist(x, z, TRACK).d > 9 && RIVERS.every((R) => pathDist(x, z, R.pts).d > 9) && pts.every((p) => Math.hypot(p[0] - x, p[1] - z) > 14);
   const deco = decorArena(K, scene, { OASIS, clear: clearSand });
 
+  M.flush(scene);
   return makeDescriptor(K, scene, {
     id: 'sandstorm', look, paint, refugeStyle: 'oasis', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 2.2, windCover: true, coverKind: 'sand',
     extra: {

@@ -525,6 +525,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
     W.missionT = missionT;
     W.backdrop.update(dt, camPos);
     if (sc.tick) sc.tick(dt, t, camPos, playerPos, W);
+    if (terrainMesh.material.userData.tileT) terrainMesh.material.userData.tileT.value = t; // latido de las grietas del suelo repetido
     W.waterY = hasWater ? W.levelAt(missionT) + Math.sin(t * 0.7) * 0.02 : -50;
     const wu = water.uniforms;
     wu.uTime.value = t;

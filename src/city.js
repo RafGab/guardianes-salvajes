@@ -701,12 +701,47 @@ export function buildTerrain(scene, groundTex, { tint: useTint = true, detail = 
   geo.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ map: groundTex, vertexColors: true, roughness: 0.95, metalness: 0 });
   if (detail === 'snow') snowDetail(mat);
+  else if (detail && detail.kind === 'tile') tileDetail(mat, detail);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   scene.add(mesh);
   return mesh;
 }
 
+
+// SUELO REPETIDO DE UN MODELO (p. ej. «SUELO_MUNDO_LAVA.glb» en el volcán): la cara del bloque del modelo, convertida
+// en una baldosa sin costuras, cubre TODO el terreno en lugar de la pintura anterior. En lo plano se proyecta desde
+// arriba y en las laderas empinadas desde el lado (triplanar), para que las piedras no se estiren. Las grietas de la
+// textura brillan (máscara de emisión) con un latido suave. opts: { map, emissive, size: [ancho, fondo] en metros,
+// glow: color, glowK, keep: 0..1 cuánto de la pintura anterior se conserva (para no perder sombras del relieve) }
+function tileDetail(mat, o) {
+  const ld = new THREE.TextureLoader();
+  const map = ld.load(o.map), em = o.emissive ? ld.load(o.emissive) : null;
+  for (const t of [map, em]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+  map.colorSpace = THREE.SRGBColorSpace;
+  const [sx, sz] = o.size || [14, 7];
+  mat.userData.tileT = { value: 0 };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTile = { value: map }; sh.uniforms.uTileE = { value: em || map }; sh.uniforms.uTileT = mat.userData.tileT;
+    sh.uniforms.uGlow = { value: new THREE.Color(o.glow ?? 0xff4a14) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uTile; uniform sampler2D uTileE; uniform float uTileT; uniform vec3 uGlow; varying vec3 vWp; varying vec3 vWn; float gTile;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 n = normalize(vWn); vec3 wb = pow(abs(n), vec3(4.0)); wb /= (wb.x + wb.y + wb.z);
+        vec2 S = vec2(${sx.toFixed(2)}, ${sz.toFixed(2)});
+        vec2 uy = vWp.xz / S, ux = vec2(vWp.z, vWp.y) / S, uz = vec2(vWp.x, vWp.y) / S;
+        vec3 tc = texture2D(uTile, uy).rgb * wb.y + texture2D(uTile, ux).rgb * wb.x + texture2D(uTile, uz).rgb * wb.z;
+        gTile = texture2D(uTileE, uy).r * wb.y + texture2D(uTileE, ux).r * wb.x + texture2D(uTileE, uz).r * wb.z;
+        float keep = ${(o.keep ?? 0).toFixed(2)};
+        float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        diffuseColor.rgb = mix(tc, tc * (0.55 + lum), keep);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float fadeG = 1.0 - smoothstep(60.0, 160.0, length(vWp - cameraPosition));
+        totalEmissiveRadiance += uGlow * gTile * ${(o.glowK ?? 1.4).toFixed(2)} * (0.75 + 0.25 * sin(uTileT * 1.6 + vWp.x * 0.07 + vWp.z * 0.05)) * (0.35 + 0.65 * fadeG);`);
+  };
+  mat.customProgramCacheKey = () => 'tile-detail';
+}
 
 // DETALLE DE NIEVE (Nivoria): la textura pintada del terreno da el color a gran escala; encima, en el shader, una
 // textura fina repetida (granos, ondas de viento y destellos) a dos escalas que se cruzan, para que el suelo se vea

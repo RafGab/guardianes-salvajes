@@ -1,3 +1,4 @@
+import { modelBatch, withModelHouses, pieceInfo, footprint } from './modelos3d.js';
 import { CFG, terrainH, setTerrain, smoothstep, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
 /* ======================================================================
@@ -51,26 +52,57 @@ export function build(K, { scene }) {
   const stone = [0x8a8a90, 0x7a7a82, 0x9a9890, 0x6e6e76, 0x8c8478];
   const roofs = [0x3a3c44, 0x4a4c54, 0x2e3036, 0x5a4a40];
   const grays = [0x6b6c76, 0x5c5d66, 0x7a7b84, 0x4e4f58];
+  // Una pieza de «ELEMENTOS_MUNDO_ROCA.glb» de H metros de alto (escala uniforme), girada ry, con colisión ajustada.
+  // arch: solo los dos pilares son sólidos (se pasa por debajo del arco).
+  // arena del jefe (la de makeDescriptor: 16 m antes del refugio, sobre la ruta): ninguna pieza dentro
+  const ARd = Math.hypot(T.x - S.x, T.z - S.z) || 1, AR = { x: S.x + ((T.x - S.x) / ARd) * 16, z: S.z + ((T.z - S.z) / ARd) * 16, r: 13 };
+  const elem = (name, H, x, z, ry, { k = 0.9, tag = 'wall', arch = false, solid = true } = {}) => {
+    const info = pieceInfo('elementos_roca', name + '@a');
+    if (!info) return null;
+    if (Math.hypot(x - AR.x, z - AR.z) < AR.r + 3 + H * 0.6) return null;
+    const f = footprint(info, H, ry);
+    let lo = 1e9; for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) lo = Math.min(lo, G(x + a * f.hx, z + b * f.hz));
+    const y = lo - 0.12;
+    M.add('elementos_roca', name + '@a', { x, y, z, h: H, ry });
+    if (!solid) return { x, z, f };
+    if (arch) {
+      const along = Math.abs(Math.cos(ry)) > 0.5, L = along ? f.hx : f.hz, pw = L * 0.24; // pilares en los extremos
+      for (const sgn of [-1, 1]) {
+        const px = along ? x + sgn * (L - pw) : x, pz = along ? z : z + sgn * (L - pw);
+        const ax = along ? pw : f.hx * k, az = along ? f.hz * k : pw;
+        K.solid(px - ax, px + ax, y - 1, y + H, pz - az, pz + az, tag);
+      }
+    } else K.solid(x - f.hx * k, x + f.hx * k, y - 1, y + H * 0.96, z - f.hz * k, z + f.hz * k, tag);
+    return { x, z, f };
+  };
+  const nearCand = (x, z, r) => K.cands.some((c) => Math.hypot(c.x - x, c.z - z) < r);
 
   // ---- el pueblo minero en el fondo del valle ----
+  // Las casas son el modelo «CASA_MUNDO_ROCA.glb» (sustituyen a las de cajas): piedra con musgo, puerta hacia el camino
+  const M = modelBatch();
+  const useModel = !!pieceInfo('casa_roca', 'casa');
   const houses = [];
+  withModelHouses(K, M, { file: 'casa_roca', H: 3.8, doorYaw: -Math.PI / 2, solidK: 0.94, solidTop: 1, sink: 0.2, fit: 0.85 }, () => {
   for (let i = 0; i < 40 && houses.length < 16; i++) {
     const z = rr(-44, 62), side = rng.chance(0.5) ? 1 : -1, x = cx(z) + side * rr(10, 17);
     if (!free(x, z, 6) || laneD(x, z) < 7 || houses.some((h) => Math.hypot(h[0] - x, h[1] - z) < 13)) continue;
     houses.push([x, z]);
     const w = rr(7, 9.5), d = rr(6, 7.5), tall = rng.chance(0.3), face = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-    K.house({ x, z, w, d, h: tall ? 6 : 3.4, color: rng.pick(stone), roofColor: rng.pick(roofs), roof: tall ? 'flat' : 'gable', facing: face, chimney: rng.chance(0.6), cand: 'casas del pueblo minero' });
+    const hb = K.house({ x, z, w, d, h: tall ? 6 : 3.4, color: rng.pick(stone), roofColor: rng.pick(roofs), roof: tall ? 'flat' : 'gable', facing: face, chimney: rng.chance(0.6), cand: 'casas del pueblo minero' });
     const g = G(x, z), fx = x - side * (w / 2 + 1.6);
-    K.box(fx, g, z, 2, 0.45, 3, 0x6a6058, { tag: 'porch' });
-    K.cand('balcony', fx, g + 0.47, z, { zone: 'casas del pueblo minero' });
+    if (!useModel) {
+      K.box(fx, g, z, 2, 0.45, 3, 0x6a6058, { tag: 'porch' });
+      K.cand('balcony', fx, g + 0.47, z, { zone: 'casas del pueblo minero' });
+    }
     K.cand('street', x - side * (w / 2 + 4.5), G(x - side * (w / 2 + 4.5), z), z + rr(-2, 2), { zone: 'calles del pueblo', type: 'ground' });
     // algunas casas, aplastadas por un bloque caído de la montaña
     if (rng.chance(0.35)) {
-      const s2 = rr(2.2, 3.2);
-      K.ico(x + side * rr(0, 2), g + (tall ? 6 : 3.4) + s2 * 0.4, z + rr(-1.5, 1.5), s2, s2 * 0.85, s2, rng.pick(grays), { ry: rr(0, 3) });
+      const s2 = rr(2.2, 3.2), top = hb && hb.model ? hb.roofY - 0.4 : g + (tall ? 6 : 3.4);
+      K.ico(x + side * (hb && hb.model ? rr(1.6, 2.3) : rr(0, 2)), top + s2 * 0.4, z + rr(-1.5, 1.5), s2, s2 * 0.85, s2, rng.pick(grays), { ry: rr(0, 3) });
       for (let k = 0; k < 6; k++) K.ico(x + rr(-5, 5), g + rr(0, 0.4), z + rr(-4, 4), rr(0.4, 1), rr(0.3, 0.7), rr(0.4, 1), rng.pick(grays), { ry: rr(0, 3) });
     }
   }
+  });
   // plaza con fuente y la báscula de la mina
   { const pz = 22, px = cx(pz) + 6; K.cyl(px, G(px, pz), pz, 2.6, 0.8, 0x8a8a86, { solid: true, tag: 'fountain' }); for (let k = 0; k < 5; k++) K.cand('street', px + rr(-7, 7), G(px, pz), pz + rr(-6, 6), { zone: 'plaza del pueblo', type: 'ground' }); }
 
@@ -78,9 +110,15 @@ export function build(K, { scene }) {
   {
     const mz = -24, mx = cx(mz) - 21, g = G(mx, mz), wood = 0x6a4a2e;
     K.box(mx - 1.6, g, mz, 5, 5.5, 8, 0x4a4b52, { tag: 'rock' });
-    K.box(mx + 1.2, g, mz, 0.7, 4.2, 0.7, wood, { tag: 'post' }); K.box(mx + 1.2, g, mz + 3.6, 0.7, 4.2, 0.7, wood, { tag: 'post' });
-    K.box(mx + 1.2, g + 4.2, mz + 1.8, 0.8, 0.7, 4.6, wood, { solid: false });
-    K.box(mx + 0.95, g, mz + 1.8, 0.2, 3.9, 3.0, 0x0c0c0e, { solid: false });                  // boca oscura
+    // boca de la mina: el pórtico con reja de «ELEMENTOS_MUNDO_ROCA.glb» (sustituye a los postes de madera)
+    if (!elem('portico_reja', 5.6, mx + 1.4, mz + 1.8, Math.PI / 2, { k: 0.85 })) {
+      K.box(mx + 1.2, g, mz, 0.7, 4.2, 0.7, wood, { tag: 'post' }); K.box(mx + 1.2, g, mz + 3.6, 0.7, 4.2, 0.7, wood, { tag: 'post' });
+      K.box(mx + 1.2, g + 4.2, mz + 1.8, 0.8, 0.7, 4.6, wood, { solid: false });
+      K.box(mx + 0.95, g, mz + 1.8, 0.2, 3.9, 3.0, 0x0c0c0e, { solid: false });                  // boca oscura
+    }
+    elem('muro_cristales', 2.3, mx + 2.6, mz + 7.6, Math.PI / 2);                                // vetas de cristal junto a la boca
+    elem('pilar_antorcha', 3.1, mx + 2.4, mz - 2.6, 0, { k: 0.8 });
+    for (const ox of [5.5, 11]) elem('valla_madera', 1.7, mx + ox, mz - 1.7, 0, { tag: 'fence' }); // valla a lo largo de los raíles
     for (let i = 0; i < 9; i++) { const x = mx + 2 + i * 1.6; K.box(x, G(x, mz + 1.8) + 0.05, mz + 1.8, 0.25, 0.12, 2.0, wood, { solid: false }); }
     for (const dz of [0.6, 3.0]) K.box(mx + 9, G(mx + 9, mz + dz) + 0.18, mz + dz, 15, 0.1, 0.12, 0x4a4a4e, { solid: false });
     for (const [ox, full] of [[4.5, true], [9.5, false]]) {
@@ -90,6 +128,33 @@ export function build(K, { scene }) {
       K.cand('roof', x, gg + 1.42, mz + 1.8, { zone: 'mina de Pedregal' });
     }
     for (let k = 0; k < 4; k++) K.cand('street', mx + rr(4, 12), G(mx + 6, mz), mz + rr(-3, 6), { zone: 'mina de Pedregal', type: 'ground' });
+  }
+
+  // ---- piezas de «ELEMENTOS_MUNDO_ROCA.glb» repartidas por el valle ----
+  if (pieceInfo('elementos_roca', 'arco@a')) {
+    // arcos de piedra a la entrada y a la salida del pueblo: el camino pasa por debajo
+    for (const az of [66, -26]) elem('arco', 6.4, cx(az), az, 0, { arch: true, k: 0.8 });
+    // pilares con antorcha a lo largo del camino, alternando lados (iluminan la ruta)
+    [58, 34, 8, -18, -42].forEach((z, i) => { const sd = i % 2 ? 1 : -1, x = cx(z) + sd * 5.6; if (free(x, z, 1.2) && !nearCand(x, z, 2.5)) elem('pilar_antorcha', 3.1, x, z, 0, { k: 0.8 }); });
+    // pilares de piedra rodeando la plaza de la fuente
+    { const pz = 22, px = cx(pz) + 6; for (let a = 0; a < 4; a++) { const x = px + Math.cos(a * Math.PI / 2 + 0.785) * 9, z = pz + Math.sin(a * Math.PI / 2 + 0.785) * 9; if (free(x, z, 1) && !nearCand(x, z, 2)) elem('pilar', 2.6, x, z, 0, { k: 0.85 }); } }
+    // muros de los huertos detrás de las casas (sin tocar puertas ni caminos), cada casa con un muro distinto
+    const walls = ['muro_bajo', 'muro_musgo', 'muro_corto', 'muro_bajo', 'muro_musgo'];
+    houses.forEach(([hx, hz], i) => {
+      if (i % 3 === 2) return;
+      const sd = hx > cx(hz) ? 1 : -1, x = hx + sd * 5.2, z = hz + rr(-1.5, 1.5);
+      if (free(x, z, 1.4) && laneD(x, z) > 5 && !nearCand(x, z, 2.5)) elem(walls[i % walls.length], 1.9, x, z, Math.PI / 2, { k: 0.8 });
+    });
+    // ruinas de muros rotos y largos en las laderas bajas (decorado del valle con colisión)
+    let ruins = 0;
+    for (let i = 0; i < 80 && ruins < 7; i++) {
+      const z = rr(-56, 60), sd = rng.chance(0.5) ? 1 : -1, x = cx(z) + sd * rr(19, 27);
+      if (!free(x, z, 3.5) || laneD(x, z) < 7 || nearCand(x, z, 4) || G(x, z) > 12) continue;
+      elem(ruins % 2 ? 'muro_largo' : 'muro_roto', rr(2.2, 2.8), x, z, rr(0, Math.PI), { k: 0.75 });
+      ruins++;
+    }
+    // la puerta de runas que señala el refugio (a un lado del camino, sin cerrarlo)
+    { const z = S.z + 18, x = cx(z) + 7.5; if (free(x, z, 1.5)) elem('puerta_runas', 4.2, x, z, Math.PI / 2, { k: 0.8 }); }
   }
 
   // ---- redes y barreras de contención en las laderas (algunas reventadas) ----
@@ -133,6 +198,7 @@ export function build(K, { scene }) {
     draw: (g, px, sz) => paintRefugeAndStart(g, px, sz, '#9a9ca4'),
   });
 
+  M.flush(scene);
   return makeDescriptor(K, scene, {
     id: 'rockslide', look, paint, refugeStyle: 'mine', mapView: { cx: 0, cz: 5, half: 105 }, windAmp: 0.8,
     extra: { rockLanes: LANES, worldColor: ROCK, noSpawn: (x, z) => laneD(x, z) < 3 && Math.abs(x - cx(z)) > 12 },

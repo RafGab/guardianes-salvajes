@@ -1,5 +1,7 @@
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { M4, unitBox } from '../kit.js';
+import { TIERRA_N, TIERRA_SIZE, TIERRA_B64 } from './tierra_relieve.js';
+import { modelBatch, withModelHouses } from './modelos3d.js';
 
 export const seed = 3303;
 
@@ -8,187 +10,188 @@ const look = {
   hemi: [0xc8c4b8, 0x4a463c, 1.35], sun: [0xfff0d8, 2.4], exposure: 1.0, lightning: false, precip: null,
 };
 
-const CANAL_Z = -22;
-const XS = [-72, -54, -36, -18, 0, 18, 36, 54, 72];
-const ZS_S = [62, 46, 30, 12, -8];       // al sur del canal (calles entre filas)
-const ZS_N = [-40, -56, -72];            // al norte del canal
-const canalC = (x) => CANAL_Z + 3 * Math.sin(x * 0.05);
+/* ======================================================================
+   TERREMOTO SOBRE «MUNDO TIERRA»
+   · El suelo es el relieve del modelo MUNDO TIERRA.glb (plazas octogonales elevadas, calzada en diagonal hacia la
+     fortaleza del noroeste, muralla perimetral y solares donde el modelo tenía cúpulas).
+   · Las casas son CASA TIERRA.glb sobre esos solares y alrededor de las plazas; un tercio está ladeado y rodeado
+     de escombros por el terremoto.
+   · Una grieta sísmica cruza el pueblo de oeste a este (sustituye al canal seco) con puentes, uno de ellos roto.
+   ====================================================================== */
 
-function townTerrain(x, z) {
-  const r = Math.hypot(x, z);
-  let h = 0.35 + 1.2 * n2(x, z, 0.03) + (z < -20 ? (-z - 20) * 0.02 : 0);
-  h += smoothstep(92, 140, r) * (16 + 10 * n2(x, z, 0.03));
+const HM = (() => { const s = atob(TIERRA_B64), a = new Float32Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) / 12 - 4; return a; })();
+function relieve(x, z) {
+  const N = TIERRA_N;
+  const u = Math.min(N - 1.001, Math.max(0, (x / TIERRA_SIZE + 0.5) * N - 0.5));
+  const v = Math.min(N - 1.001, Math.max(0, (z / TIERRA_SIZE + 0.5) * N - 0.5));
+  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  const a = HM[j * N + i], b = HM[j * N + i + 1], c = HM[(j + 1) * N + i], d = HM[(j + 1) * N + i + 1];
+  return lerp(lerp(a, b, fu), lerp(c, d, fu), fv);
+}
+
+// grieta sísmica (antes, canal seco): se abre entre la plaza central y el barrio sur y se estrecha en sus extremos
+const FIS_Z = 28;
+const canalC = (x) => FIS_Z + 3 * Math.sin(x * 0.05) + 2 * Math.sin(x * 0.13);
+const fisK = (x) => smoothstep(-44, -30, x) * smoothstep(104, 92, x);
+const PLAZA = { x: 8.6, z: -8.6 };          // plaza octogonal central del modelo (arena del jefe)
+const SW = { x: -60, z: 46 };               // plaza octogonal suroeste (iglesia)
+const START_H = Math.max(0.2, relieve(0, 62));
+
+function quakeTerrain(x, z) {
+  let h = relieve(x, z) + 0.25 * n2(x, z, 0.05);
+  const e = Math.max(Math.abs(x), Math.abs(z));
+  h += smoothstep(112, 150, e) * (16 + 10 * n2(x, z, 0.03));       // sierra detrás de la muralla
   const cd = Math.abs(z - canalC(x));
-  h = lerp(h, -2.4, smoothstep(8.5, 4, cd));
+  h = lerp(h, -3.2, smoothstep(5.5, 2.2, cd) * fisK(x));
   h = refugeHeight(h, x, z);
-  h = startFlat(h, x, z, 0.35);
+  h = startFlat(h, x, z, START_H);
   return h;
 }
 
+// solares del modelo (donde MUNDO TIERRA tenía cúpulas y torres) para las casas
+const PADS = [
+  [42.5, -98.6], [63, -93.2], [78.9, -77.8], [94.3, -98.9], [96.6, -67.5], [78.8, -57.5], [100.2, -47], [97.4, -34.9], // barrio noreste
+  [49.2, 47.8], [80.7, 47.8], [64.4, 67], [80.8, 86.7], [37.4, 92.6],                                                 // barrio sureste
+  [8.3, -38.3], [-32.7, 14.5], [92.9, 31.9], [-80.6, 40], [-80.6, 63.7],                                              // calzada, plazas y bordes
+  [-43, 31], [-43, 67], [-18, 50], [-26, -52], [24, -66],                                                              // alrededor de la plaza suroeste y calles
+];
+
 export function build(K, { scene }) {
   setStartSafe({ x: 0, z: 62 }, { x: 0, z: -96, y: 10.2, r: 8 });
-  setTerrain(townTerrain);
+  setTerrain(quakeTerrain);
   const rng = K.rng;
   const rr = (a, b) => a + rng.next() * (b - a);
   const T = CFG.START, S = CFG.SAFE;
-  const wall = [0xd9c39a, 0xc9a97a, 0xe0d0b0, 0xb89a72, 0xd8b890, 0xc8b8a0];
-  const roofC = [0x9a4a2a, 0xa85a34, 0x8a3a24];
-  const rubble = [];
+  const M = modelBatch();
+  const slope = (x, z) => Math.max(Math.abs(terrainH(x + 1, z) - terrainH(x - 1, z)), Math.abs(terrainH(x, z + 1) - terrainH(x, z - 1))) / 2;
+  const fortress = (x, z) => relieve(x, z) > 4.5;     // meseta de la fortaleza y muralla: decorado, no se usa como calle
+  const inFissure = (x, z, m = 0) => fisK(x) > 0.05 && Math.abs(z - canalC(x)) < 6.5 + m;
+  const houses = [];
+  const nearHouse = (x, z, m) => houses.some((h) => Math.abs(h.x - x) < h.w / 2 + m && Math.abs(h.z - z) < h.d / 2 + m);
 
-  // ----- edificios por manzanas irregulares -----
-  const stepped = (arr) => arr.slice(0, -1).map((v, i) => [Math.min(v, arr[i + 1]), Math.max(v, arr[i + 1])]);
-  const rowsS = stepped(ZS_S), rowsN = stepped(ZS_N);
-  const damagedBuilding = (x, z, w, d, h, g) => {
-    const col = rng.pick(wall);
-    K.box(x - w / 4, g - 2, z, w / 2, h + 2, d, col, { tag: 'building' });
-    K.box(x + w / 4, g - 2, z, w / 2, h * 0.5 + 2, d, col, { tag: 'building' });
-    K.batch.add(unitBox, 'flat', M4(x + w / 4 + 0.6, g + h * 0.5 + 0.2, z, w * 0.55, 0.3, d * 0.9, 0.12, 0.18, -0.22), 0x8a7a6a);
-    K.box(x - w / 4, g + h, z, w / 2 + 0.4, 0.3, d + 0.4, 0x6a4a3a, { solid: false });
-    for (let i = 0; i < 4; i++) {
-      const bx = x + w / 2 + rr(0.5, 2.5), bz = z + rr(-d / 2, d / 2);
-      K.box(bx, terrainH(bx, bz), bz, rr(1.2, 2.4), rr(0.8, 1.8), rr(1.2, 2.2), rng.pick([0x9a8c7a, 0x8a7a6a, 0xa89a88]), { tag: 'rubble' });
-    }
-    K.cand('street', x + w / 2 + 3.4, terrainH(x + w / 2 + 3.4, z), z + rr(-2, 2), { zone: 'edificios dañados', type: 'ground' });
-    for (let i = 0; i < 6; i++) { // grietas en la fachada
-      K.batch.add(unitBox, 'flat', M4(x - w / 2 - 0.03, g + rr(0.5, h - 1), z + rr(-d / 3, d / 3), 0.05, rr(0.8, 2), 0.14, 0, 0, rr(-0.5, 0.5)), 0x2a2622);
-    }
-    const b = { x, z, w, d, h, roofY: g + h, kind: 'dañado' };
-    K.buildings.push(b);
-  };
-  const cells = [];
-  const centralBlock = (i, jrow, north) => north === false && i >= 3 && i <= 4 && jrow === 3;
-  for (const [north, rows] of [[false, rowsS], [true, rowsN]]) {
-    rows.forEach(([z0, z1], jr) => {
-      for (let i = 0; i < XS.length - 1; i++) {
-        const x0 = XS[i] + 3.2, x1 = XS[i + 1] - 3.2, zz0 = z0 + 3.2, zz1 = z1 - 3.2;
-        const w = x1 - x0, d = zz1 - zz0;
-        const cx = (x0 + x1) / 2, cz = (zz0 + zz1) / 2;
-        if (Math.hypot(cx - T.x, cz - T.z) < 13) continue;               // inicio despejado
-        if (!north && jr === rows.length - 1 && i >= 3 && i <= 4) continue; // plaza mayor sur
-        if (north && jr === 0 && i >= 3 && i <= 4) continue;                // iglesia
-        if (Math.hypot(cx - S.x, cz - S.z) < 22) continue;
-        const g = Math.max(terrainH(cx, cz), terrainH(x0, zz0), terrainH(x1, zz1));
-        const roll = rng.next();
-        const h = rng.pick([3.4, 3.4, 6.4, 6.4, 9.6]);
-        if (roll < 0.26) { damagedBuilding(cx, cz, Math.min(w, 13), Math.min(d, 10), h, g); cells.push({ cx, cz, w, d, kind: 'dmg', g }); }
-        else if (roll < 0.56) {
-          const b = K.house({ x: cx, z: cz, w: Math.min(w, 14), d: Math.min(d, 11), h, color: rng.pick(wall), roof: 'flat', roofColor: 0x8a7a6a, facing: north ? 0 : Math.PI, base: g, cand: 'azoteas' });
-          cells.push({ cx, cz, w, d, kind: 'flat', g, b });
-          // balcón accesible en la fachada
-          K.box(cx, g + 2.5, cz + (north ? 1 : -1) * (Math.min(d, 11) / 2 + 0.7), 3.6, 0.28, 1.4, 0x6a5a4a, { tag: 'ledge' });
-          K.cand('balcony', cx + rr(-1, 1), g + 2.8, cz + (north ? 1 : -1) * (Math.min(d, 11) / 2 + 0.7), { zone: 'balcones' });
-        } else {
-          K.house({ x: cx, z: cz, w: Math.min(w, 13), d: Math.min(d, 10), h: Math.min(h, 6.4), color: rng.pick(wall), roof: 'gable', roofColor: rng.pick(roofC), facing: north ? 0 : Math.PI, base: g, chimney: rng.chance(0.4) });
-          cells.push({ cx, cz, w, d, kind: 'gable', g });
+  // ----- casas CASA TIERRA en los solares (puerta hacia la plaza central); un tercio, dañadas por el terremoto -----
+  const pads = K.mobile ? PADS.filter((_, i) => i % 2 === 0) : PADS;
+  withModelHouses(K, M, { file: 'casa_tierra', H: 8.2, doorYaw: 0, solidK: 0.9, solidTop: 0.86, sink: 0.25, fit: 0.85 }, () => {
+    pads.forEach(([x, z], i) => {
+      if (Math.hypot(x - T.x, z - T.z) < 16 || Math.hypot(x - S.x, z - S.z) < 18 || Math.hypot(x - PLAZA.x, z - PLAZA.z) < 22) return;
+      const damaged = i % 3 === 1;
+      const facing = Math.atan2(PLAZA.x - x, PLAZA.z - z);
+      const slot = { x, z, w: 9, d: 9, h: 7, facing, zone: damaged ? 'casas dañadas' : 'casas del pueblo', roof: 'gable', color: 0xd9c39a, roofColor: 0x9a4a2a };
+      if (damaged) { slot.rx = rr(-0.08, 0.08); slot.rz = rr(0.05, 0.09) * (rng.chance(0.5) ? 1 : -1); }
+      const b = K.house(slot);
+      if (!b) return;
+      houses.push(b);
+      if (damaged) {
+        // escombros caídos a un lado y grietas en el suelo
+        for (let k = 0; k < 5; k++) {
+          const a = facing + rr(-2.4, 2.4), r = rr(4.5, 6.5), bx = x + Math.sin(a) * r, bz = z + Math.cos(a) * r;
+          K.box(bx, terrainH(bx, bz) - 0.1, bz, rr(1.0, 2.2), rr(0.6, 1.5), rr(1.0, 2.0), rng.pick([0x9a8c7a, 0x8a7a6a, 0x7a5a3a]), { tag: 'rubble' });
+        }
+        for (let k = 0; k < 4; k++) {
+          const gx = x + rr(-6, 6), gz = z + rr(-6, 6);
+          K.batch.add(unitBox, 'flat', M4(gx, terrainH(gx, gz) + 0.03, gz, rr(1.6, 3.2), 0.04, 0.16, 0, rr(0, 3.14), 0), 0x2a2622);
         }
       }
     });
-  }
+  });
 
-  // ----- plaza mayor (sur) con fuente y puestos -----
-  const pz = (ZS_S[3] + ZS_S[4]) / 2 - 1;
-  K.cyl(0, terrainH(0, pz), pz, 3.4, 0.9, 0x9a9a98, { solid: true, tag: 'fountain' });
-  K.cyl(0, terrainH(0, pz) + 0.9, pz, 0.5, 2.2, 0x8a8a88);
-  for (const [ox, oz] of [[-9, -4], [9, -4], [-9, 5], [9, 5]]) {
-    const x = ox, z = pz + oz, g = terrainH(x, z);
+  // ----- plaza octogonal central: fuente y puestos (arena del jefe) -----
+  const pz = PLAZA.z, px0 = PLAZA.x, pg = terrainH(px0, pz);
+  K.cyl(px0, pg, pz, 3.4, 0.9, 0x9a9a98, { solid: true, tag: 'fountain' });
+  K.cyl(px0, pg + 0.9, pz, 0.5, 2.2, 0x8a8a88);
+  for (const [ox, oz] of [[-10, -5], [10, -5], [-10, 6], [10, 6]]) {
+    const x = px0 + ox, z = pz + oz, g = terrainH(x, z);
     K.box(x, g, z, 3, 1.0, 1.6, 0x8a6a4a, { tag: 'stall' });
     K.box(x, g + 2.5, z, 3.6, 0.15, 2.2, rng.pick([0xc0392b, 0x2e86c1, 0xd4a017]), { solid: false });
     K.cand('roof', x, g + 1.02, z, { zone: 'plaza mayor' });
   }
-  for (let k = 0; k < 6; k++) K.cand('street', rr(-12, 12), terrainH(0, pz), pz + rr(-9, 9), { zone: 'plaza mayor', type: 'ground' });
-  for (const [x, z] of [[-14, pz - 3], [14, pz - 3], [-13, pz + 7], [13, pz + 7]]) K.tree('broad', x, z, 1.1);
+  for (let k = 0; k < 6; k++) { const x = px0 + rr(-13, 13), z = pz + rr(-11, 11); K.cand('street', x, terrainH(x, z), z, { zone: 'plaza mayor', type: 'ground' }); }
 
-  // ----- iglesia con torre inclinada (norte del canal) -----
-  const cz = (ZS_N[0] + ZS_N[1]) / 2, cg = terrainH(0, cz);
-  K.box(0, cg - 2, cz, 12, 11, 22, 0xd8c8a8, { tag: 'building' });
-  K.prism(0, cg + 9, cz, 12.8, 5, 22.6, 0x8a4a2a, Math.PI / 2 * 0);
-  K.box(0, cg - 2, cz + 15, 7, 27, 7, 0xd0bf9e, { tag: 'building' });
-  K.cone(0, cg + 25, cz + 15, 4.2, 6, 0x7a3a24);
-  K.box(0, cg + 12, cz + 19, 4.4, 0.3, 1.6, 0x7a6a5a, { tag: 'ledge' });
-  K.cand('ledge', 0, cg + 12.32, cz + 19, { zone: 'campanario', needsTool: 'rope' });
-  for (let s = 0; s < 4; s++) K.box(0, cg, cz + 8.5 + 11 + s * 0.9, 9 - s * 0.6, 0.35 * (s + 1), 1.0, 0xc8b898, { tag: 'stairs' });
-  for (let k = 0; k < 4; k++) K.cand('street', rr(-5, 5), terrainH(0, cz + 24), cz + rr(23, 28), { zone: 'plaza de la iglesia', type: 'ground' });
-  // grietas y contrafuertes
-  for (let i = 0; i < 6; i++) K.batch.add(unitBox, 'flat', M4(-6.05, cg + rr(0.5, 8), cz + rr(-9, 9), 0.05, rr(1, 3), 0.16, 0, 0, rr(-0.5, 0.5)), 0x2a2622);
+  // ----- iglesia con torre inclinada en la plaza suroeste -----
+  const cx = SW.x, cz = SW.z, cg = terrainH(cx, cz);
+  K.box(cx, cg - 2, cz, 12, 11, 22, 0xd8c8a8, { tag: 'building' });
+  K.prism(cx, cg + 9, cz, 12.8, 5, 22.6, 0x8a4a2a, 0);
+  K.box(cx, cg - 2, cz + 15, 7, 27, 7, 0xd0bf9e, { tag: 'building' });
+  K.cone(cx, cg + 25, cz + 15, 4.2, 6, 0x7a3a24);
+  K.box(cx, cg + 12, cz + 19, 4.4, 0.3, 1.6, 0x7a6a5a, { tag: 'ledge' });
+  K.cand('ledge', cx, cg + 12.32, cz + 19, { zone: 'campanario', needsTool: 'rope' });
+  for (let s = 0; s < 4; s++) K.box(cx, cg, cz + 8.5 + 11 + s * 0.9, 9 - s * 0.6, 0.35 * (s + 1), 1.0, 0xc8b898, { tag: 'stairs' });
+  for (let k = 0; k < 4; k++) { const z = cz + rr(23, 28); K.cand('street', cx + rr(-5, 5), terrainH(cx, z), z, { zone: 'plaza de la iglesia', type: 'ground' }); }
+  for (let i = 0; i < 6; i++) K.batch.add(unitBox, 'flat', M4(cx - 6.05, cg + rr(0.5, 8), cz + rr(-9, 9), 0.05, rr(1, 3), 0.16, 0, 0, rr(-0.5, 0.5)), 0x2a2622);
+  houses.push({ x: cx, z: cz + 4, w: 14, d: 32 });
 
-  // ----- canal seco y puentes -----
+  // ----- grieta sísmica y puentes (uno roto) -----
   const bridgeAt = (x, broken) => {
-    const zc = canalC(x);
-    if (!broken) K.bridge({ x0: x, z0: zc + 11, x1: x, z1: zc - 11, width: 6.5, deckY: 0.55, name: 'puentes', color: 0xb8a888, rail: 0x9a8a78 });
+    const zc = canalC(x), dy = Math.max(terrainH(x, zc + 11), terrainH(x, zc - 11)) + 0.15;
+    if (!broken) K.bridge({ x0: x, z0: zc + 11, x1: x, z1: zc - 11, width: 6.5, deckY: dy, name: 'puentes', color: 0xb8a888, rail: 0x9a8a78 });
     else {
-      K.bridge({ x0: x, z0: zc + 11, x1: x, z1: zc + 1.5, width: 6.5, deckY: 0.55, name: 'puente roto', color: 0xb8a888, rail: 0x9a8a78, piers: false });
-      K.bridge({ x0: x, z0: zc - 4.5, x1: x, z1: zc - 11, width: 6.5, deckY: 0.55, name: 'puente roto', color: 0xb8a888, rail: 0x9a8a78, piers: false });
-      K.box(x - 3.6, -2.4, zc - 1, 2.6, 1.6, 3, 0x9a8a78, { tag: 'rubble' });
+      K.bridge({ x0: x, z0: zc + 11, x1: x, z1: zc + 1.5, width: 6.5, deckY: dy, name: 'puente roto', color: 0xb8a888, rail: 0x9a8a78, piers: false });
+      K.bridge({ x0: x, z0: zc - 4.5, x1: x, z1: zc - 11, width: 6.5, deckY: dy, name: 'puente roto', color: 0xb8a888, rail: 0x9a8a78, piers: false });
+      K.box(x - 3.6, -3.2, zc - 1, 2.6, 1.6, 3, 0x9a8a78, { tag: 'rubble' });
     }
   };
-  bridgeAt(-27, false);
+  bridgeAt(-20, false);
   bridgeAt(0, false);
   bridgeAt(36, true);
+  bridgeAt(70, false);
   for (let i = 0; i < 10; i++) {
-    const x = rr(-60, 60);
-    K.cand('street', x, terrainH(x, canalC(x)), canalC(x) + rr(-1.5, 1.5), { zone: 'cauce seco', type: 'ground' });
+    const x = rr(-24, 88);
+    K.cand('street', x, terrainH(x, canalC(x)), canalC(x) + rr(-1.2, 1.2), { zone: 'grieta del terremoto', type: 'ground' });
   }
-  // calles: candidatos y sitios de bloqueo
-  const sites = [];
-  for (const zg of ZS_S.concat(ZS_N)) for (let x = -64; x <= 64; x += 6) {
-    if (Math.abs(zg - canalC(x)) < 9) continue;
-    if (Math.hypot(x - T.x, zg - T.z) < 14 || Math.hypot(x - S.x, zg - S.z) < 20) continue;
-    if (rng.chance(0.25)) K.cand('street', x + rr(-2, 2), terrainH(x, zg), zg + rr(-1.2, 1.2), { zone: 'calles del pueblo', type: 'ground' });
-    if (rng.chance(0.2)) { K.site('road', x, zg, 0); sites.push([x, zg]); }
-  }
-  for (const xg of XS) for (let z = -66; z <= 58; z += 8) {
-    if (Math.abs(z - canalC(xg)) < 9) continue;
-    if (Math.hypot(xg - T.x, z - T.z) < 14 || Math.hypot(xg - S.x, z - S.z) < 20) continue;
-    if (rng.chance(0.2)) K.site('road', xg, z, Math.PI / 2);
-  }
-  // árboles del entorno y muros
-  for (const p of K.scatter(60, { x0: -100, x1: 100, z0: -104, z1: 70 }, { minDist: 8, accept: (x, z) => Math.abs(z - canalC(x)) > 10 && cells.every((c) => Math.abs(c.cx - x) > c.w / 2 + 2 || Math.abs(c.cz - z) > c.d / 2 + 2) && Math.hypot(x - T.x, z - T.z) > 12 && Math.hypot(x - S.x, z - S.z) > 16 })) K.tree('broad', p.x, p.z, rr(0.9, 1.3));
-  placeSigns(K, [[6, 54], [-14, 24], [10, 4], [-30, -14], [14, -50], [-6, -78]]);
 
-  // sitios de réplicas (cruces de calle)
+  // ----- calles: candidatos y sitios de bloqueo sobre el suelo transitable del modelo -----
+  const walkable = (x, z, m = 2.5) => !fortress(x, z) && !inFissure(x, z) && slope(x, z) < 0.45 && !nearHouse(x, z, m)
+    && Math.hypot(x - T.x, z - T.z) > 14 && Math.hypot(x - S.x, z - S.z) > 20;
+  for (let z = -96; z <= 96; z += 8) for (let x = -96; x <= 100; x += 8) {
+    const jx = x + rr(-2.5, 2.5), jz = z + rr(-2.5, 2.5);
+    if (!walkable(jx, jz)) continue;
+    if (rng.chance(0.16)) K.cand('street', jx, terrainH(jx, jz), jz, { zone: 'calles del pueblo', type: 'ground' });
+    if (rng.chance(0.12) && Math.hypot(jx - PLAZA.x, jz - PLAZA.z) > 17) K.site('road', jx, jz, rng.chance(0.5) ? 0 : Math.PI / 2);
+  }
+  // árboles del entorno
+  for (const p of K.scatter(46, { x0: -104, x1: 104, z0: -104, z1: 104 }, { minDist: 9, accept: (x, z) => walkable(x, z, 3.5) && Math.hypot(x - PLAZA.x, z - PLAZA.z) > 24 && Math.hypot(x - SW.x, z - SW.z) > 20 })) K.tree('broad', p.x, p.z, rr(0.9, 1.3));
+  placeSigns(K, [[5, 50], [6, 42], [-8, 6], [-6, -26], [-4, -58], [-6, -80]]);
+
+  // sitios de réplicas: cruces del suelo llano lejos de la grieta
   const rubbleSites = [];
-  for (const xg of XS.slice(1, -1)) for (const zg of ZS_S.slice(1).concat(ZS_N)) {
-    if (Math.abs(zg - canalC(xg)) < 10) continue;
-    if (Math.hypot(xg - T.x, zg - T.z) < 16 || Math.hypot(xg - S.x, zg - S.z) < 20) continue;
-    rubbleSites.push([xg, zg]);
+  for (let z = -84; z <= 84; z += 18) for (let x = -84; x <= 90; x += 18) {
+    if (!walkable(x, z, 3) || inFissure(x, z, 4)) continue;
+    rubbleSites.push([x, z]);
   }
 
   const paint = () => K.paintGround({
     colorAt: (x, z, h, sl) => {
-      if (h < -0.6) return [128, 116, 98];
-      if (sl > 1.2 || h > 12) return [104, 98, 90];
-      let street = false;
-      for (const zg of ZS_S.concat(ZS_N)) if (Math.abs(z - zg) < 3.2) street = true;
-      for (const xg of XS) if (Math.abs(x - xg) < 3.2) street = true;
-      if (street && Math.abs(x) < 80 && z > -78 && z < 66) return [156, 144, 122];
-      if (Math.abs(x) < 80 && z > -78 && z < 66) return [176, 160, 132];
-      return [98 + 40 * n2(x, z, 0.06), 112 + 30 * n2(x, z, 0.06), 70 + 14 * n2(x, z, 0.08)];
+      const v = n2(x, z, 0.08), r = relieve(x, z);
+      if (fisK(x) > 0.05 && Math.abs(z - canalC(x)) < 4.5) return [74 + 10 * v, 58 + 8 * v, 44];          // fondo de la grieta
+      if (r > 4.5 || sl > 1.2) return [118 + 14 * v, 106 + 12 * v, 94 + 10 * v];                          // piedra de fortaleza y muralla
+      if (r > 0.9) return [164 + 12 * v, 148 + 10 * v, 120 + 8 * v];                                       // losas de las plazas elevadas
+      if (r < -0.6) return [96 + 10 * v, 78 + 8 * v, 58];                                                  // hoyos
+      const zone = n2(x, z, 0.03);
+      return [lerp(150, 122, zone) + 12 * v, lerp(118, 96, zone) + 10 * v, lerp(80, 64, zone) + 8 * v];   // tierra
     },
     draw: (g, px, sz) => {
-      // adoquines de las calles y grietas
-      g.strokeStyle = 'rgba(80,66,50,.35)';
-      g.lineWidth = 1.2;
-      for (let i = 0; i < 260; i++) {
-        const x = rr(-78, 78), z = rr(-76, 64);
-        g.beginPath();
-        let a = px(x), b = px(z);
-        g.moveTo(a, b);
-        for (let k = 0; k < 5; k++) { a += rr(-12, 12); b += rr(6, 26); g.lineTo(a, b); }
+      // grietas que salen de la falla
+      g.strokeStyle = 'rgba(30,22,16,.75)';
+      for (let i = 0; i < 40; i++) {
+        g.lineWidth = sz(rr(0.12, 0.3));
+        let x = rr(-30, 92), z = canalC(x) + (rng.chance(0.5) ? 5 : -5);
+        const dz = z > canalC(x) ? 1 : -1;
+        g.beginPath(); g.moveTo(px(x), px(z));
+        for (let k = 0; k < 6; k++) { x += rr(-4, 4); z += dz * rr(2, 6); g.lineTo(px(x), px(z)); }
         g.stroke();
       }
-      g.fillStyle = 'rgba(30,26,22,.7)';
-      for (let i = 0; i < 10; i++) {
-        g.lineWidth = sz(0.25);
-        g.strokeStyle = 'rgba(20,16,12,.85)';
-        g.beginPath();
-        let a = px(rr(-60, 60)), b = px(rr(-60, 50));
-        g.moveTo(a, b);
-        for (let k = 0; k < 7; k++) { a += rr(-30, 30); b += rr(-18, 30); g.lineTo(a, b); }
-        g.stroke();
+      // juntas de las losas en las plazas
+      g.strokeStyle = 'rgba(90,76,60,.3)';
+      g.lineWidth = sz(0.08);
+      for (let i = 0; i < 900; i++) {
+        const x = rr(-100, 100), z = rr(-100, 100);
+        if (relieve(x, z) < 0.9 || relieve(x, z) > 4.5) continue;
+        g.strokeRect(px(x), px(z), sz(1.6), sz(1.6));
       }
       paintRefugeAndStart(g, px, sz);
     },
   });
 
-  return makeDescriptor(K, scene, { id: 'quake', look, paint, refugeStyle: 'quake', mapView: { cx: 0, cz: -15, half: 100 }, extra: { rubbleSites, canalC, bossArena: { x: 0, z: pz, r: 15 } } });
+  M.flush(scene);
+  return makeDescriptor(K, scene, { id: 'quake', look, paint, refugeStyle: 'quake', mapView: { cx: 0, cz: 0, half: 112 }, extra: { rubbleSites, canalC, bossArena: { x: PLAZA.x, z: PLAZA.z, r: 15 } } });
 }

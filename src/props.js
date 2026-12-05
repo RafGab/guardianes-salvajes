@@ -49,9 +49,12 @@ const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jef
   // PIEZAS DE LAS MAQUETAS DE MUNDO (carpeta MUNDOS: MUNDO AGUA, MUNDO ARENA, MUNDO LAVA, MUNDO CAMP FIRE y CORAL_AGUA):
   // cada maqueta se separó en piezas con nombre dentro de un solo GLB (texturas compartidas); se usan con propPiece()
   mundo_agua: 'props/mundos/mundo_agua.glb', coral_agua: 'props/mundos/coral_agua.glb', mundo_arena: 'props/mundos/mundo_arena.glb',
-  mundo_lava: 'props/mundos/mundo_lava.glb', mundo_campfire: 'props/mundos/mundo_campfire.glb' };
+  mundo_lava: 'props/mundos/mundo_lava.glb', mundo_campfire: 'props/mundos/mundo_campfire.glb',
+  elementos_roca: 'props/mundos/elementos_roca.glb', casa_roca: 'props/mundos/casa_roca.glb', casa_desierto: 'props/mundos/casa_desierto.glb',
+  casa_tierra: 'props/mundos/casa_tierra.glb' };
 const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo'], fire: ['jefe_lava', 'arbol_otono', 'mundo_lava'],
-  flood: ['mundo_agua', 'coral_agua'], sandstorm: ['mundo_arena'], campfire: ['mundo_campfire'], rockslide: ['jefe_orco'], quake: ['jefe_orco'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo'] };
+  flood: ['mundo_agua', 'coral_agua', 'casa_tierra'], sandstorm: ['mundo_arena', 'casa_desierto'], campfire: ['mundo_campfire'],
+  rockslide: ['jefe_orco', 'elementos_roca', 'casa_roca'], quake: ['jefe_orco', 'casa_tierra'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo'] };
 // cargas propias de un mundo además de sus modelos (p. ej. el modelo y el relieve de la isla de Apocalia): las registra
 // el propio escenario al importarse
 const WORLD_LOADERS = {};

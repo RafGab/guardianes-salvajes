@@ -1032,7 +1032,9 @@ export function build(K, { scene }) {
   // piezas de MUNDO LAVA: plataformas rituales de runas y fortalezas de agujas, fuera del recorrido (solo decorado)
   const deco = decorLava(K, scene, { volc: VOLC });
   const desc = makeDescriptor(K, scene, {
-    id: 'fire', look, paint, refugeStyle: 'camp', mapView: { cx: 0, cz: -8, half: 112 }, windAmp: 1.1, hazard: 'fire',
+    id: 'fire', look, paint, refugeStyle: 'camp',
+    // suelo volcánico de «SUELO_MUNDO_LAVA.glb» en todo el terreno (baldosa sin costuras de la cara del bloque del modelo)
+    groundDetail: { kind: 'tile', map: '/textures/mundos/lava_suelo.jpg', emissive: '/textures/mundos/lava_suelo_e.png', size: [13, 6.5], glow: 0xff4a14, glowK: 1.3, keep: 0.25 }, mapView: { cx: 0, cz: -8, half: 112 }, windAmp: 1.1, hazard: 'fire',
     extra: {
       bossArena: { x: ARENA.x, z: ARENA.z, r: 13 },
       startLook: { x: VOLC.x, z: VOLC.z }, startPitch: 0.02,
