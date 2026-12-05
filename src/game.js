@@ -2174,6 +2174,7 @@ export class Game {
       waterY: world.waterY,
       victims: this.victims.filter((v) => !v.hidden).map((v) => ({ id: v.id, state: v.state, wx: v.wpos.x, wz: v.wpos.z, urgent: v.urgent })),
       px: player.pos.x, pz: player.pos.z, facing: player.facing,
+      vehicles: this.vehicles.list.filter((v) => v.ready && v !== this.vehicles.driving).map((v) => ({ wx: v.pos.x, wz: v.pos.z, icon: v.T.icon })),
     });
     const items = [];
     const waiting = this.victims.filter((v) => v.state === 'waiting' && !v.hidden);

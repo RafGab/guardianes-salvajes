@@ -66,6 +66,29 @@ class Vehicle {
     this.tryModel();
     sys.scene.add(this.group);
     if (type === 'boat') this.makeWake();
+    this.makeBeacon();
+  }
+  // icono flotante sobre el vehículo aparcado: se ve de lejos y a través de muelles, casas o rocas
+  makeBeacon() {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(10,20,32,0.82)'; g.strokeStyle = '#ffd34a'; g.lineWidth = 8;
+    g.beginPath(); g.arc(64, 60, 48, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(48, 104); g.lineTo(80, 104); g.lineTo(64, 124); g.closePath(); g.fillStyle = '#ffd34a'; g.fill();
+    g.font = '58px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(this.T.icon, 64, 64);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    this.beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true }));
+    this.beacon.renderOrder = 999; this.beacon.scale.set(1.6, 1.6, 1);
+    this.sys.scene.add(this.beacon);
+  }
+  updateBeacon(driving, t, cam) {
+    const b = this.beacon; if (!b) return;
+    b.visible = this.ready && !driving;
+    if (!b.visible) return;
+    const d = cam ? cam.position.distanceTo(this.pos) : 20, k = clamp(d * 0.1, 1.8, 12);   // tamaño legible a cualquier distancia
+    b.scale.set(k, k, 1);
+    b.position.set(this.pos.x, this.pos.y + (this.H || 1.5) + 1.2 + k * 0.5 + Math.sin(t * 2.4) * 0.25, this.pos.z);
   }
   // el modelo se coloca en cuanto está cargado (se descarga con el mundo)
   tryModel() {
@@ -405,6 +428,7 @@ class Vehicle {
 
   dispose() {
     this.sys.scene.remove(this.group);
+    if (this.beacon) { this.sys.scene.remove(this.beacon); this.beacon.material.map.dispose(); this.beacon.material.dispose(); }
     if (this.wake) { this.sys.scene.remove(this.wake); this.wake.geometry.dispose(); this.wake.material.dispose(); }
   }
 }
@@ -543,10 +567,12 @@ export class Vehicles {
     // en la arena del jefe o fuera del juego: nadie conduce y los vehículos se ocultan
     const hide = g.arena && g.arena.active;
     if (this.driving && (hide || g.state !== 'playing' || p.locked || (g.life && g.life.ko))) this.exit(true);
+    const t = performance.now() / 1000;
     for (const v of this.list) {
       v.group.visible = !hide; if (v.wake) v.wake.visible = !hide;
-      if (hide) continue;
+      if (hide) { if (v.beacon) v.beacon.visible = false; continue; }
       v.update(dt, inp, v === this.driving);
+      v.updateBeacon(v === this.driving, t, g.camera);
     }
     if (this.driving) this.seatRider(dt);
   }

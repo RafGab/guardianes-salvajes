@@ -168,6 +168,14 @@ class Minimap {
       g.fill();
       g.stroke();
     }
+    // vehículos aparcados (coche, lancha)
+    for (const v of st.vehicles || []) {
+      const [x, y] = this.toPx(v.wx, v.wz);
+      g.fillStyle = 'rgba(10,20,32,0.85)'; g.strokeStyle = '#ffd34a'; g.lineWidth = 2;
+      g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.font = '10px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(v.icon, x, y + 0.5);
+    }
     const [px, py] = this.toPx(st.px, st.pz);
     g.save();
     g.translate(px, py);
