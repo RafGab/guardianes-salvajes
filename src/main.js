@@ -635,7 +635,7 @@ function bindUi() {
   input.on('mute', toggleSound);
   input.on('power', () => mode === 'playing' && game.state === 'playing' && game.primaryAttack()); // Q / clic: atacar (en el jefe, golpe con el arma)
   input.on('ability', (i) => mode === 'playing' && game.state === 'playing' && game.triggerAbility(i)); // cada poder, su tecla
-  input.on('weapon', () => mode === 'playing' && game.state === 'playing' && game.toggleWeapon()); // G: sacar / guardar el arma
+  input.on('weapon', () => mode === 'playing' && game.state === 'playing' && !game.vehicles.driving && game.toggleWeapon()); // G: sacar / guardar el arma
   input.on('abilityNext', () => mode === 'playing' && game.cycleAbility(1));
   input.on('teamPrev', () => mode === 'playing' && game.cycleTeam(-1));
   input.on('teamNext', () => mode === 'playing' && game.cycleTeam(1));
@@ -646,6 +646,7 @@ function bindUi() {
   input.on('recenter', () => mode === 'playing' && (chase.yaw = player.facing + Math.PI));
   input.on('respawn', () => {
     if (mode !== 'playing' || game.state !== 'playing') return;
+    if (game.vehicles.recoverDriving()) { ui.banner('find', '🔧', 'Vehículo recuperado'); return; } // conduciendo: R endereza o saca el vehículo atascado
     const sp = game.spawn || CFG.START; // el punto de aparición es el portal de rescate
     player.pos.set(sp.x, terrainH(sp.x, sp.z) + 0.2, sp.z);
     player.vy = 0;
@@ -660,7 +661,7 @@ function bindUi() {
   };
   ui.buildBag(null, (type) => game.useItem(type), () => bagToggle(false)); // el inventario real lo conecta game.start
   ui.onBagToggle = () => bagToggle();
-  input.on('aim', () => mode === 'playing' && game.state === 'playing' && game.toggleAim()); // T: mira de Halley
+  input.on('aim', () => mode === 'playing' && game.state === 'playing' && !game.vehicles.driving && game.toggleAim()); // T: mira de Halley
   ui.onWeaponToggle = () => mode === 'playing' && game.state === 'playing' && game.toggleWeapon(); // botón / mochila: equipar o guardar el arma
   input.on('bag', () => bagToggle());
   input.on('pause', () => { if (ui.bagIsOpen) { bagToggle(false); return; } pauseGame(); });

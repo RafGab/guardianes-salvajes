@@ -156,3 +156,66 @@ function longYawOf(obj) {
   let sxx = 0, szz = 0, sxz = 0; pts.forEach(([a, b]) => { sxx += (a - mx) ** 2; szz += (b - mz) ** 2; sxz += (a - mx) * (b - mz); });
   return 0.5 * Math.atan2(2 * sxz, sxx - szz); // ángulo del eje principal respecto a x (en el plano x-z)
 }
+
+/* Pieza de modelo asentada en el suelo (sin flotar ni enterrarse más de `sink`), en el lote M, con caja de colisión
+   ajustada a su cuerpo (solidK: fracción de la huella; topK: fracción de la altura) salvo que solid === false.
+   Devuelve { x, z, hx, hz, y, h } o null si el modelo no está cargado. */
+export function placeModel(K, M, file, piece, { x, z, h, ry = 0, rx = 0, rz = 0, sink = 0.15, solidK = 0.8, topK = 0.95, solid = true, tag = 'mundo', y = null }) {
+  const info = pieceInfo(file, piece);
+  if (!info) return null;
+  const f = footprint(info, h, ry), co = centerOf(info, h, ry);
+  const span = groundSpan(x, z, f.hx * 0.8, f.hz * 0.8);
+  const gy = y ?? (span.lo - sink);
+  M.add(file, piece, { x: x - co.ox, y: gy, z: z - co.oz, h, ry, rx, rz });
+  if (solid) K.solid(x - f.hx * solidK, x + f.hx * solidK, gy - 1, gy + h * topK, z - f.hz * solidK, z + f.hz * solidK, tag);
+  return { x, z, hx: f.hx, hz: f.hz, y: gy, h };
+}
+// medio ancho de la huella de una pieza de altura h (para buscar sitio antes de colocarla)
+export function halfSize(file, piece, h, ry = 0) { const i = pieceInfo(file, piece); if (!i) return null; const f = footprint(i, h, ry); return Math.max(f.hx, f.hz); }
+
+/* Puente de modelo (p. ej., PUENTE_CAMP_FIRE) entre dos orillas: el eje largo de la pieza (x del modelo) va de
+   (x0, z0) a (x1, z1). El tablero transitable sigue el ARCO REAL del modelo: se mide la altura del tablero en la franja
+   central de la pieza (por vértices) y se colocan losas de colisión a esa altura, más las barandillas a los lados.
+   Devuelve { h, y, deck(t) } o null si el modelo no está cargado. */
+export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extra = 1.06, name = 'puente', bins = 40, sink = 0 }) {
+  const info = pieceInfo(file, piece);
+  if (!info) return null;
+  const len = Math.hypot(x1 - x0, z1 - z0) * extra, h = len / info.w;
+  const ux = (x1 - x0) / Math.hypot(x1 - x0, z1 - z0), uz = (z1 - z0) / Math.hypot(x1 - x0, z1 - z0);
+  const ry = Math.atan2(-uz, ux);                       // x del modelo → dirección del puente
+  // perfil del tablero (pieza normalizada): máximo de y en la franja central, por tramos a lo largo de x
+  const prof = new Array(bins).fill(-1), v = new THREE.Vector3(), root = info.proto;
+  root.updateMatrixWorld(true);
+  const xa = info.cx - info.w / 2, band = info.d * 0.16;
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const P = o.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      if (Math.abs(v.z - info.cz) > band) continue;
+      const b = Math.min(bins - 1, Math.max(0, Math.floor(((v.x - xa) / info.w) * bins)));
+      if (v.y > prof[b]) prof[b] = v.y;
+    }
+  });
+  for (let b = 0; b < bins; b++) if (prof[b] < 0) { let l = b, r = b; while (l > 0 && prof[l] < 0) l--; while (r < bins - 1 && prof[r] < 0) r++; prof[b] = Math.max(prof[l], prof[r], 0); }
+  // altura: los extremos del tablero quedan a ras de las orillas
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const endY = (terrainH(x0, z0) + terrainH(x1, z1)) / 2;
+  const y = endY - ((prof[0] + prof[bins - 1]) / 2) * h - sink;
+  const co = centerOf(info, h, ry);
+  M.add(file, piece, { x: cx - co.ox, y, z: cz - co.oz, h, ry });
+  // losas del tablero y barandillas
+  const W = info.d * h, half = W * 0.36, seg = len / bins;
+  for (let b = 0; b < bins; b++) {
+    const t = -len / 2 + (b + 0.5) * seg, px = cx + ux * t, pz = cz + uz * t, top = y + prof[b] * h;
+    const ex = Math.abs(ux) * seg / 2 + Math.abs(uz) * half, ez = Math.abs(uz) * seg / 2 + Math.abs(ux) * half;
+    K.solid(px - ex, px + ex, top - 0.6, top, pz - ez, pz + ez, 'bridge');
+    for (const s of [-1, 1]) {
+      const rx = px - uz * s * (half + 0.15), rz = pz + ux * s * (half + 0.15);
+      const rex = Math.abs(ux) * seg / 2 + Math.abs(uz) * 0.15, rez = Math.abs(uz) * seg / 2 + Math.abs(ux) * 0.15;
+      if (b > 1 && b < bins - 2) K.solid(rx - rex, rx + rex, top, top + 1.0, rz - rez, rz + rez, 'rail');
+    }
+  }
+  for (const k of [0.3, 0.5, 0.7]) { const b = Math.floor(k * bins), t = -len / 2 + (b + 0.5) * seg; K.cand('bridge', cx + ux * t, y + prof[b] * h + 0.02, cz + uz * t, { zone: name }); }
+  return { h, y, len, top: y + Math.max(...prof) * h };
+}

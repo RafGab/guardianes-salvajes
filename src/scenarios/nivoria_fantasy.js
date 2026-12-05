@@ -11,6 +11,7 @@ import { unitBox, unitCyl, unitCone, unitIco, M4 } from '../kit.js';
 import { terrainH, smoothstep, lerp, pathDist } from './common.js';
 import { makeRng } from '../utils.js';
 import { propModel } from '../props.js';
+import { modelBatch, placeModel, pieceInfo } from './modelos3d.js';
 
 /* ---------------------------------------------------------------- */
 /*  Ubicaciones (fuera de caminos, rescates y portal)               */
@@ -294,6 +295,17 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
   {
     const { x: cx, z: cz, y: cy } = CASTLE;
     const WALL = 0x8fb0d4, WALL2 = 0x6f92bc, TRIM = 0xc8dcf0, WIN = [0x6fd8ff, 0xa88aff];
+    const gz = cz + 8.6;
+    // CASTILLO_NIEVE (carpeta MUNDOS) en la meseta de la cresta norte: la puerta mira a la escalinata (sur, +z).
+    // Escala uniforme; asentado sobre el basamento de piedra, que se alarga hacia el norte para que no quede al aire.
+    const CI = pieceInfo('castillo_nieve', 'castillo');
+    if (CI) {
+      const CH = 34, cd = CI.d * CH, ccz = cz + 10.5 - 1.2 - cd / 2;      // fachada a 1,2 m del final de la escalinata
+      flat(unitBox, M4(cx, cy - 3, ccz, CI.w * CH + 6, 3.1, cd + 6), 0x7896b8);              // basamento
+      const MC = modelBatch();
+      placeModel(K, MC, 'castillo_nieve', 'castillo', { x: cx, z: ccz, h: CH, y: cy - 0.25, solidK: 0.84, topK: 0.55, tag: 'building' });
+      MC.flush(scene);
+    } else {
     flat(unitBox, M4(cx, cy - 2, cz, 52, 2.6, 26), 0x7896b8);                                  // basamento
     const tower = (x, z, r, h, spire, crown = false) => {
       flat(octo, M4(x, cy, z, r, h, r), WALL);
@@ -321,7 +333,6 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
     wall(cx - 25, cz - 1, cx - 15, cz + 8); wall(cx + 15, cz + 8, cx + 25, cz - 1);
     wall(cx - 25, cz - 1, cx - 13, cz - 9, 13); wall(cx + 13, cz - 9, cx + 25, cz - 1, 13);
     // puerta monumental: marco, arco apuntado y hojas violetas
-    const gz = cz + 8.6;
     flat(unitBox, M4(cx - 4.6, cy, gz, 1.8, 13, 2.6), TRIM); flat(unitBox, M4(cx + 4.6, cy, gz, 1.8, 13, 2.6), TRIM);
     cryst.add(hexTip, M4(cx, cy + 12.5, gz, 6, 6.5, 1.4), 0x9ad6f6);
     flat(unitBox, M4(cx, cy, gz + 0.2, 7.4, 10.5, 0.6), 0x3e2478);
@@ -332,6 +343,7 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
     // estandartes en la fachada
     banner(group, cx - 8.5, cy + 10, gz + 1.35, 0, 1.8, 4.6); banner(group, cx + 8.5, cy + 10, gz + 1.35, 0, 1.8, 4.6);
     banner(group, cx - 15, cy + 17, cz + 11.4, 0, 1.6, 4); banner(group, cx + 15, cy + 17, cz + 11.4, 0, 1.6, 4);
+    }   // (castillo de cristal hecho de piezas: solo si no está el modelo CASTILLO_NIEVE)
     // cristales gigantes alrededor del castillo
     for (const [dx, dz, s] of [[-30, 8, 3.4], [30, 8, 3.4], [-20, 13, 2.2], [20, 13, 2.2], [-34, -8, 4], [36, -6, 4.2]]) crystalCluster(cx + dx, terrainH(cx + dx, cz + dz), cz + dz, s, 6);
     // ESCALINATA: del rellano norte del puente a la explanada del castillo (escalones de 0,45 m: se suben andando)
@@ -352,10 +364,12 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
       group.add(fl);
     }
     // corona de energía del homenaje: late despacio
-    const crown = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 0), crystalMat(0xbfe8ff, 0x4aa8ff, 0.6, 0.9));
-    crown.position.set(cx, cy + 30 + 0.9 + 17 + 3, cz - 2);
-    crown.onBeforeRender = () => { const t = performance.now() / 1000; crown.rotation.y = t * 0.4; crown.material.emissiveIntensity = 0.45 + 0.25 * Math.sin(t * 1.4); };
-    group.add(crown);
+    if (!CI) {
+      const crown = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 0), crystalMat(0xbfe8ff, 0x4aa8ff, 0.6, 0.9));
+      crown.position.set(cx, cy + 30 + 0.9 + 17 + 3, cz - 2);
+      crown.onBeforeRender = () => { const t = performance.now() / 1000; crown.rotation.y = t * 0.4; crown.material.emissiveIntensity = 0.45 + 0.25 * Math.sin(t * 1.4); };
+      group.add(crown);
+    }
   }
 
   /* ---------------- ISLAS DE HIELO FLOTANTES (modelo ICE_ISLAND de la carpeta MUNDOS) ----------------
@@ -545,8 +559,18 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
     return { g, H: H * 0.6 };
   };
   const PRISM = (() => { const s = new THREE.Shape(); s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 1); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); g.translate(0, 0, -0.5); return g; })();
+  // FAROLES_NIEVE (carpeta MUNDOS): faroles de piedra nevados junto a las casas y a lo largo de los caminos
+  const FM = modelBatch(), hasFarol = !!pieceInfo('faroles_nieve', 'farol');
+  const farol = (x, z, h = 2.7) => {
+    const p = placeModel(K, FM, 'faroles_nieve', 'farol', { x, z, h, ry: R.next() * 6.28, sink: 0.1, solidK: 0.6, topK: 0.95, tag: 'static' });
+    if (!p) return false;
+    glow(unitBox, M4(x, p.y + h * 0.66, z, 0.34, 0.34, 0.34), 0xffc070);     // brillo de la llama (contenido)
+    lanterns.push([x, p.y + h * 0.66, z]);
+    return true;
+  };
   const lantern = (x, z, col = 0xffb760) => {
     if (!okSpot(x, z, 2.5, 3)) return;
+    if (hasFarol && farol(x, z)) return;
     const g = terrainH(x, z);
     flat(unitCyl, M4(x, g, z, 0.09, 2.6, 0.09), 0x2a2420);
     flat(unitBox, M4(x, g + 2.6, z, 0.42, 0.08, 0.42), 0x2a2420);
@@ -712,6 +736,15 @@ export function buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }) {
   }
 
   // mallas propias: cristal translúcido, hielo, corteza
+  // faroles a lo largo de la carretera (alternando lados, a 4,5 m del eje) y flush de todos los faroles de modelo
+  if (hasFarol) {
+    for (let i = 0, side = 1; i < 26; i++, side = -side) {
+      const t = 0.04 + (i / 26) * 0.9, p = pathPoint(ROAD, t), q = pathPoint(ROAD, Math.min(1, t + 0.01));
+      const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1, x = p[0] - (dz / l) * 4.6 * side, z = p[1] + (dx / l) * 4.6 * side;
+      if (okSpot(x, z, 2.5, 3.6)) farol(x, z);
+    }
+    FM.flush(scene);
+  }
   cryst.build(group, crystalMat(), { order: 1 });
   ice.build(group, iceMat(), { order: 2, cast: false });
   bark.build(group, toon({ vertexColors: true }));

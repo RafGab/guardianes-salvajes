@@ -29,6 +29,7 @@ import { Allies } from './allies.js';
 import { AimSystem } from './aim.js';
 import { SEE, enableSeeThrough } from './seethrough.js';
 import { spawnOrcs } from './orcs.js';
+import { Vehicles } from './vehicles.js';
 const HERO_SKILLS_CD = (id) => (HERO_SKILLS[id] && HERO_SKILLS[id].flight ? HERO_SKILLS[id].flight.cd : 4);
 import { IS_TOUCH } from './platform.js';
 import { CampFireRuntime } from './scenarios/campfire_rt.js';
@@ -120,6 +121,7 @@ export class Game {
     this.team = new Team();          // equipo del combate de jefe (vida por héroe, cambio en combate)
     this.bag = new Bag();            // mochila de recuperación (bebidas y botiquines)
     this.pickups = new Pickups(this); // bebidas y botiquines repartidos por el mapa
+    this.vehicles = new Vehicles(this); // coche Dakar (Dust Storm) y lancha (Tsunami): vehicles.js
     this.life = { id: null, hp: HEALTH.max, max: HEALTH.max, ko: false }; // vida del héroe en exploración
     this.cdByHero = {};              // recargas guardadas de los héroes en reserva
     this.onBossPrep = null;          // main.js: abre la pantalla de selección/formación del equipo
@@ -621,6 +623,7 @@ export class Game {
     world.scatterObstacles(level.obstacles, tools);
     this.spawnVictims(slots);
     spawnOrcs(this); // campamentos de orcos en algunos tableros (orcs.js)
+    this.vehicles.setup(); // vehículos conducibles del mundo (se quedan donde los deja el jugador durante la partida)
     enableSeeThrough(this.world.mats); // lo que tape al héroe o a los enemigos se vuelve transparente (ver bossCamera)
     this.total = this.victims.length;
     this.kindTotal = { people: this.victims.filter((v) => !v.info.animal).length, animals: this.victims.filter((v) => v.info.animal).length };
@@ -1552,6 +1555,7 @@ export class Game {
 
   interact() {
     const { player } = this;
+    if (this.vehicles.interact()) return; // E: subir o bajar del vehículo cercano
     if (this.state !== 'playing' || player.locked || player.scripted) return;
     let best = null, bd = 1e9;
     for (const s of this.world.signs) {
@@ -1685,7 +1689,7 @@ export class Game {
 
     const move = input.getMove();
     const look = input.getLook(real);
-    if (!IS_TOUCH && !input.locked && !introLocked && Math.abs(move.x) > 0.1 && Math.abs(look.dx) < 0.001) look.dx += move.x * 1.0 * real;
+    if (!IS_TOUCH && !input.locked && !introLocked && !this.vehicles.driving && Math.abs(move.x) > 0.1 && Math.abs(look.dx) < 0.001) look.dx += move.x * 1.0 * real;
 
     if (player.celebrateTimer > 0) {
       player.celebrateTimer -= real;
@@ -1725,6 +1729,7 @@ export class Game {
     }
 
     if (this.state === 'playing') this.skills.update(dtg); // habilidades del héroe (mueven al héroe antes de su actualización)
+    this.vehicles.update(dtg, move); // conduciendo: el vehículo usa W/A/S/D y lleva al héroe en su asiento
     player.update(dtg, move, chase.yaw);
     if (this.arena.active) { this.arena.clamp(player.pos); this.arena.tick(); }
     this.aimSys.update(real); // con la mira, Halley mira hacia la retícula
@@ -1975,6 +1980,7 @@ export class Game {
   updatePrompt(inSafe) {
     const { player } = this;
     if (this.state !== 'playing') return ui.prompt(null);
+    if (this.vehicles.driving) return ui.prompt(this.vehicles.prompt(KEY));
     const { v, d } = this.nearestRescuable();
     if (v && d < 3.6) {
       if (this.isBlocked(v)) ui.prompt(`🔒 Atrapado · usa ${v.blockers[0].breakBy === 'wind' ? '🌀' : '🪓'} para liberarlo`);
@@ -1990,6 +1996,8 @@ export class Game {
       }
     }
     if (inSafe && player.carrying.length) return ui.prompt('🏥 Entregando en el refugio…');
+    const vp = this.vehicles.prompt(KEY);
+    if (vp) return ui.prompt(vp);
     ui.prompt(null);
   }
 

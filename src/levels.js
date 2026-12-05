@@ -39,7 +39,7 @@ export const LEVELS = [
     boss: 'medusa', bossName: 'Medusa', bossTitle: 'Guardiana de la Roca',
   },
   {
-    n: 5, id: 'hurricane', scenario: 'hurricane', icon: '🌀', kicker: 'MUNDO 5 · HURRICANE FORCE', name: 'Hurricane Force', place: 'Huravela: ciudad costera tropical con muelle y faro', color: '#1565C0', d: 9,
+    n: 5, id: 'hurricane', scenario: 'hurricane', icon: '🌀', kicker: 'MUNDO 5 · HURRICANE FORCE', name: 'Hurricane Force', place: 'Huravela: aldea costera tropical con manglar y faro, en el ojo del huracán', color: '#1565C0', d: 9,
     desc: 'Vientos brutales, olas enormes, palmeras que caen y objetos volando. La marejada inunda la costa.',
     time: 380, victims: 12, animalRatio: 0.4, minSep: 20, minStart: 40, hz: 2.0, obstacles: 6, best: ['aire', 'tierra', 'agua'],
     gauge: 'VIENTO', intro: '🌀 ¡HURRICANE FORCE EN HURAVELA!', introSub: 'El viento te empuja y la marejada sube',
@@ -48,7 +48,7 @@ export const LEVELS = [
     boss: 'long', bossName: 'Long', bossTitle: 'Dragón de la Mitología China',
   },
   {
-    n: 6, id: 'flood', scenario: 'flood', icon: '🌊', kicker: 'MUNDO 6 · TSUNAMI STRIKE', name: 'Tsunami Strike', place: 'Náufora: ciudad costera con río y puerto', color: '#00A6A6', d: 6,
+    n: 6, id: 'flood', scenario: 'flood', icon: '🌊', kicker: 'MUNDO 6 · TSUNAMI STRIKE', name: 'Tsunami Strike', place: 'Náufora: isla tropical de cúpulas con laguna, arrecifes y faro', color: '#00A6A6', d: 6,
     desc: 'Llueve sin parar y el río se desborda. Calles inundadas, puentes, coches flotando y personas atrapadas en tejados.',
     time: 340, victims: 11, animalRatio: 0.4, minSep: 17, minStart: 34, hz: 1.6, obstacles: 4, best: ['agua', 'aire', 'hielo'],
     gauge: 'AGUA', intro: '🌊 ¡TSUNAMI STRIKE EN NÁUFORA!', introSub: 'El río se ha desbordado: sube a lugares altos y rescata a todos',

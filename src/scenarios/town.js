@@ -1,7 +1,7 @@
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { M4, unitBox } from '../kit.js';
 import { TIERRA_N, TIERRA_SIZE, TIERRA_B64 } from './tierra_relieve.js';
-import { modelBatch, withModelHouses } from './modelos3d.js';
+import { modelBatch, withModelHouses, modelHouse } from './modelos3d.js';
 
 export const seed = 3303;
 
@@ -71,6 +71,10 @@ export function build(K, { scene }) {
 
   // ----- casas CASA TIERRA en los solares (puerta hacia la plaza central); un tercio, dañadas por el terremoto -----
   const pads = K.mobile ? PADS.filter((_, i) => i % 2 === 0) : PADS;
+  // e: EDIFICIOS (alto), c: CASAS (mediana), t: CASA TIERRA (baja)
+  const KIND = ['e', 't', 'c', 't', 'e', 'c', 't', 't', 'c'];
+  const EDIF = { file: 'edificios', piece: 'edificio', H: 19, doorYaw: 0, solidK: 0.9, solidTop: 0.95, sink: 0.25, fit: 0.8 };
+  const CASAS = { file: 'casas', piece: 'casa', H: 11.5, doorYaw: 0, solidK: 0.9, solidTop: 0.9, sink: 0.25, fit: 0.8 };
   withModelHouses(K, M, { file: 'casa_tierra', H: 8.2, doorYaw: 0, solidK: 0.9, solidTop: 0.86, sink: 0.25, fit: 0.85 }, () => {
     pads.forEach(([x, z], i) => {
       if (Math.hypot(x - T.x, z - T.z) < 16 || Math.hypot(x - S.x, z - S.z) < 18 || Math.hypot(x - PLAZA.x, z - PLAZA.z) < 22) return;
@@ -78,10 +82,15 @@ export function build(K, { scene }) {
       const facing = Math.atan2(PLAZA.x - x, PLAZA.z - z);
       const slot = { x, z, w: 9, d: 9, h: 7, facing, zone: damaged ? 'casas dañadas' : 'casas del pueblo', roof: 'gable', color: 0xd9c39a, roofColor: 0x9a4a2a };
       if (damaged) { slot.rx = rr(-0.08, 0.08); slot.rz = rr(0.05, 0.09) * (rng.chance(0.5) ? 1 : -1); }
-      const b = K.house(slot);
+      // alturas mezcladas: edificios altos de ladrillo, casas de esquina medianas y casas de tierra bajas
+      const kind = KIND[i % KIND.length];
+      if (kind !== 't') { delete slot.rx; delete slot.rz; }
+      const b = kind === 'e' ? (modelHouse(K, M, EDIF, { ...slot, zone: 'edificios del centro' }) || K.house(slot))
+        : kind === 'c' ? (modelHouse(K, M, CASAS, { ...slot, zone: 'casas de ladrillo' }) || K.house(slot))
+        : K.house(slot);
       if (!b) return;
       houses.push(b);
-      if (damaged) {
+      if (damaged && kind === 't') {
         // escombros caídos a un lado y grietas en el suelo
         for (let k = 0; k < 5; k++) {
           const a = facing + rr(-2.4, 2.4), r = rr(4.5, 6.5), bx = x + Math.sin(a) * r, bz = z + Math.cos(a) * r;
@@ -142,6 +151,19 @@ export function build(K, { scene }) {
   // ----- calles: candidatos y sitios de bloqueo sobre el suelo transitable del modelo -----
   const walkable = (x, z, m = 2.5) => !fortress(x, z) && !inFissure(x, z) && slope(x, z) < 0.45 && !nearHouse(x, z, m)
     && Math.hypot(x - T.x, z - T.z) > 14 && Math.hypot(x - S.x, z - S.z) > 20;
+  // manzanas extra a pie de calle: edificios y casas de ladrillo en el suelo llano libre, con calle alrededor
+  {
+    let n = 0; const max = K.mobile ? 4 : 9;
+    const flat = (x, z) => [[-5, -5], [5, -5], [-5, 5], [5, 5], [0, 0]].every(([ox, oz]) => walkable(x + ox, z + oz, 5) && !inFissure(x + ox, z + oz, 6));
+    for (const p of K.scatter(60, { x0: -92, x1: 96, z0: -92, z1: 92 }, { minDist: 22, accept: (x, z) => flat(x, z)
+      && Math.hypot(x - PLAZA.x, z - PLAZA.z) > 28 && Math.hypot(x - SW.x, z - SW.z) > 26 && Math.hypot(x - T.x, z - T.z) > 22 && Math.hypot(x - S.x, z - S.z) > 24 })) {
+      if (n >= max) break;
+      const tall = n % 2 === 0, facing = Math.round(Math.atan2(PLAZA.x - p.x, PLAZA.z - p.z) / (Math.PI / 2)) * (Math.PI / 2);
+      const b = modelHouse(K, M, tall ? EDIF : CASAS, { x: p.x, z: p.z, w: 9, d: 9, facing, zone: tall ? 'edificios del centro' : 'casas de ladrillo' });
+      if (!b) break;
+      houses.push(b); n++;
+    }
+  }
   for (let z = -96; z <= 96; z += 8) for (let x = -96; x <= 100; x += 8) {
     const jx = x + rr(-2.5, 2.5), jz = z + rr(-2.5, 2.5);
     if (!walkable(jx, jz)) continue;

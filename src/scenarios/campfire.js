@@ -1,5 +1,6 @@
 import { paintedCar, propModel } from '../props.js';
-import { decorCampfire } from './mundos_decor.js';
+import { decorCampfire, freeSpot, slope } from './mundos_decor.js';
+import { modelBatch, modelHouse, modelBridge, placeModel, halfSize, pieceInfo } from './modelos3d.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, gauss, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
 /* ======================================================================
@@ -131,7 +132,11 @@ export function build(K, { scene }) {
   const eastBurn = (x, z) => x > 70 && x < 104 && z < 24 && z > -86;
 
   /* ================= RÍO, PUENTE, PIEDRAS Y LAGO ================= */
-  K.bridge({ x0: 1, z0: 22, x1: 1, z1: 45, width: 7, deckY: 1.0, color: 0x9a6a3e, rail: 0x6a4224, name: 'puente de la Skyway' });
+  // PUENTE_CAMP_FIRE: el puente de madera en arco con sus faroles de piedra; el tablero sigue el arco del modelo
+  const MB = modelBatch();
+  if (!modelBridge(K, MB, { file: 'puente_campfire', x0: 1, z0: 21, x1: 1, z1: 46, name: 'puente de la Skyway' }))
+    K.bridge({ x0: 1, z0: 22, x1: 1, z1: 45, width: 7, deckY: 1.0, color: 0x9a6a3e, rail: 0x6a4224, name: 'puente de la Skyway' });   // (sin modelo)
+  MB.flush(scene);
   // piedras para cruzar saltando (al oeste del puente)
   for (let i = 0; i < 6; i++) {
     const z = 25.6 + i * 2.5, x = -24 + Math.sin(i * 1.3) * 0.8;
@@ -208,6 +213,7 @@ export function build(K, { scene }) {
     K.buildings.push({ x, z, w: ww, d: dd, h: H * 0.5, roofY: g0 + H * 0.5, kind: 'casas de Paradise', solid: null });
   };
   const crate = (x, z, h = 1.3) => { const g = G(x, z); K.box(x, g, z, 1.6, h, 1.6, 0x9a7040, { tag: 'crate' }); return g + h; };
+  const MH = modelBatch();
   for (const L of lots) {
     const key = `${L.x},${Math.round(L.z * 10) / 10}`;
     const kind = special[key];
@@ -266,6 +272,12 @@ export function build(K, { scene }) {
       placeHouse(L.x, L.z, L.face);
       K.cand('street', L.x + 1.6, TOWN.y, L.z + fz * 4.7, { zone: 'casas de Paradise', type: 'ground' });
       if (rng.chance(0.6)) { const ox = rr(-3.5, 3.5) + 4.5, sc = rr(0.6, 0.85); if (ox > 5.2) K.tree('broad', L.x + ox, L.z - fz * 0.5, sc); }
+    } else if (pieceInfo('casas_campfire', 'casa')) {
+      // CASAS_CAMP_FIRE: cada casa con su tamaño, un poco girada y desplazada en su parcela (pueblo de aspecto natural)
+      const jx = rr(-0.9, 0.9), jz = rr(-0.5, 0.5), jr = rr(-0.16, 0.16);
+      modelHouse(K, MH, { file: 'casas_campfire', piece: 'casa', H: rr(7.6, 9.2), doorYaw: 0, solidK: 0.8, solidTop: 0.62, sink: 0.12, fit: 0.78 },
+        { x: L.x + jx, z: L.z + jz, w: 9.5, d: 8, facing: L.face + jr, zone: 'casas de Paradise', base: TOWN.y });
+      if (rng.chance(0.6)) K.tree('broad', L.x + rr(-3.5, 3.5) + 5, L.z - fz * 0.8, rr(0.6, 0.85));
     } else {
       const roof = rng.chance(0.8) ? 'gable' : 'flat';
       K.house({ x: L.x, z: L.z, w: rr(7.5, 9), d: 6, h: rr(2.9, 3.4), color: rng.pick(wallCols), roofColor: rng.pick(roofCols), roof, facing: L.face, chimney: rng.chance(0.4), cand: 'casas de Paradise' });
@@ -278,6 +290,7 @@ export function build(K, { scene }) {
     K.box(L.x - 3.4, TOWN.y, L.z + fz * 4.9, 0.12, 1.0, 0.12, 0x5a4a3a, { solid: false });
     K.box(L.x - 3.4, TOWN.y + 1.0, L.z + fz * 4.9, 0.4, 0.3, 0.55, rng.pick([0x2e6fb0, 0xc0392b, 0x3a8a4a]), { solid: false });
   }
+  MH.flush(scene);
   // farolas, bocas de riego y coches aparcados: deportivos (el Porsche) de varios colores
   const carCols = ['rojo', 'azul', 'amarillo', 'verde', 'blanco', 'negro', 'plata', 'naranja', 'morado', 'turquesa'];
   const cars = [];
@@ -527,6 +540,42 @@ export function build(K, { scene }) {
     && [TRAIL_W, TRAIL_F, TRAIL_E].every((T) => pathDist(x, z, T).d > 8) && Math.hypot(x - SEQ.x, z - SEQ.z) > 14
     && coll.every((c) => Math.hypot(c.x - x, c.z - z) > 8) && burnCenters.every(([bx, bz]) => Math.hypot(bx - x, bz - z) > 10);
   decorCampfire(K, scene, { clear: clearCamp });
+
+  /* ---- VEGETACIÓN DEL BOSQUE (carpeta MUNDOS): ÁRBOL entre los pinos, un claro con ÁRBOLES ENCANTADOS y HONGOS, y
+     ÁRBOLES CAÍDOS. En claros libres (clearCamp), sin tocar la carretera, el río, el pueblo ni los senderos. ---- */
+  {
+    const MV = modelBatch(), TAU = Math.PI * 2, mob = K.mobile;
+    const veg = [];
+    const okV = (x, z, r, maxSlope = 1.6) => Math.abs(x) < 108 && Math.abs(z) < 108 && slope(x, z, r) <= maxSlope && !veg.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + r + 1) && freeSpot(K, x, z, r, { cand: 4, extra: clearCamp });
+    const find = (r, maxSlope, x0 = -104, x1 = 104, z0 = -104, z1 = 104) => { for (let k = 0; k < 400; k++) { const x = rr(x0, x1), z = rr(z0, z1); if (okV(x, z, r, maxSlope)) { veg.push([x, z, r]); return [x, z]; } } return null; };
+    const trunk = (x, z, r, h) => { const y = G(x, z); K.solid(x - r, x + r, y - 1, y + h, z - r, z + r, 'tree'); };
+    // ÁRBOL: robles retorcidos repartidos por el bosque (tronco sólido)
+    if (pieceInfo('arbol', 'arbol')) for (let i = 0; i < (mob ? 7 : 14); i++) {
+      const p = find(2.6, 1.6); if (!p) break;
+      const h = rr(8, 11); placeModel(K, MV, 'arbol', 'arbol', { x: p[0], z: p[1], h, ry: rr(0, TAU), sink: 0.3, solid: false }); trunk(p[0], p[1], 0.5, h * 0.6);
+    }
+    // CLARO ENCANTADO: árboles encantados con su corro de hongos alrededor
+    if (pieceInfo('arbol_encantado', 'arbol')) for (let i = 0; i < (mob ? 2 : 4); i++) {
+      const p = find(5, 1.2); if (!p) break;
+      const h = rr(8.5, 10.5); placeModel(K, MV, 'arbol_encantado', 'arbol', { x: p[0], z: p[1], h, ry: rr(0, TAU), sink: 0.25, solid: false }); trunk(p[0], p[1], 0.9, h * 0.55);
+      if (pieceInfo('hongos', 'hongos')) for (let k = 0; k < 5; k++) {
+        const a = rr(0, TAU), d = rr(5.5, 7.5), x = p[0] + Math.cos(a) * d, z = p[1] + Math.sin(a) * d;
+        if (!freeSpot(K, x, z, 0.8, { cand: 3, extra: clearCamp })) continue;
+        const hh = rr(0.8, 1.9); placeModel(K, MV, 'hongos', 'hongos', { x, z, h: hh, ry: rr(0, TAU), sink: 0.08, solid: hh > 1.4, solidK: 0.25, topK: 0.9, tag: 'tree' });
+      }
+    }
+    // HONGOS sueltos por el sotobosque (pequeños, decorado)
+    if (pieceInfo('hongos', 'hongos')) for (let i = 0; i < (mob ? 8 : 18); i++) {
+      const p = find(0.8, 1.8); if (!p) break;
+      for (let k = 0; k < 3; k++) { const x = p[0] + rr(-1.2, 1.2), z = p[1] + rr(-1.2, 1.2); placeModel(K, MV, 'hongos', 'hongos', { x, z, h: rr(0.5, 1.1), ry: rr(0, TAU), sink: 0.06, solid: false }); }
+    }
+    // ÁRBOL CAÍDO: troncos derribados (sólidos y bajos: se saltan)
+    if (pieceInfo('arbol_caido', 'arbol')) for (let i = 0; i < (mob ? 3 : 6); i++) {
+      const p = find(3.6, 1.0); if (!p) break;
+      placeModel(K, MV, 'arbol_caido', 'arbol', { x: p[0], z: p[1], h: 4.2, ry: rr(0, TAU), sink: 0.15, solidK: 0.5, topK: 0.32, tag: 'log' });
+    }
+    MV.flush(scene);
+  }
 
   return makeDescriptor(K, scene, {
     id: 'campfire', look, paint, refugeStyle: 'camp', mapView: { cx: 0, cz: 0, half: 112 }, windAmp: 1.2, hazard: 'fire', allowObstacles: false,

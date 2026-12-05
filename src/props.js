@@ -51,10 +51,24 @@ const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jef
   mundo_agua: 'props/mundos/mundo_agua.glb', coral_agua: 'props/mundos/coral_agua.glb', mundo_arena: 'props/mundos/mundo_arena.glb',
   mundo_lava: 'props/mundos/mundo_lava.glb', mundo_campfire: 'props/mundos/mundo_campfire.glb',
   elementos_roca: 'props/mundos/elementos_roca.glb', casa_roca: 'props/mundos/casa_roca.glb', casa_desierto: 'props/mundos/casa_desierto.glb',
-  casa_tierra: 'props/mundos/casa_tierra.glb' };
-const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo'], fire: ['jefe_lava', 'arbol_otono', 'mundo_lava'],
-  flood: ['mundo_agua', 'coral_agua', 'casa_tierra'], sandstorm: ['mundo_arena', 'casa_desierto'], campfire: ['mundo_campfire'],
-  rockslide: ['jefe_orco', 'elementos_roca', 'casa_roca'], quake: ['jefe_orco', 'casa_tierra'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo'] };
+  casa_tierra: 'props/mundos/casa_tierra.glb',
+  // ESCORPIÓN (SCORPION.glb de MUNDOS con esqueleto propio): soldado enemigo de Dust Storm
+  escorpion: 'props/escorpion.glb',
+  // VEHÍCULOS CONDUCIBLES (carpeta MUNDOS): COCHE_DAKAR (Dust Storm) y LANCHA_ACUATICA (Tsunami): vehicles.js
+  coche_dakar: 'props/mundos/coche_dakar.glb', lancha: 'props/mundos/lancha.glb',
+  // REDISEÑO DE LOS SIETE MUNDOS (carpeta MUNDOS, aligerados): cada uno en su mundo (ver WORLD_PROPS)
+  oasis: 'props/mundos/oasis.glb', roca_desierto: 'props/mundos/roca_desierto.glb', castillo_fantasia: 'props/mundos/castillo_fantasia.glb',
+  coral_blue: 'props/mundos/coral_blue.glb', faro: 'props/mundos/faro.glb', rocas_agua: 'props/mundos/rocas_agua.glb', tiki: 'props/mundos/tiki.glb',
+  castillo_islas: 'props/mundos/castillo2.glb', casa_pantano: 'props/mundos/casa_pantano.glb', rock: 'props/mundos/rock.glb',
+  arbol: 'props/mundos/arbol.glb', arbol_caido: 'props/mundos/arbol_caido.glb', arbol_encantado: 'props/mundos/arbol_encantado.glb', hongos: 'props/mundos/hongos.glb',
+  casas_campfire: 'props/mundos/casas_campfire.glb', puente_campfire: 'props/mundos/puente_campfire.glb',
+  castillo_nieve: 'props/mundos/castillo_nieve.glb', faroles_nieve: 'props/mundos/faroles_nieve.glb',
+  stone_ruins: 'props/mundos/stone_ruins.glb', cueva_roca: 'props/mundos/cueva_roca.glb', torre_roca: 'props/mundos/torre_roca.glb',
+  casas: 'props/mundos/casas.glb', edificios: 'props/mundos/edificios.glb' };
+const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo', 'castillo_nieve', 'faroles_nieve'], fire: ['jefe_lava', 'arbol_otono', 'mundo_lava'],
+  flood: ['mundo_agua', 'coral_agua', 'coral_blue', 'faro', 'rocas_agua', 'tiki', 'castillo_islas', 'lancha'],
+  hurricane: ['casa_tierra', 'rock', 'arbol_caido', 'casa_pantano'], sandstorm: ['mundo_arena', 'casa_desierto', 'escorpion', 'coche_dakar', 'oasis', 'roca_desierto', 'castillo_fantasia'], campfire: ['mundo_campfire', 'puente_campfire', 'casas_campfire', 'arbol', 'arbol_encantado', 'hongos', 'arbol_caido'],
+  rockslide: ['jefe_orco', 'elementos_roca', 'casa_roca', 'cueva_roca', 'torre_roca', 'stone_ruins', 'rock'], quake: ['jefe_orco', 'casa_tierra', 'casas', 'edificios'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo'] };
 // cargas propias de un mundo además de sus modelos (p. ej. el modelo y el relieve de la isla de Apocalia): las registra
 // el propio escenario al importarse
 const WORLD_LOADERS = {};

@@ -336,6 +336,16 @@ export class Player {
     this.coyote -= dt;
     this.jumpBuf -= dt;
 
+    // CONDUCIENDO (vehicles.js): el vehículo ya ha colocado al héroe en el asiento; aquí solo se anima sentado
+    if (this.driving) {
+      if (this.model) {
+        this.model.root.position.copy(pos);
+        this.model.update(dt, { speed: 0, grounded: true, vy: 0, power: 0, carrying: 0 });
+        this.applyPose();
+        this.driving.sys.poseRider(this);
+      }
+      return;
+    }
     // movimiento guiado (cuerda): solo se anima el modelo
     if (this.scripted) {
       if (this.model) {
@@ -732,6 +742,15 @@ export class ChaseCam {
       tgt.x += this.fLead.x; tgt.z += this.fLead.z; tgt.y = this.fY;
       if (sp > 2 && this.manualT > 1.2) this.yaw = dampAngle(this.yaw, Math.atan2(-vx, -vz), 1.4 * Math.min(1, (sp - 2) / 6), dt);
     } else { this.fY = undefined; if (this.fLead) this.fLead.set(0, 0, 0); }
+    // CÁMARA DE CONDUCCIÓN (vehicles.js): detrás del vehículo, acompaña los giros sin brusquedad; si el jugador mueve la
+    // cámara, la respeta un momento y luego vuelve detrás
+    const Vh = this.vehicle;
+    if (Vh && !snap) {
+      const spd = Math.abs(Vh.vf || 0);
+      if (this.manualT > 1.2) this.yaw = dampAngle(this.yaw, (Vh.vf < -1.5 ? Vh.yaw : Vh.yaw + Math.PI), 1.2 + Math.min(2.2, spd * 0.15), dt);
+      this.pitch = damp(this.pitch, Vh.T.cam.pitch, this.manualT > 1.2 ? 1.5 : 0, dt);
+      this.distTarget = Vh.T.cam.dist + Math.min(3, spd * 0.12);           // se aleja un poco con la velocidad
+    }
     this.side = damp(this.side, this.sideTarget, 8, dt);
     if (Math.abs(this.side) > 0.001) { tgt.x += Math.cos(this.yaw) * this.side; tgt.z -= Math.sin(this.yaw) * this.side; } // al hombro
     const desired = new THREE.Vector3().copy(tgt).add(off);

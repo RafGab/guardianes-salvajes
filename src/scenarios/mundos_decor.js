@@ -27,10 +27,10 @@ export function freeSpot(K, x, z, r, { cand = 5, start = 16, safe = 18, extra = 
   return true;
 }
 // pendiente del suelo bajo la pieza (diferencia entre esquinas)
-const slope = (x, z, r) => { const h = [terrainH(x - r, z - r), terrainH(x + r, z - r), terrainH(x - r, z + r), terrainH(x + r, z + r), terrainH(x, z)]; return Math.max(...h) - Math.min(...h); };
+export const slope = (x, z, r) => { const h = [terrainH(x - r, z - r), terrainH(x + r, z - r), terrainH(x - r, z + r), terrainH(x + r, z + r), terrainH(x, z)]; return Math.max(...h) - Math.min(...h); };
 
 // coloca una pieza de `h` metros de alto (pies en y), girada ry; devuelve el modelo o null
-function piece(group, file, name, { x, y, z, h, ry = 0, rx = 0, rz = 0, shadow = true }) {
+export function piece(group, file, name, { x, y, z, h, ry = 0, rx = 0, rz = 0, shadow = true }) {
   const m = propPiece(file, name);
   if (!m) return null;
   m.scale.setScalar(h);
@@ -48,7 +48,7 @@ function fitSolid(K, m, k = 0.86, topK = 1) {
   return K.solid(c.x - hx, c.x + hx, b.min.y - 1, b.min.y + s.y * topK, c.z - hz, c.z + hz, tagOf);
 }
 // muchas copias de una pieza en una sola llamada de dibujo; list: [{ x, y, z, h, ry, rx?, rz? }]
-function instPiece(group, file, name, list, { shadow = false } = {}) {
+export function instPiece(group, file, name, list, { shadow = false } = {}) {
   const root = propPiece(file, name);
   if (!root || !list.length) return null;
   root.updateMatrixWorld(true);
@@ -72,7 +72,7 @@ function instPiece(group, file, name, list, { shadow = false } = {}) {
 // el agua del mundo (su nivel real en cada fotograma)
 const waterLevel = (W) => (W && Number.isFinite(W.waterY) ? W.waterY : 0);
 // el material brilla con su propia textura (runas, cristales): solo lo claro de la textura se enciende
-function selfGlow(m, color, k) {
+export function selfGlow(m, color, k) {
   m.traverse((o) => {
     if (!o.isMesh) return;
     o.material = o.material.clone();
@@ -204,7 +204,7 @@ export function decorAgua(K, scene, { riverX = 80, bridgesZ = [-30, 30] } = {}) 
 }
 
 // Coloca el eje largo del modelo a lo largo de −Z local (avance) y devuelve el grupo que hay que mover
-function alignLong(m) {
+export function alignLong(m) {
   const parent = m.parent, holder = new THREE.Group();
   parent.add(holder);
   m.updateMatrixWorld(true);
@@ -233,7 +233,7 @@ function alignLong(m) {
 }
 
 // Gran ola de tsunami (cresta curva con espuma) que avanza desde el mar del este
-function makeWave() {
+export function makeWave() {
   const L = 420, NS = 90, NP = 14;
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array((NS + 1) * (NP + 1) * 3), col = new Float32Array((NS + 1) * (NP + 1) * 3), idx = [];

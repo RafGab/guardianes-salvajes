@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 // Paleta por escenario: [capa cercana, media, lejana]. `shape` = forma de las colinas.
 const THEMES = {
-  flood:     { shape: 'round', col: [0x4fb866, 0x78c9a2, 0xa8dcd2], cloud: 0xffffff },
+  flood:     { shape: 'round', col: [0x4fb866, 0x78c9a2, 0xa8dcd2], cloud: 0xffffff, islands: true }, // Náufora: isla en mar abierto (solo islas lejanas y bajas)
   campfire:  { shape: 'round', col: [0x4f9a52, 0x86b86a, 0xe6b48a], cloud: 0xffe2c4 },
   fire:      { shape: 'cone',  col: [0x2a1e20, 0x4a2e2c, 0x6e4038], cloud: 0x8a6a64, glow: true }, // Cenizara: volcanes humeantes
   quake:     { shape: 'round', col: [0x6cbc68, 0xa4d49c, 0xd0e8d4], cloud: 0xffffff },
@@ -99,6 +99,7 @@ export function createBackdrop(scene, scenario, look) {
   const sh = SHAPE[theme.shape] || SHAPE.round;
   LAYERS.forEach((L, li) => {
     if (theme.noHills) return;
+    if (theme.islands && li === 0) return;   // mar abierto alrededor de la isla: sin el anillo de colinas cercano
     if (scenario === 'ice') { const g = iceRange(L, li, rng, look); root.add(g); layers.push({ g, follow: L.follow }); return; }
     const g = new THREE.Group();
     const col = theme.col[li];
@@ -110,7 +111,7 @@ export function createBackdrop(scene, scenario, look) {
       const r = L.r + (rng() - 0.5) * L.r * 0.12;
       const s = L.size * (0.7 + rng() * 0.8);
       const m = new THREE.Mesh(geo, mat);
-      m.scale.set(s * sh.wide, s * L.hMul * sh.flat * (0.8 + rng() * 0.5), s * sh.wide);
+      m.scale.set(s * sh.wide, s * L.hMul * sh.flat * (theme.islands ? 0.4 : 1) * (0.8 + rng() * 0.5), s * sh.wide);
       m.position.set(Math.cos(a) * r, L.y + m.scale.y * 0.4, Math.sin(a) * r);
       m.rotation.y = rng() * 6.28;
       g.add(m);

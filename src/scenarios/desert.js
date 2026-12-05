@@ -1,7 +1,8 @@
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { createDesertFX } from './desert_fx.js';
 import { decorArena } from './mundos_decor.js';
-import { modelBatch, withModelHouses } from './modelos3d.js';
+import { modelBatch, withModelHouses, placeModel, halfSize } from './modelos3d.js';
+import { freeSpot, slope } from './mundos_decor.js';
 
 export const seed = 6606;
 
@@ -59,6 +60,7 @@ export function build(K, { scene }) {
   const rr = (a, b) => a + rng.next() * (b - a);
   const free = (x, z) => Math.hypot(x - T.x, z - T.z) > 13 && Math.hypot(x - S.x, z - S.z) > 15;
   const adobe = [0xc8946a, 0xd0a070, 0xb8845a, 0xd8b088];
+  const nearRiver = (x, z, d) => RIVERS.some((R) => pathDist(x, z, R.pts).d < d);
 
   // ---- asentamiento de CASA DESIERTO (cabañas sobre pilotes con techo de paja; sustituyen a las casas de adobe) ----
   const M = modelBatch();
@@ -78,9 +80,23 @@ export function build(K, { scene }) {
     K.site('road', x + rr(-4, 4), z + d / 2 + 4.5, rr(0, 3.14));
   }
   });
+  // ---- OASIS (OASIS.glb): la gran fuente de agua en el centro del oasis, punto de referencia de todo el desierto ----
+  const fountain = placeModel(K, M, 'oasis', 'oasis', { x: OASIS.x, z: OASIS.z, h: 5.6, ry: Math.PI * 0.15, sink: 0.25, solidK: 0.78, topK: 0.6, tag: 'well' });
+  // ---- PALACIO DEL OASIS (CASTILLO_FANTASIA.glb): cúpulas rosas y doradas sobre las dunas, visible desde lejos ----
+  for (const [x0, x1, z0, z1] of [[-78, -46, -40, 10], [44, 80, -10, 30], [-70, -40, 30, 60]]) {
+    let done = false;
+    for (let k = 0; k < 160 && !done; k++) {
+      const x = rr(x0, x1), z = rr(z0, z1), ry = Math.atan2(OASIS.x - x, OASIS.z - z) - Math.PI / 2;   // la entrada mira al oasis
+      const hs = halfSize('castillo_fantasia', 'castillo', 15, ry);
+      if (!hs || !free(x, z) || pathDist(x, z, TRACK).d < hs + 8 || nearRiver(x, z, hs + 6) || slope(x, z, hs * 0.7) > 3.5 || pts.some((q) => Math.hypot(q[0] - x, q[1] - z) < hs + 10) || !freeSpot(K, x, z, hs + 2, { cand: 3 })) continue;
+      done = !!placeModel(K, M, 'castillo_fantasia', 'castillo', { x, z, h: 15, ry, sink: 0.6, solidK: 0.82, topK: 0.9, tag: 'building' });
+      if (done) for (let j = 0; j < 3; j++) { const a = rr(0, 6.28), d = hs + 3.5; const cx = x + Math.cos(a) * d, cz = z + Math.sin(a) * d; K.cand('street', cx, terrainH(cx, cz), cz, { zone: 'palacio del oasis', type: 'ground' }); }
+    }
+    if (done) break;
+  }
   // ---- oasis: palmeras, cabaña y pozo ----
   for (let i = 0; i < 12; i++) {
-    const a = rr(0, Math.PI * 2), r = rr(7, 12);
+    const a = rr(0, Math.PI * 2), r = rr(fountain ? 8 : 7, 12);
     K.tree('palm', OASIS.x + Math.cos(a) * r, OASIS.z + Math.sin(a) * r, rr(0.9, 1.3));
   }
   K.cyl(OASIS.x + 2, -0.4, OASIS.z - 10, 1.4, 1.5, 0x8a7a6a, { solid: true, tag: 'well' });
@@ -94,7 +110,19 @@ export function build(K, { scene }) {
     K.cand('roof', x, g + 1.82, z, { zone: 'caravana' });
   }
   for (const p of K.scatter(70, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 6, accept: (x, z, h) => free(x, z) && Math.hypot(x - OASIS.x, z - OASIS.z) > 14 && pathDist(x, z, TRACK).d > 4 })) K.tree(rng.chance(0.55) ? 'cactus' : 'dead', p.x, p.z, rr(0.8, 1.4));
-  for (const p of K.scatter(46, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 7, accept: (x, z) => free(x, z) && Math.hypot(x - OASIS.x, z - OASIS.z) > 14 })) K.rock(p.x, p.z, rr(0.9, 2.6), rng.pick([0xa07a54, 0x8a6a48, 0x9a8a70]));
+  /* ---- FORMACIONES DE ROCA DEL DESIERTO (ROCA_DESIERTO.glb): grupos naturales de 2 a 4 rocas de tamaños distintos,
+     con colisión, lejos de la pista, los cauces, el poblado y el oasis (sustituyen a las rocas de cajas) ---- */
+  let rocks = 0;
+  for (const p of K.scatter(K.mobile ? 10 : 17, { x0: -96, x1: 96, z0: -96, z1: 92 }, { minDist: 20, accept: (x, z) => free(x, z) && Math.hypot(x - OASIS.x, z - OASIS.z) > 22 && pathDist(x, z, TRACK).d > 10 && !nearRiver(x, z, 9) && pts.every((q) => Math.hypot(q[0] - x, q[1] - z) > 15) })) {
+    const n = 2 + Math.floor(rng.next() * 3), base = rr(0, Math.PI * 2);
+    for (let i = 0; i < n; i++) {
+      const a = base + i * 2.2 + rr(-0.4, 0.4), r = i ? rr(4.2, 6.5) : 0, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+      const h = i ? rr(1.1, 2.1) : rr(2.3, 3.4), ry = rr(0, Math.PI * 2), hs = halfSize('roca_desierto', 'roca', h, ry);
+      if (!hs || slope(x, z, hs) > 2.2 || pathDist(x, z, TRACK).d < hs + 4 || !freeSpot(K, x, z, hs * 0.75, { cand: 3 })) continue;
+      if (placeModel(K, M, 'roca_desierto', 'roca', { x, z, h, ry, sink: h * 0.14, solidK: 0.7, topK: 0.82, tag: 'rock' })) rocks++;
+    }
+  }
+  if (!rocks) for (const p of K.scatter(46, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 7, accept: (x, z) => free(x, z) && Math.hypot(x - OASIS.x, z - OASIS.z) > 14 })) K.rock(p.x, p.z, rr(0.9, 2.6), rng.pick([0xa07a54, 0x8a6a48, 0x9a8a70])); // modelo no cargado: como antes
   // arcos de roca (cuerda)
   for (let i = 0; i < 6; i++) {
     const x = rr(-60, 60), z = rr(-70, 30);
@@ -176,6 +204,9 @@ export function build(K, { scene }) {
     id: 'sandstorm', look, paint, refugeStyle: 'oasis', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 2.2, windCover: true, coverKind: 'sand',
     extra: {
       shadeSpots: shade, tick: deco.tick,
+      // COCHE DAKAR aparcado junto a la pista, a pocos pasos del portal de rescate (donde aparece el héroe), mirando al
+      // desierto (vehicles.js)
+      vehicles: [{ type: 'car', x: 55, z: -71, ry: -0.65 }],
       slowAt: (x, z) => 0.78 + 0.22 * (1 - smoothstep(4.5, 6.5, terrainH(x, z))),
     },
   });
