@@ -12,7 +12,7 @@ const loaded = new Map();
 
 export function loadGLB(url) {
   if (!promises.has(url)) {
-    promises.set(url, loader.loadAsync(url).then(async (g) => { if (IS_TOUCH) await shrinkTextures(g.scene, MOBILE_TEX); loaded.set(url, g); return g; }));
+    promises.set(url, loader.loadAsync(url).then(async (g) => { if (IS_TOUCH) await shrinkTextures(g.scene, isScenery(url) ? MOBILE_PROP_TEX : MOBILE_TEX); loaded.set(url, g); return g; }));
   }
   return promises.get(url);
 }
@@ -26,6 +26,10 @@ export function loadGLB(url) {
 //    en la memoria normal (nada vuelve a leerlas y nunca se liberan al cambiar de mundo; los objetos y jefes sí
 //    pueden volver a subirse, así que conservan su imagen).
 const MOBILE_TEX = 1024;
+// objetos y piezas de los mundos (casas, rocas, árboles, castillos...): muchos a la vez en cada mundo y vistos de lejos,
+// así que en el móvil bajan a 512 px (los héroes y jefes siguen a 1024)
+const MOBILE_PROP_TEX = 512;
+const isScenery = (url) => /\/props\//.test(url) && !/(jefe_|jeti|alien|monstruo|escorpion|soldado|ojo\.glb)/.test(url);
 async function resized(img, w, h) {
   if (typeof createImageBitmap === 'function') {
     try { return await createImageBitmap(img, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); } catch (e) { /* sin redimensionado: lienzo */ }
