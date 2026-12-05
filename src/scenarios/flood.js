@@ -337,7 +337,7 @@ export function build(K, { scene }) {
     extra: {
       seed, hazard: 'flood', windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },
       // la lancha amarrada junto al extremo del muelle, mirando al mar abierto
-      vehicles: [{ type: 'boat', x: DOCK.x + 4, z: DOCK.z1 + 5, ry: Math.PI }],
+      vehicles: [{ type: 'boat', x: FARO.x - 11, z: FARO.z, ry: -Math.PI / 2 }],   // amarrada al islote del faro, con la proa hacia la isla
       tick(dt, t, cam, pl, W) { for (const f of ticks) f(dt, t, W); },
       ensureDecor() { placePieces(); placeDeco(); placeCastle(); },
       flowAt(x, z, W, out) {

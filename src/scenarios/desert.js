@@ -206,7 +206,7 @@ export function build(K, { scene }) {
       shadeSpots: shade, tick: deco.tick,
       // COCHE DAKAR aparcado junto a la pista, a pocos pasos del portal de rescate (donde aparece el héroe), mirando al
       // desierto (vehicles.js)
-      vehicles: [{ type: 'car', x: 55, z: -71, ry: -0.65 }],
+      vehicles: [{ type: 'car', x: OASIS.x + 6.6, z: OASIS.z - 12.4, ry: 2.65 }],   // junto al oasis, mirando hacia las dunas
       slowAt: (x, z) => 0.78 + 0.22 * (1 - smoothstep(4.5, 6.5, terrainH(x, z))),
     },
   });
