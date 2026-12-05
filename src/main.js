@@ -25,6 +25,7 @@ import { CinematicIntro } from './intro/intro.js';
 import { Save } from './save.js';
 import { ITEMS } from './items.js';
 import { IS_TOUCH } from './platform.js';
+import { reloadTextures } from './glb.js';
 import { Formation } from './formation.js';
 import { HeroStage } from './herostage.js';
 import { TEAM } from './skills/config.js';
@@ -44,6 +45,18 @@ renderer.toneMappingExposure = 0.95;
 renderer.shadowMap.enabled = !IS_TOUCH;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // sombras suaves
 stage.appendChild(renderer.domElement);
+// El móvil puede quitarle los gráficos a la página (poca memoria, cambiar de app) y devolvérselos después: hay que
+// reponer texturas, reflejos y minimapa, porque si no los personajes quedan negros. Si no se pueden recuperar, se recarga.
+let ctxTimer = 0;
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  clearTimeout(ctxTimer);
+  ctxTimer = setTimeout(() => location.reload(), 12000);
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  clearTimeout(ctxTimer);
+  setTimeout(() => restoreGraphics().catch((err) => { console.error('No se pudieron recuperar los gráficos', err); location.reload(); }), 50);
+});
 let scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 1600);
 camera.position.set(0, 40, 100);
@@ -513,6 +526,16 @@ async function boot() {
   ui.buildSelect((i) => showHero(i));
   enterTitle();
   requestAnimationFrame(frame);
+}
+
+async function restoreGraphics() {
+  const inGame = !!envTex && scene.environment === envTex;
+  if (envTex) { envTex = null; if (inGame) buildEnvironment(); }
+  if (heroStage) heroStage.restoreEnv();
+  const gc = world && world.groundCanvas;
+  if (gc && gc.getContext('2d').getImageData(gc.width >> 1, gc.height >> 1, 1, 1).data[3] === 0) throw new Error('el móvil borró también el dibujo del suelo y del minimapa'); // solo se arregla recargando
+  if (gc && ui.minimap && ui.minimap.world === world) ui.minimap.init(world);
+  await reloadTextures();
 }
 
 // Mapa de entorno (reflejos realistas en armaduras, ojos y metales)

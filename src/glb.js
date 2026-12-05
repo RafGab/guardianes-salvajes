@@ -9,10 +9,11 @@ loader.setMeshoptDecoder(MeshoptDecoder);
 
 const promises = new Map();
 const loaded = new Map();
+const sources = new Map(); // url -> texturas del modelo tal como se cargó (para recuperarlas si el móvil pierde la memoria gráfica)
 
 export function loadGLB(url) {
   if (!promises.has(url)) {
-    promises.set(url, loader.loadAsync(url).then(async (g) => { if (IS_TOUCH) await shrinkTextures(g.scene, isScenery(url) ? MOBILE_PROP_TEX : MOBILE_TEX); loaded.set(url, g); return g; }));
+    promises.set(url, loader.loadAsync(url).then(async (g) => { if (IS_TOUCH) await shrinkTextures(g.scene, isScenery(url) ? MOBILE_PROP_TEX : MOBILE_TEX); sources.set(url, texturesOf(g.scene)); loaded.set(url, g); return g; }));
   }
   return promises.get(url);
 }
@@ -69,6 +70,7 @@ export function heroTexturesOk(root) {
   return true;
 }
 function freeAfterUpload(t) {
+  t.userData.freeable = true;
   t.onUpdate = () => {
     const im = t.image;
     if (im && im.close) im.close();
@@ -96,6 +98,32 @@ async function shrinkTextures(root, max) {
     }
   });
   await Promise.all(jobs);
+}
+
+function texturesOf(root) {
+  const out = new Set();
+  root.traverse((o) => {
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) for (const k in m) { const t = m[k]; if (t && t.isTexture) out.add(t); }
+  });
+  return [...out];
+}
+// RECUPERACIÓN: cuando el navegador del móvil se queda sin memoria gráfica (o al volver de otra app) borra las
+// imágenes ya subidas y los modelos se ven NEGROS. Se vuelven a leer los .glb (desde la caché del navegador) y se
+// reponen sus texturas en los mismos objetos que ya están en escena.
+export async function reloadTextures() {
+  for (const [url, list] of sources) {
+    const g = await loader.loadAsync(url);
+    if (IS_TOUCH) await shrinkTextures(g.scene, isScenery(url) ? MOBILE_PROP_TEX : MOBILE_TEX);
+    const fresh = texturesOf(g.scene);
+    if (fresh.length !== list.length) continue;
+    list.forEach((t, i) => {
+      t.dispose(); // descarta la textura gráfica vacía que se creó al volver: se reserva de nuevo con el tamaño bueno
+      t.image = fresh[i].image;
+      if (t.userData.freeable) freeAfterUpload(t);
+      t.needsUpdate = true;
+    });
+  }
 }
 
 // Devuelve el GLB si ya está cargado (null si aún no): permite usar un modelo de reserva mientras tanto.

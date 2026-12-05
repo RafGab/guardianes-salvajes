@@ -254,19 +254,23 @@ function floorGridMat() {
 }
 
 export class HeroStage {
+  // crea (o vuelve a crear, si el móvil perdió la memoria gráfica) el mapa de reflejos
+  restoreEnv() {
+    try {
+      const pm = new THREE.PMREMGenerator(this.renderer);
+      this.env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+      pm.dispose();
+      this.scene.environment = this.env;
+      this.scene.environmentIntensity = 0.25;
+    } catch (e) { /* sin entorno */ }
+  }
   constructor(renderer) {
     this.renderer = renderer;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(28, 16 / 9, 0.05, 120);
     this.scene.fog = new THREE.Fog(0x05070d, 7, 26);
     // entorno PBR (reflejos de los materiales metálicos de la plataforma y de los héroes)
-    try {
-      const pm = new THREE.PMREMGenerator(renderer);
-      this.env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-      pm.dispose();
-      this.scene.environment = this.env;
-      this.scene.environmentIntensity = 0.25;
-    } catch (e) { /* sin entorno */ }
+    this.restoreEnv();
     this.col = new THREE.Color(0x9fc0ff);
     this.colT = new THREE.Color(0x9fc0ff);
     this.t = 0;
