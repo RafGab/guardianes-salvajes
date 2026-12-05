@@ -332,6 +332,10 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border-radius: 7
 @keyframes alertPulse { to { box-shadow: 0 0 60px rgba(255,60,60,.95); transform: translateX(-50%) scale(1.03); } }
 .tip { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); width: min(640px, 70vw); padding: 12px 20px 14px; border-radius: 16px; background: rgba(8, 22, 40, .86); border: 1px solid rgba(255, 220, 90, .55); box-shadow: 0 8px 30px rgba(0,0,0,.5), 0 0 24px rgba(255, 210, 70, .18); opacity: 0; transition: opacity .35s, transform .35s; }
 .tip.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* el consejo no bloquea los toques ni el ratón: se puede mover la cámara y al héroe aunque esté en pantalla; solo su ✕ es pulsable */
+.tip { pointer-events: none; }
+.tip-x { pointer-events: auto; position: absolute; top: 6px; right: 8px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #ffd24a; font-size: 13px; line-height: 26px; padding: 0; cursor: pointer; }
+.tip:not(.show) .tip-x { pointer-events: none; }
 .tip-head { color: #ffd24a; font-weight: 700; font-size: 12px; letter-spacing: 3px; margin-bottom: 4px; }
 #tip-text { font-size: 18px; line-height: 1.3; }
 .tip-bar { height: 3px; background: rgba(255,255,255,.12); border-radius: 3px; margin-top: 9px; overflow: hidden; }
@@ -1054,9 +1058,13 @@ html.touch .bag.show { animation: none; }
    · la ficha del ARMA pasa abajo a la izquierda (antes tapaba la columna de habilidades y las monedas);
    · la columna de HABILIDADES empieza bajo el minimapa (antes lo pisaba). */
 @media (orientation: portrait) and (max-width: 720px) {
-  .tip { bottom: 168px; left: calc(50% - 30px); width: calc(100vw - 84px); padding: 6px 10px 7px; }
-  .tip-head { font-size: 9px; }
-  #tip-text { font-size: 12px; line-height: 1.3; }
+  /* el consejo sube a la franja de arriba (entre el indicador del mundo y la columna de habilidades), compacto y
+     semitransparente: deja libres al héroe, el suelo y los pulgares */
+  .tip { top: 128px; bottom: auto; left: 50%; width: calc(100vw - 120px); padding: 5px 30px 6px 9px; border-radius: 12px; background: rgba(8, 22, 40, .66); transform: translateX(-50%) translateY(-12px); }
+  .tip-head { display: inline; font-size: 9px; letter-spacing: 1px; margin-right: 4px; }
+  #tip-text { display: inline; font-size: 11.5px; line-height: 1.3; }
+  .tip-bar { height: 2px; margin-top: 4px; }
+  .tip-x { top: 3px; right: 3px; width: 24px; height: 24px; line-height: 24px; font-size: 12px; }
   .weaponchip { top: auto; right: auto; left: 8px; bottom: 280px; padding: 4px 8px; gap: 6px; }
   .weaponchip .wi { font-size: 18px; }
   .weaponchip .wt { display: none; } /* solo icono y acción: no tapa al héroe */

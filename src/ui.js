@@ -33,7 +33,16 @@ class TipManager {
     this.gap = 0;
     this.shown = new Map();
     this.onShow = null;
+    // ✕: cierra el consejo actual (sin que el toque llegue a la cámara ni a los controles)
+    const x = $('tip-x');
+    if (x) {
+      const stop = (e) => { e.stopPropagation(); };
+      ['pointerdown', 'touchstart', 'mousedown'].forEach((t) => x.addEventListener(t, stop, { passive: true }));
+      x.addEventListener('click', (e) => { e.stopPropagation(); if (this.current) this.timer = 0; });
+    }
   }
+  // en el móvil los consejos duran menos (tapan parte de una pantalla pequeña)
+  durFor(text) { return IS_TOUCH ? Math.max(4.5, 2.5 + text.length * 0.04) : Math.max(6.5, 3.5 + text.length * 0.055); }
   reset() {
     this.queue.length = 0;
     this.current = null;
@@ -54,7 +63,7 @@ class TipManager {
     this.queue = this.queue.filter((q) => q.id !== id);
     this.current = { id, text };
     this.text.textContent = text;
-    this.timer = this.dur = Math.max(6.5, 3.5 + text.length * 0.055);
+    this.timer = this.dur = this.durFor(text);
     this.el.classList.add('show');
     this.shown.set(id, text);
   }
@@ -72,7 +81,7 @@ class TipManager {
       if (this.queue.length && this.gap <= 0) {
         this.current = this.queue.shift();
         this.text.textContent = this.current.text;
-        this.timer = this.dur = Math.max(6.5, 3.5 + this.current.text.length * 0.055);
+        this.timer = this.dur = this.durFor(this.current.text);
         this.el.classList.add('show');
         this.shown.set(this.current.id, this.current.text);
         if (this.onShow) this.onShow(this.current);
