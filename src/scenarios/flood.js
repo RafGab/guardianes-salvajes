@@ -1,3 +1,4 @@
+import { withFantasyHouses, FANTASY_WATER } from './casas_fantasia.js';
 import * as THREE from 'three';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { M4, unitBox, unitCyl, unitCone, unitIco } from '../kit.js';
@@ -119,7 +120,7 @@ export function build(K, { scene }) {
     const facing = rng.pick([0, Math.PI / 2, Math.PI, -Math.PI / 2]);
     const flat = rng.chance(0.55);                      // azotea transitable (persona esperando en lo alto) o cúpula
     const b = K.house({ x, z, w, d, h: rr(3.6, 5.2), color: rng.pick(wall), roofColor: rng.pick(dome), roof: flat ? 'flat' : 'dome', facing, cand: zone });
-    if (flat && rng.chance(0.5)) K.ico(x + w * 0.22, b.roofY + 0.3, z - d * 0.2, 1.3, 1.1, 1.3, rng.pick(dome));   // cupulín
+    if (flat && !b.model && rng.chance(0.5)) K.ico(x + w * 0.22, b.roofY + 0.3, z - d * 0.2, 1.3, 1.1, 1.3, rng.pick(dome));   // cupulín
     const ex = Math.sin(facing), ez = Math.cos(facing), dd = (Math.abs(ex) * w + Math.abs(ez) * d) / 2 + 2.2;
     const px = x + ex * dd, pz = z + ez * dd;
     if (!flat && !inWater(px, pz)) K.cand('street', px, terrainH(px, pz), pz, { zone, type: 'ground' });
@@ -127,10 +128,13 @@ export function build(K, { scene }) {
     return true;
   };
   const village = (n, x0, x1, z0, z1, zone) => { for (let i = 0, k = 0; i < n * 30 && k < n; i++) if (house(rr(x0, x1), rr(z0, z1), zone)) k++; };
+  // las casas son los 4 diseños acuáticos de la referencia (cabaña de escamas, casa-concha, barco-casa y faro), repartidos en rotación
+  withFantasyHouses(K, scene, FANTASY_WATER, () => {
   village(mob ? 6 : 11, -50, 44, 22, 62, 'barrio del norte');
   village(mob ? 5 : 9, 34, 78, -62, -18, 'barrio de la laguna');
   village(mob ? 4 : 7, -78, -44, -48, 6, 'barrio del oeste');
   village(mob ? 2 : 4, -30, 10, -76, -62, 'casas del muelle');
+  });
 
   /* ---- SANTUARIO TIKI: círculo de estatuas mirando a la hoguera ---- */
   const TH = 3.4;

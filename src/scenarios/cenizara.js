@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { propAt } from '../props.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
+import { fantasyTreeBatch } from './arboles_fantasia.js';
 import { lavaMaterial } from './cenizara_rt.js';
 import { createCenizaraFX } from './cenizara_fx.js';
 import { decorLava } from './mundos_decor.js';
@@ -784,9 +785,13 @@ export function build(K, { scene }) {
       return null;
     };
     // árbol seco y árbol de lava: tronco sólido
-    const treeAt = (name, x, z, h, ry) => { const p = spot(x, z, 2.6, 2.6); if (!p) return; const g = G(p[0], p[1]); if (prop(name, h, p[0], g - 0.12, p[1], ry)) K.solid(p[0] - 0.55, p[0] + 0.55, g - 1, g + h * 0.6, p[1] - 0.55, p[1] + 0.55, 'tree'); };
+    // ÁRBOL EN LLAMAS (imagen de referencia): sustituye a los árboles secos y de fuego; un solo lote instanciado
+    const FT = fantasyTreeBatch('llamas');
+    const treeAt = (name, x, z, h, ry) => { const p = spot(x, z, 2.6, 2.6); if (!p) return; const g = G(p[0], p[1]);
+      if (name === 'arbolseco' || name === 'arbolfuego') { FT.add(p[0], g - 0.05, p[1], h * 1.15, ry); K.solid(p[0] - 0.8, p[0] + 0.8, g - 1, g + h * 0.6, p[1] - 0.8, p[1] + 0.8, 'tree'); return; } if (prop(name, h, p[0], g - 0.12, p[1], ry)) K.solid(p[0] - 0.55, p[0] + 0.55, g - 1, g + h * 0.6, p[1] - 0.55, p[1] + 0.55, 'tree'); };
     for (const [x, z, h, ry] of [[34, 95, 6.5, 0.4], [-34, 94, 6, 2.2], [89, 70, 7, 4.1], [-98, 38, 6.5, 1.1], [-70, 3, 6, 5.2], [82, 2, 6.5, 0.9], [-62, -58, 7, 3.3], [70, -90, 6.5, 1.7]]) treeAt('arbolseco', x, z, h, ry);
     for (const [x, z, h, ry] of [[-56, -24, 6.5, 0.7], [92, -22, 7, 2.6], [-58, -82, 7.5, 4.4], [74, -58, 7, 1.2], [-98, 82, 6.5, 5.6], [-90, -40, 7, 3.1]]) treeAt('arbolfuego', x, z, h, ry);
+    FT.flush(scene);
     // ÁRBOL DE OTOÑO (modelo nuevo): pocos y repartidos, en los mismos huecos libres que los demás árboles
     for (const [x, z, h, ry] of [[-44, 72, 5.6, 1.3], [58, 88, 6, 3.9], [-82, -18, 5.4, 0.4], [96, 40, 6.2, 2.4], [-40, -72, 5.8, 5.1], [44, -62, 5.6, 2.9], [-20, 90, 6, 0.8], [18, 70, 5.6, 2.1], [-66, 60, 6.2, 4.6], [76, 20, 5.8, 1.5], [-96, 6, 6, 3.7], [52, -30, 5.6, 5.4], [-30, -30, 5.8, 0.2], [86, -44, 6.2, 2.8], [-70, -44, 6, 4.0], [10, 50, 5.6, 1.1]]) treeAt('arbol_otono', x, z, h, ry);
     // troncos cortados y caídos (bajos, se pasan por encima)

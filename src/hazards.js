@@ -380,6 +380,7 @@ class QuakeHazard {
     for (const q of this.quakes) {
       if (t >= q.t && !this.started.has(q.t)) {
         this.started.add(q.t);
+        if (QUAKE_INTENSITY <= 0) continue; // terremoto desactivado: no empieza ninguna réplica
         this.active = { ...q, end: q.t + q.dur };
         this.quakeIndex = this.quakes.indexOf(q);
         ui.alert(q.int > 0.9 ? '🏚️ ¡RÉPLICA FUERTE! ¡Protégete!' : '🏚️ ¡TERREMOTO! ¡Agáchate y protégete!', 5000);
@@ -395,7 +396,7 @@ class QuakeHazard {
     if (this.active) {
       const a = this.active;
       const k = (t - a.t) / a.dur;
-      intensity = a.int * Math.sin(clamp(k, 0, 1) * Math.PI) ** 0.6 * clamp(0.75 + 0.25 * (ctx.hz || 1), 0.7, 1.4);
+      intensity = QUAKE_INTENSITY * a.int * Math.sin(clamp(k, 0, 1) * Math.PI) ** 0.6 * clamp(0.75 + 0.25 * (ctx.hz || 1), 0.7, 1.4);
       if (t >= a.end) {
         this.active = null;
         this.spawnRubble();
@@ -715,6 +716,9 @@ class IceHazard {
 }
 
 /* ================================================================== */
+// INTENSIDAD DEL TERREMOTO (0 = desactivado: sin sacudidas de cámara, vibración, tambaleo ni escombros; 1 = el de siempre)
+export const QUAKE_INTENSITY = 0;
+
 export class FloodHazard {
   constructor(ctx) { this.ctx = ctx; }
   reset() {}

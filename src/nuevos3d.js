@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { terrainH, CFG } from './terrain.js';
 import { portalFront } from './kit.js';
 import { makeRng } from './utils.js';
+import { fantasyHouseBatches, designInfo } from './scenarios/casas_fantasia.js';
+import { fantasyTreeBatch } from './scenarios/arboles_fantasia.js';
 import { modelBatch, pieceInfo, placeModel, halfSize } from './scenarios/modelos3d.js';
 
 /* ======================================================================
@@ -38,6 +40,19 @@ export function installOverrides(K, scenario, scene) {
       placeModel(K, M, 'arbol_magico', '*', { x, z, h, ry: R.next() * TAU, sink: 0.25, solid: false });
       const r = 0.55 + h * 0.03;
       K.solid(x - r, x + r, g - 1, g + h * 0.7, z - r, z + r, 'tree');
+      return true;
+    };
+  }
+  // ARENA: los árboles secos pasan a ser el árbol retorcido de la imagen de referencia (espirales, musgo, cristales y setas)
+  if (scenario === 'sandstorm') {
+    const TB = fantasyTreeBatch('seco'); batches.push(TB);
+    const R = makeRng(5252);
+    K.treeOverride = (kind, x, z, s) => {
+      if (kind !== 'dead') return false;
+      const h = Math.max(4.2, Math.min(8.5, 6 * s * (0.85 + R.next() * 0.3)));
+      TB.add(x, terrainH(x, z) - 0.05, z, h, R.next() * TAU);
+      const r = 0.45 + h * 0.05, g = terrainH(x, z);
+      K.solid(x - r, x + r, g - 1, g + h * 0.6, z - r, z + r, 'tree');
       return true;
     };
   }
@@ -91,7 +106,7 @@ export function placeNuevos3D(K, sc, scenario, scene) {
     if (res) placed.push({ x: p[0], z: p[1], r });
     return res;
   };
-  const ctx = { K, sc, scene, M, put, spot, fits, rr, R, S, T, placed };
+  const ctx = { K, sc, scene, M, put, spot, fits, rr, R, S, T, placed, solids };
   plan.run(ctx);
   M.flush(scene);
   return true;
@@ -106,6 +121,11 @@ const PLANS = {
       const mid = { x: (S.x + T.x) / 2, z: (S.z + T.z) / 2, r: 36 };
       put('nave_space', 9, { near: mid, solidK: 0.7, topK: 0.7, sink: 0.1, slope: 0.4 }) || put('nave_space', 9, { rMin: 30, solidK: 0.7, topK: 0.7, slope: 0.5 });
     },
+  },
+  // HURRICANE: pista de despegue de la avioneta (franja asfaltada con marcas, sin árboles ni sólidos en su corredor)
+  hurricane: {
+    need: ['avioneta'],
+    run({ scene, K, solids }) { buildRunway(scene, K, solids, -20, 52, -20, -34); },
   },
   // EARTHQUAKE: la ciudad de fantasía (NORIA, CATEDRAL, CASA GÓTICA, EDIFICIO 2, BUS, HIDRANTES, árboles de parque)
   quake: {
@@ -123,8 +143,19 @@ const PLANS = {
   // VOLCANO FURY: casas del pantano chamuscadas y árboles de otoño entre las calles
   fire: {
     need: ['casa_pantano'],
-    run({ put, rr }) {
+    run({ put, rr, spot, K, scene, placed }) {
       for (let i = 0; i < 3; i++) put('casa_pantano', rr(8, 10), { rMin: 24, solidK: 0.8, topK: 0.9, sink: 0.2, slope: 0.35 });
+      // CASA EN LLAMAS de la referencia: 3 cabañas ardiendo sobre base de piedra con grietas de lava
+      const HB = fantasyHouseBatches(), D = designInfo('fuego_casa');
+      for (let i = 0; i < 3; i++) {
+        const p = spot(26, 100, 4.8, 3, 500, 0.4); if (!p) continue;
+        const [x, z] = p, g = terrainH(x, z), ry = rr(0, TAU);
+        HB.add('fuego_casa', x, g - 0.1, z, ry, 1);
+        const e = Math.abs(Math.cos(ry)) * D.hx + Math.abs(Math.sin(ry)) * D.hz, f = Math.abs(Math.sin(ry)) * D.hx + Math.abs(Math.cos(ry)) * D.hz;
+        K.solid(x - e * 0.82, x + e * 0.82, g - 1, g + D.h * 0.9, z - f * 0.82, z + f * 0.82, 'building');
+        placed.push({ x, z, r: 4.8 });
+      }
+      HB.flush(scene);
     },
   },
   // ROCKSLIDE: torre de roca y casas en ruinas de roca
@@ -144,3 +175,34 @@ const PLANS = {
     },
   },
 };
+
+/* ---- pista de la avioneta: franja de asfalto que sigue el relieve, con líneas de eje y de umbral (sin colisión) ---- */
+function buildRunway(scene, K, solids, x0, z0, x1, z1, w = 11) {
+  const L = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / L, dz = (z1 - z0) / L, nx = -dz, nz = dx;
+  // el corredor queda libre: fuera los sólidos de decoración (árboles, rocas, casetas) que lo cruzan
+  for (let i = solids.length - 1; i >= 0; i--) {
+    const q = solids[i];
+    if (q.tag === 'dock' || q.tag === 'boat' || q.tag === 'building' || q.tag === 'stairs') continue;
+    const cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2, t = (cx - x0) * dx + (cz - z0) * dz, u = (cx - x0) * nx + (cz - z0) * nz;
+    if (t > -4 && t < L + 4 && Math.abs(u) < w / 2 + 3 && (q.tag === 'tree' || q.tag === 'rock' || q.tag === 'static')) {
+      if (Math.hypot(cx + 20, cz - 44) < 6) continue; // el propio avión
+      solids.splice(i, 1);
+    }
+  }
+  const SEG = 40, geo = new THREE.PlaneGeometry(w, L, 2, SEG), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i), v = pos.getY(i) + L / 2;
+    const x = x0 + dx * v + nx * u, z = z0 + dz * v + nz * u;
+    pos.setXYZ(i, x, terrainH(x, z) + 0.06, z);
+  }
+  geo.rotateX(0); geo.computeVertexNormals();
+  // textura: asfalto con borde, línea central discontinua y números de umbral
+  const c = document.createElement('canvas'); c.width = 128; c.height = 1024; const g = c.getContext('2d');
+  g.fillStyle = '#3b3f46'; g.fillRect(0, 0, 128, 1024);
+  g.fillStyle = '#e8e6df'; g.fillRect(4, 0, 4, 1024); g.fillRect(120, 0, 4, 1024);
+  for (let y = 40; y < 1000; y += 80) g.fillRect(61, y, 6, 44);
+  for (let k = 0; k < 6; k++) { g.fillRect(16 + k * 16, 8, 8, 56); g.fillRect(16 + k * 16, 960, 8, 56); }
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  m.receiveShadow = true; m.renderOrder = 1; scene.add(m);
+}

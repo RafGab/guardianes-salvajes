@@ -652,7 +652,7 @@ export class Game {
     let rtCfg = world.sc.campfire;
     if (!rtCfg && FRUIT_BY_LEVEL[level.id]) {
       const avoid = [...slots, ...this.pickups.items];
-      rtCfg = { collectibles: placeFruitSpots(level.id, world, CFG, avoid), secrets: [], caves: [], logs: [], seeThrough: false };
+      rtCfg = { collectibles: [...placeFruitSpots(level.id, world, CFG, avoid), ...(world.sc.medals || [])], secrets: [], caves: [], logs: [], seeThrough: false };
     }
     this.levelRt = rtCfg && rtCfg.collectibles.length ? new CampFireRuntime(this, rtCfg, level.id) : null;
     if (!this.levelRt) { const el = document.getElementById('cf-hud'); if (el) el.style.display = 'none'; }

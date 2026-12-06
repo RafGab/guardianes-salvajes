@@ -1,3 +1,4 @@
+import { withFantasyHouses, FANTASY_ROCK } from './casas_fantasia.js';
 import { modelBatch, withModelHouses, pieceInfo, footprint, placeModel, halfSize } from './modelos3d.js';
 import { slope } from './mundos_decor.js';
 import { CFG, terrainH, setTerrain, smoothstep, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
@@ -84,6 +85,8 @@ export function build(K, { scene }) {
   const useModel = !!pieceInfo('casa_calavera', '*');   // CASA_CALAVERA sustituye a las casas de roca
   const houses = [];
   withModelHouses(K, M, { file: 'casa_calavera', piece: '*', H: 9, doorYaw: 0, solidK: 0.8, solidTop: 0.9, sink: 0.2, fit: 0.7 }, () => {
+  // la calavera se conserva y se reparte a partes iguales con los 4 diseños de roca nuevos (1 de cada 5 casas)
+  withFantasyHouses(K, scene, FANTASY_ROCK, () => {
   for (let i = 0; i < 40 && houses.length < 16; i++) {
     const z = rr(-44, 62), side = rng.chance(0.5) ? 1 : -1, x = cx(z) + side * rr(10, 17);
     if (!free(x, z, 6) || laneD(x, z) < 7 || houses.some((h) => Math.hypot(h[0] - x, h[1] - z) < 13)) continue;
@@ -103,6 +106,7 @@ export function build(K, { scene }) {
       for (let k = 0; k < 6; k++) K.ico(x + rr(-5, 5), g + rr(0, 0.4), z + rr(-4, 4), rr(0.4, 1), rr(0.3, 0.7), rr(0.4, 1), rng.pick(grays), { ry: rr(0, 3) });
     }
   }
+  }, { keepPrev: true });
   });
   // plaza con fuente y la báscula de la mina
   { const pz = 22, px = cx(pz) + 6; K.cyl(px, G(px, pz), pz, 2.6, 0.8, 0x8a8a86, { solid: true, tag: 'fountain' }); for (let k = 0; k < 5; k++) K.cand('street', px + rr(-7, 7), G(px, pz), pz + rr(-6, 6), { zone: 'plaza del pueblo', type: 'ground' }); }

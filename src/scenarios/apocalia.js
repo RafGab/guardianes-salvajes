@@ -21,7 +21,7 @@ import { createApocaliaFX } from './apocalia_fx.js';
    ====================================================================== */
 
 export const seed = 9909;
-const URL = { glb: modelUrl('apocalia/apocalia_mundo.glb'), bin: modelUrl('apocalia/apocalia.bin'), json: modelUrl('apocalia/apocalia.json'), map: modelUrl('apocalia/apocalia_mapa.webp') };
+const URL = { glb: modelUrl('apocalia/apocalia_mundo.glb'), bin: modelUrl('apocalia/apocalia.bin'), json: modelUrl('apocalia/apocalia.json'), fix: modelUrl('apocalia/apocalia_fix.json'), map: modelUrl('apocalia/apocalia_mapa.webp') };
 const VOID_Y = -48; // suelo «físico» bajo el abismo (por encima del nivel sin agua del juego, -50)
 
 let DATA = null;
@@ -29,16 +29,17 @@ export async function preloadApocalia() {
   if (DATA) return DATA;
   try {
     const img = new Image(); img.src = URL.map;
-    const [glb, bin, json] = await Promise.all([
+    const [glb, bin, json, , fix] = await Promise.all([
       loadGLB(URL.glb),
       fetch(URL.bin).then((r) => { if (!r.ok) throw new Error('apocalia.bin ' + r.status); return r.arrayBuffer(); }),
       fetch(URL.json).then((r) => { if (!r.ok) throw new Error('apocalia.json ' + r.status); return r.json(); }),
       img.decode(),
+      fetch(URL.fix).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
     const n = json.n;
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g2 = c.getContext('2d'); g2.drawImage(img, 0, 0);
-    DATA = { ...json, glb, G: new Int16Array(bin, 0, n * n), M: new Uint8Array(bin, n * n * 2, n * n), map: g2.getImageData(0, 0, c.width, c.height) };
+    DATA = { ...json, fix, glb, G: new Int16Array(bin, 0, n * n), M: new Uint8Array(bin, n * n * 2, n * n), map: g2.getImageData(0, 0, c.width, c.height) };
   } catch (e) {
     console.warn('Apocalia: no se pudo cargar el modelo o el relieve del mundo; se usa el Valle Titán', e);
     DATA = null;
@@ -88,8 +89,22 @@ export function build(K, ctx) {
     if (s[6] !== 'tree' && nearSafe(cx, cz, S.r + 3)) continue;
     K.solid(s[0], s[1], s[2], s[3], s[4], s[5], s[6]);
   }
+  // CORRECCIÓN DE ACCESIBILIDAD (apocalia_fix.json, generado recorriendo el mapa con las colisiones reales del personaje):
+  // paredes y troncos que dejaban al héroe encerrado a pie de calle. Los muros se bajan a una altura que se trepa (el modelo
+  // visual no cambia); los troncos y objetos sueltos que encierran se quitan.
+  if (D.fix) {
+    const key = (a, b, c, d) => [a, b, c, d].map((v) => v.toFixed(2)).join(',');
+    const fm = new Map(D.fix.fix.map((f) => [key(f[0], f[1], f[2], f[3]) + (f[7] === 'building' ? '' : f[7]), f]));
+    for (let i = K.solids.length - 1; i >= 0; i--) {
+      const s = K.solids[i], k = key(s.x0, s.x1, s.z0, s.z1);
+      const f = fm.get(k + (s.tag === 'building' ? '' : s.tag));
+      if (!f || Math.abs(s.y1 - f[5]) > 0.05) continue;
+      if (s.tag === 'building') s.y1 = Math.min(s.y1, f[6]); else K.solids.splice(i, 1);
+    }
+  }
+  const dropC = (D.fix && D.fix.dropCands) || [];
   // personas a rescatar: calles y plazas alcanzables, repisas bajas (cuerda o piolet)
-  for (const c of D.cands) K.cand('street', c.x, terrainH(c.x, c.z), c.z, { zone: c.zone, type: 'ground' });
+  for (const c of D.cands.filter((c) => !dropC.some((d) => Math.hypot(d[0] - c.x, d[1] - c.z) < 3))) K.cand('street', c.x, terrainH(c.x, c.z), c.z, { zone: c.zone, type: 'ground' });
   for (const l of D.ledges) K.cand('ledge', l.x, l.y, l.z, { zone: 'azoteas en ruinas', needsTool: l.tool });
   D.cands.forEach((c, i) => { if (i % 3 === 0) K.site('road', c.x, c.z, (i * 1.7) % 3.14); });
   placeSigns(K, D.signs);
