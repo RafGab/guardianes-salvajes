@@ -788,7 +788,7 @@ export function build(K, { scene }) {
     for (const [x, z, h, ry] of [[34, 95, 6.5, 0.4], [-34, 94, 6, 2.2], [89, 70, 7, 4.1], [-98, 38, 6.5, 1.1], [-70, 3, 6, 5.2], [82, 2, 6.5, 0.9], [-62, -58, 7, 3.3], [70, -90, 6.5, 1.7]]) treeAt('arbolseco', x, z, h, ry);
     for (const [x, z, h, ry] of [[-56, -24, 6.5, 0.7], [92, -22, 7, 2.6], [-58, -82, 7.5, 4.4], [74, -58, 7, 1.2], [-98, 82, 6.5, 5.6], [-90, -40, 7, 3.1]]) treeAt('arbolfuego', x, z, h, ry);
     // ÁRBOL DE OTOÑO (modelo nuevo): pocos y repartidos, en los mismos huecos libres que los demás árboles
-    for (const [x, z, h, ry] of [[-44, 72, 5.6, 1.3], [58, 88, 6, 3.9], [-82, -18, 5.4, 0.4], [96, 40, 6.2, 2.4], [-40, -72, 5.8, 5.1], [44, -62, 5.6, 2.9]]) treeAt('arbol_otono', x, z, h, ry);
+    for (const [x, z, h, ry] of [[-44, 72, 5.6, 1.3], [58, 88, 6, 3.9], [-82, -18, 5.4, 0.4], [96, 40, 6.2, 2.4], [-40, -72, 5.8, 5.1], [44, -62, 5.6, 2.9], [-20, 90, 6, 0.8], [18, 70, 5.6, 2.1], [-66, 60, 6.2, 4.6], [76, 20, 5.8, 1.5], [-96, 6, 6, 3.7], [52, -30, 5.6, 5.4], [-30, -30, 5.8, 0.2], [86, -44, 6.2, 2.8], [-70, -44, 6, 4.0], [10, 50, 5.6, 1.1]]) treeAt('arbol_otono', x, z, h, ry);
     // troncos cortados y caídos (bajos, se pasan por encima)
     for (const [x, z, ry] of [[8, 75, 0.3], [-88, 76, 1.9], [62, -9, 4.2], [-24, -46, 2.6], [-76, -6, 5.1]]) { const p = spot(x, z, 4.4, 4.4, { road: 3 }); if (p) prop('troncos', 1.0, p[0], G(p[0], p[1]) - 0.08, p[1], ry); }
     // rocas de lava con llamas: en las orillas del río, junto a los cráteres y en las faldas del volcán
@@ -957,7 +957,12 @@ export function build(K, { scene }) {
       for (const zs of CROSS) for (const x of [-38, -24, -4, 8, 24, 38, 54, 68, 86]) {
         if (R.chance(0.35)) continue;
         const z = zs + (R.chance(0.5) ? 3.0 : -3.0);
-        if (small(0.9)(x, z)) fx.hydrant(x, z, R.range(0, 6.283));
+        if (small(0.9)(x, z)) {
+          const ry = R.range(0, 6.283), g = G(x, z);
+          // HIDRANTE.glb sustituye a la boca de riego de cajas; si el modelo no estuviera, queda la de siempre
+          if (prop('hidrante', 1.15, x, g - 0.03, z, ry)) { K.solid(x - 0.35, x + 0.35, g - 0.3, g + 1.0, z - 0.35, z + 0.35, 'hydrant'); }
+          else fx.hydrant(x, z, ry);
+        }
       }
       for (const [x, z] of [[-27.5, 83.4], [26.5, 63.4], [-4.5, 43.4], [57.5, 56.6], [-55, 63.4], [88, 83.4], [-34, 36.6]]) {
         const p = near(x, z, small(1.7), 0.8, 3);

@@ -215,5 +215,7 @@ export function build(K, { scene }) {
   });
 
   M.flush(scene);
-  return makeDescriptor(K, scene, { id: 'quake', look, paint, refugeStyle: 'quake', mapView: { cx: 0, cz: 0, half: 112 }, extra: { rubbleSites, canalC, bossArena: { x: PLAZA.x, z: PLAZA.z, r: 15 } } });
+  return makeDescriptor(K, scene, { id: 'quake', look, paint, refugeStyle: 'quake', mapView: { cx: 0, cz: 0, half: 112 }, extra: { rubbleSites, canalC, bossArena: { x: PLAZA.x, z: PLAZA.z, r: 15 },
+    // el coche futurista y la moto (con ruedas independientes) esperan junto al inicio, mirando a la ciudad (vehicles.js)
+    vehicles: [{ type: 'cyber', x: 9, z: 50, ry: Math.PI }, { type: 'moto', x: -8, z: 50, ry: Math.PI }] } });
 }

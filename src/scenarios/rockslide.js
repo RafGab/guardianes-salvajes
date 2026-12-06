@@ -81,9 +81,9 @@ export function build(K, { scene }) {
   // ---- el pueblo minero en el fondo del valle ----
   // Las casas son el modelo «CASA_MUNDO_ROCA.glb» (sustituyen a las de cajas): piedra con musgo, puerta hacia el camino
   const M = modelBatch();
-  const useModel = !!pieceInfo('casa_roca', 'casa');
+  const useModel = !!pieceInfo('casa_calavera', '*');   // CASA_CALAVERA sustituye a las casas de roca
   const houses = [];
-  withModelHouses(K, M, { file: 'casa_roca', H: 3.8, doorYaw: -Math.PI / 2, solidK: 0.94, solidTop: 1, sink: 0.2, fit: 0.85 }, () => {
+  withModelHouses(K, M, { file: 'casa_calavera', piece: '*', H: 9, doorYaw: 0, solidK: 0.8, solidTop: 0.9, sink: 0.2, fit: 0.7 }, () => {
   for (let i = 0; i < 40 && houses.length < 16; i++) {
     const z = rr(-44, 62), side = rng.chance(0.5) ? 1 : -1, x = cx(z) + side * rr(10, 17);
     if (!free(x, z, 6) || laneD(x, z) < 7 || houses.some((h) => Math.hypot(h[0] - x, h[1] - z) < 13)) continue;

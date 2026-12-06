@@ -550,14 +550,14 @@ export function build(K, { scene }) {
     const find = (r, maxSlope, x0 = -104, x1 = 104, z0 = -104, z1 = 104) => { for (let k = 0; k < 400; k++) { const x = rr(x0, x1), z = rr(z0, z1); if (okV(x, z, r, maxSlope)) { veg.push([x, z, r]); return [x, z]; } } return null; };
     const trunk = (x, z, r, h) => { const y = G(x, z); K.solid(x - r, x + r, y - 1, y + h, z - r, z + r, 'tree'); };
     // ÁRBOL: robles retorcidos repartidos por el bosque (tronco sólido)
-    if (pieceInfo('arbol', 'arbol')) for (let i = 0; i < (mob ? 7 : 14); i++) {
+    if (pieceInfo('arbol_magico', '*')) for (let i = 0; i < (mob ? 7 : 14); i++) {
       const p = find(2.6, 1.6); if (!p) break;
-      const h = rr(8, 11); placeModel(K, MV, 'arbol', 'arbol', { x: p[0], z: p[1], h, ry: rr(0, TAU), sink: 0.3, solid: false }); trunk(p[0], p[1], 0.5, h * 0.6);
+      const h = rr(8, 11); placeModel(K, MV, 'arbol_magico', '*', { x: p[0], z: p[1], h, ry: rr(0, TAU), sink: 0.3, solid: false }); trunk(p[0], p[1], 0.5, h * 0.6);
     }
     // CLARO ENCANTADO: árboles encantados con su corro de hongos alrededor
-    if (pieceInfo('arbol_encantado', 'arbol')) for (let i = 0; i < (mob ? 2 : 4); i++) {
+    if (pieceInfo('arbol_magico', '*')) for (let i = 0; i < (mob ? 2 : 4); i++) {
       const p = find(5, 1.2); if (!p) break;
-      const h = rr(8.5, 10.5); placeModel(K, MV, 'arbol_encantado', 'arbol', { x: p[0], z: p[1], h, ry: rr(0, TAU), sink: 0.25, solid: false }); trunk(p[0], p[1], 0.9, h * 0.55);
+      const h = rr(8.5, 10.5); placeModel(K, MV, 'arbol_magico', '*', { x: p[0], z: p[1], h: h * 1.25, ry: rr(0, TAU), sink: 0.25, solid: false }); trunk(p[0], p[1], 0.9, h * 0.55);
       if (pieceInfo('hongos', 'hongos')) for (let k = 0; k < 5; k++) {
         const a = rr(0, TAU), d = rr(5.5, 7.5), x = p[0] + Math.cos(a) * d, z = p[1] + Math.sin(a) * d;
         if (!freeSpot(K, x, z, 0.8, { cand: 3, extra: clearCamp })) continue;

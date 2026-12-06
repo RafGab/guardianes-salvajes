@@ -293,16 +293,42 @@ export function build(K, { scene }) {
       });
     }
   };
-  let castle = null;
-  const placeCastle = () => {
-    if (castle || !pieceInfo('castillo_islas', 'castillo')) return;
-    castle = piece(deco, 'castillo_islas', 'castillo', { x: -95, y: 58, z: -185, h: 42, ry: 0.6, shadow: false });
-    if (castle) castle.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.fog = false; } });
+  // FAUNA MARINA (PEZ_BAILARINA, PEZ_ANGEL y TORTUGA): nadan bajo la superficie de la laguna y la costa, con ondulación de cola
+  // y aleteo; siguen el nivel del agua y nunca atraviesan el fondo
+  let faunaDone = false;
+  const placeFauna = () => {
+    if (faunaDone || !pieceInfo('pez_bailarina', '*') || !pieceInfo('pez_angel', '*') || !pieceInfo('tortuga', '*')) return;
+    faunaDone = true;
+    const crit = [];
+    const spec = [['pez_bailarina', 4, 1.15, -1, 1.1], ['pez_angel', 4, 0.95, -1, 1.4], ['tortuga', 3, 1.5, 1, 0.55]];   // [modelo, n, tamaño, signo de la cabeza en x, velocidad]
+    for (const [file, n, h, head, sp] of spec) for (let k = 0; k < (mob ? Math.ceil(n / 2) : n); k++) {
+      const m = piece(deco, file, '*', { x: 0, y: 0, z: 0, h: h * rr(0.85, 1.15), shadow: false });
+      if (!m) continue;
+      const wrap = new THREE.Group(); wrap.add(m); m.rotation.y = head < 0 ? Math.PI / 2 : -Math.PI / 2;   // la cabeza queda hacia +z del grupo
+      deco.add(wrap);
+      const big = file === 'tortuga';
+      crit.push({ wrap, m, file, ph: rr(0, TAU), a: rr(0, TAU), d: rr(4, LAG.r - 4.5), sp: sp * rr(0.8, 1.2) * (rr(0, 1) < 0.5 ? 1 : -1), dy: rr(0.7, big ? 1.5 : 2.2), big, h });
+    }
+    ticks.push((dt, t, W) => {
+      const wl = W && Number.isFinite(W.waterY) ? W.waterY : 0;
+      for (const c of crit) {
+        const w = c.sp / c.d, a = c.a + t * w, x = LAG.x + Math.cos(a) * c.d, z = LAG.z + Math.sin(a) * c.d;
+        const floor = terrainH(x, z) + 0.35 + (c.big ? 0 : 0.5);
+        const y = Math.max(floor, wl - c.dy + Math.sin(t * 0.7 + c.ph) * 0.15);
+        c.wrap.position.set(x, Math.min(y, wl - 0.35), z);
+        // tangente de la trayectoria: la cabeza (+z del grupo) mira hacia donde nada
+        c.wrap.rotation.y = Math.atan2(-Math.sin(a) * Math.sign(c.sp), Math.cos(a) * Math.sign(c.sp)) ;
+        const wag = Math.sin(t * (c.big ? 2.2 : 7) + c.ph);
+        c.m.rotation.z = wag * (c.big ? 0.12 : 0.05); c.m.rotation.x = c.big ? Math.sin(t * 1.1 + c.ph) * 0.06 : 0;
+        c.m.scale.z = c.m.scale.x * (1 + wag * (c.big ? 0.0 : 0.06));
+        if (!c.big) c.wrap.rotation.y += wag * 0.14;
+      }
+    });
   };
-  placeDeco(); placeCastle();
+  placeDeco(); placeFauna();
   const wave = makeWave(); deco.add(wave.mesh);
   ticks.push((dt, t, W) => wave.update(W));
-  ticks.push((dt, t) => { rotor.rotation.y = t * 0.9; if (castle) castle.position.y = 58 + Math.sin(t * 0.25) * 2.5; fire.intensity = 1.6 + 0.5 * Math.sin(t * 9) * Math.sin(t * 5.3); });
+  ticks.push((dt, t) => { rotor.rotation.y = t * 0.9; fire.intensity = 1.6 + 0.5 * Math.sin(t * 9) * Math.sin(t * 5.3); });
 
   const paint = () => K.paintGround({
     colorAt: (x, z, h, sl) => {
@@ -339,7 +365,7 @@ export function build(K, { scene }) {
       // la lancha amarrada junto al extremo del muelle, mirando al mar abierto
       vehicles: [{ type: 'boat', x: FARO.x - 11, z: FARO.z, ry: -Math.PI / 2 }],   // amarrada al islote del faro, con la proa hacia la isla
       tick(dt, t, cam, pl, W) { for (const f of ticks) f(dt, t, W); },
-      ensureDecor() { placePieces(); placeDeco(); placeCastle(); },
+      ensureDecor() { placePieces(); placeDeco(); placeFauna(); },
       flowAt(x, z, W, out) {
         // el mar gira alrededor de la isla; con la crecida empuja hacia tierra y entra por el canal en la laguna
         const d = Math.hypot(x, z) || 1, R = islandR(Math.atan2(z, x));

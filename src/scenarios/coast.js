@@ -271,6 +271,8 @@ export function build(K, { scene }) {
     water: { mode: 'rise', base: 0.05, max: 3.6, pow: 1.5, amp: 2.4, surgeAt: 210, surge: 1.4, colors: { shallow: 0x3a8a9a, deep: 0x123a4a, mud: 0x6a6a58 } },
     extra: {
       seed, windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },
+      // la avioneta (AVIONETA.glb), aparcada en la explanada de la entrada con el morro hacia el interior (vehicles.js)
+      vehicles: [{ type: 'plane', x: -20, z: 44, ry: Math.PI }],
       tick(dt, t, cam, pl, W) { rotor.rotation.y = t * 0.9; if (deco.tick) deco.tick(dt, t, cam, pl, W); },
       ensureDecor() { placeCabins(); deco.ensure && deco.ensure(); },
       flowAt(x, z, W, out) {

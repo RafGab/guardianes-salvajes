@@ -2,6 +2,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as THREE from 'three';
 import { loadGLB, cachedGLB, normalizeModel, prepareMeshes } from './glb.js';
 import { modelUrl } from './scale.js';
+import { FRUIT_BY_LEVEL } from './fruits.js';
 
 /* ======================================================================
    OBJETOS 3D DEL ESCENARIO (public/models/props)
@@ -55,7 +56,7 @@ const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jef
   // ESCORPIÓN (SCORPION.glb de MUNDOS con esqueleto propio): soldado enemigo de Dust Storm
   escorpion: 'props/escorpion.glb',
   // VEHÍCULOS CONDUCIBLES (carpeta MUNDOS): COCHE_DAKAR (Dust Storm) y LANCHA_ACUATICA (Tsunami): vehicles.js
-  coche_dakar: 'props/mundos/coche_dakar.glb', lancha: 'props/mundos/lancha.glb',
+  coche_dakar_cuerpo: 'props/mundos/coche_dakar_cuerpo.glb', coche_futurista_cuerpo: 'props/mundos/coche_futurista_cuerpo.glb', moto_cuerpo: 'props/mundos/moto_cuerpo.glb', rueda: 'props/mundos/rueda.glb', avioneta: 'props/mundos/avioneta.glb', pez_bailarina: 'props/mundos/pez_bailarina.glb', pez_angel: 'props/mundos/pez_angel.glb', tortuga: 'props/mundos/tortuga.glb', hidrante: 'props/mundos/hidrante.glb', nave_space: 'props/mundos/nave_space.glb', noria: 'props/mundos/noria.glb', bus: 'props/mundos/bus.glb', casa_gotica: 'props/mundos/casa_gotica.glb', edificio2: 'props/mundos/edificio2.glb', arbol_blanco: 'props/mundos/arbol_blanco.glb', arbol_blue: 'props/mundos/arbol_blue.glb', catedral: 'props/mundos/catedral.glb', rock_tower: 'props/mundos/rock_tower.glb', casa_calavera: 'props/mundos/casa_calavera.glb', casa_ruinas: 'props/mundos/casa_ruinas.glb', arbol_magico: 'props/mundos/arbol_magico.glb', esfinge: 'props/mundos/esfinge.glb', cactus: 'props/mundos/cactus.glb', lancha: 'props/mundos/lancha.glb',
   // REDISEÑO DE LOS SIETE MUNDOS (carpeta MUNDOS, aligerados): cada uno en su mundo (ver WORLD_PROPS)
   oasis: 'props/mundos/oasis.glb', roca_desierto: 'props/mundos/roca_desierto.glb', castillo_fantasia: 'props/mundos/castillo_fantasia.glb',
   coral_blue: 'props/mundos/coral_blue.glb', faro: 'props/mundos/faro.glb', rocas_agua: 'props/mundos/rocas_agua.glb', tiki: 'props/mundos/tiki.glb',
@@ -65,10 +66,16 @@ const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jef
   castillo_nieve: 'props/mundos/castillo_nieve.glb', faroles_nieve: 'props/mundos/faroles_nieve.glb',
   stone_ruins: 'props/mundos/stone_ruins.glb', cueva_roca: 'props/mundos/cueva_roca.glb', torre_roca: 'props/mundos/torre_roca.glb',
   casas: 'props/mundos/casas.glb', edificios: 'props/mundos/edificios.glb' };
-const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo', 'castillo_nieve', 'faroles_nieve'], fire: ['jefe_lava', 'arbol_otono', 'mundo_lava'],
-  flood: ['mundo_agua', 'coral_agua', 'coral_blue', 'faro', 'rocas_agua', 'tiki', 'castillo_islas', 'lancha'],
-  hurricane: ['casa_tierra', 'rock', 'arbol_caido', 'casa_pantano'], sandstorm: ['mundo_arena', 'casa_desierto', 'escorpion', 'coche_dakar', 'oasis', 'roca_desierto', 'castillo_fantasia'], campfire: ['mundo_campfire', 'puente_campfire', 'casas_campfire', 'arbol', 'arbol_encantado', 'hongos', 'arbol_caido'],
-  rockslide: ['jefe_orco', 'elementos_roca', 'casa_roca', 'cueva_roca', 'torre_roca', 'stone_ruins', 'rock'], quake: ['jefe_orco', 'casa_tierra', 'casas', 'edificios'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo'] };
+const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo', 'castillo_nieve', 'faroles_nieve'], fire: ['jefe_lava', 'arbol_otono', 'mundo_lava', 'hidrante', 'casa_pantano'],
+  flood: ['mundo_agua', 'coral_agua', 'coral_blue', 'faro', 'rocas_agua', 'tiki', 'lancha', 'pez_bailarina', 'pez_angel', 'tortuga'],
+  hurricane: ['casa_tierra', 'rock', 'arbol_caido', 'casa_pantano', 'avioneta'], sandstorm: ['mundo_arena', 'casa_desierto', 'escorpion', 'coche_dakar_cuerpo', 'rueda', 'oasis', 'roca_desierto', 'castillo_fantasia', 'esfinge', 'cactus'], campfire: ['mundo_campfire', 'puente_campfire', 'casas_campfire', 'arbol', 'arbol_encantado', 'hongos', 'arbol_caido', 'arbol_magico'],
+  rockslide: ['jefe_orco', 'elementos_roca', 'casa_roca', 'cueva_roca', 'torre_roca', 'stone_ruins', 'rock', 'rock_tower', 'casa_calavera', 'casa_ruinas'], quake: ['jefe_orco', 'casa_tierra', 'casas', 'edificios', 'coche_futurista_cuerpo', 'moto_cuerpo', 'rueda', 'hidrante', 'bus', 'noria', 'catedral', 'casa_gotica', 'edificio2', 'arbol_blanco', 'arbol_blue'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo', 'nave_space'] };
+// FRUTAS (FRUITS.glb separado en una fruta por archivo): cada mundo descarga solo la suya (ver fruits.js)
+for (const [lv, f] of Object.entries(FRUIT_BY_LEVEL)) {
+  if (f === 'pina' || !WORLD_PROPS[lv]) continue;
+  LAZY['fruta_' + f] = 'props/frutas/' + f + '.glb';
+  WORLD_PROPS[lv].push('fruta_' + f);
+}
 // cargas propias de un mundo además de sus modelos (p. ej. el modelo y el relieve de la isla de Apocalia): las registra
 // el propio escenario al importarse
 const WORLD_LOADERS = {};
@@ -118,7 +125,7 @@ export function propModel(name) {
 // y=0, centrada) o null si el modelo no se cargó o no tiene esa pieza. Son decorado: la Aurora no las congela.
 export function propPiece(name, piece) {
   const g = cachedGLB(modelUrl(FILES[name] || LAZY[name]));
-  const src = g && g.scene.getObjectByName(piece);
+  const src = g && (piece === '*' ? g.scene : g.scene.getObjectByName(piece));
   if (!src) return null;
   const c = src.clone(true); // conserva la transformación del nodo (la descuantización de la malla)
   const { root } = normalizeModel(c);

@@ -14,6 +14,7 @@ import { terrainH } from './common.js';
    Todo va fusionado en pocas mallas (colores por vértice) para no pesar en el rendimiento, y se coloca lejos
    de la pista, las casas, el inicio y el refugio para no bloquear rutas ni zonas jugables.
    ====================================================================== */
+import { modelBatch, pieceInfo, placeModel } from './modelos3d.js';
 const C = (h) => new THREE.Color(h);
 
 // pieza con color por vértice y transformación aplicada (para fusionar)
@@ -94,13 +95,20 @@ export function createDesertFX(scene, K, { OASIS, TRACK, RIVERS, free, pathDist,
     for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.28, d = i ? 0.28 * s : 0, h = rr(1.6, 2.8) * s, r = 0.15 * s; cactusParts.push(part(cyl, c, M(x + Math.cos(a) * d, g - 0.1, z + Math.sin(a) * d, r, h, r, Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12)), part(cap, c, M(x + Math.cos(a) * (d + h * 0.12), g - 0.1 + h, z + Math.sin(a) * (d + h * 0.12), r, r, r))); }
   };
   const kinds = [saguaro, barrel, pear, organ];
-  // cactus sueltos y en grupos
+  // cactus sueltos y en grupos: CACTUS.glb (sin maceta) de tamaños muy variados; si el modelo no estuviera, los de siempre
+  const useCactus = !!pieceInfo('cactus', '*'), CM = useCactus ? modelBatch() : null;
+  const cactusAt = (x, z, h) => placeModel(K, CM, 'cactus', '*', { x, z, h, ry: rr(0, 6.28), sink: 0.06, solidK: 0.4, topK: 0.92, tag: 'tree' });
   for (const p of K.scatter(mobile ? 60 : 110, { x0: -104, x1: 104, z0: -104, z1: 104 }, { minDist: 6, accept: (x, z) => clearOf(x, z) })) {
+    if (useCactus) {
+      const t = rng.next(); cactusAt(p.x, p.z, 1.1 + 3.9 * t * t);          // muchos pequeños y algunos grandes
+      if (rng.next() < 0.35) for (let i = 0; i < 2; i++) { const a = rr(0, 6.28), d = rr(1.6, 3.0); const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (clearOf(x, z, -2)) cactusAt(x, z, rr(0.8, 2.2)); }
+      continue;
+    }
     const f = rng.next() < 0.35 ? saguaro : kinds[Math.floor(rng.next() * kinds.length)];
     f(p.x, p.z, rr(0.8, 1.25));
     if (rng.next() < 0.35) for (let i = 0; i < 2; i++) { const a = rr(0, 6.28), d = rr(1.4, 2.6); const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (clearOf(x, z, -2)) (rng.next() < 0.5 ? barrel : pear)(x, z, rr(0.6, 0.95)); }
   }
-  finish(cactusParts, 'cactus');
+  if (useCactus) CM.flush(scene); else finish(cactusParts, 'cactus');
 
   /* ---------------- matorrales, plantas secas y rodadoras ---------------- */
   const bushParts = [];

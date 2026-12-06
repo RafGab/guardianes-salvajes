@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { cachedGLB } from './glb.js';
+import { modelUrl } from './scale.js';
 
 /* ======================================================================
    FRUTAS MÁGICAS 3D (sustituyen a las piñas doradas coleccionables)
@@ -423,8 +425,45 @@ BUILD.pina = function () {
 /* ---------- caché: cada fruta se construye una sola vez ---------- */
 const CACHE = {};
 function proto(id) {
-  if (!CACHE[id]) CACHE[id] = BUILD[id]();
+  if (!CACHE[id]) CACHE[id] = fromGLB(id) || BUILD[id]();
   return CACHE[id];
+}
+
+/* MODELOS 3D DE FRUITS.glb: cada fruta se separó del archivo original (public/models/props/frutas/<id>.glb, una sola
+   fruta por archivo) y sustituye a la fruta construida con código. Se normaliza como las demás: centrada en el origen
+   y de unos 2 de ancho (la fruta final se escala al tamaño de la antigua piña). Sus cintas de energía vienen en el propio
+   modelo. Si el archivo no se pudo cargar, se usa la fruta de código de siempre. */
+function fromGLB(id) {
+  const g = cachedGLB(modelUrl('props/frutas/' + id + '.glb'));
+  if (!g) return null;
+  let mesh = null;
+  g.scene.updateWorldMatrix(true, true);
+  g.scene.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
+  if (!mesh) return null;
+  const src = mesh.geometry, pa = src.attributes.position, n = pa.count;
+  // atributos en coma flotante y con la transformación del nodo aplicada (la malla viene cuantizada)
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  const v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld), na = src.attributes.normal, ua = src.attributes.uv;
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(pa, i).applyMatrix4(mesh.matrixWorld); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z;
+    if (na) { v.fromBufferAttribute(na, i).applyMatrix3(nm).normalize(); nor[i * 3] = v.x; nor[i * 3 + 1] = v.y; nor[i * 3 + 2] = v.z; }
+    if (ua) { uv[i * 2] = ua.getX(i); uv[i * 2 + 1] = ua.getY(i); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (src.index) geo.setIndex(new THREE.BufferAttribute(src.index.array.slice(), 1));
+  if (!na) geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
+  const k = 2.3 / Math.max(sz.x, sz.y, sz.z);
+  geo.translate(-c.x, -c.y, -c.z); geo.scale(k, k, k);
+  const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  // un poco de brillo propio con su misma textura: la fruta se ve de lejos incluso a la sombra
+  if (mat.map) { mat.emissive = new THREE.Color(0xffffff); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.32; }
+  mat.metalness = Math.min(mat.metalness ?? 0, 0.15);
+  return { parts: [[geo, mat]], swirl: null, r: 1 };
 }
 let HALO = null;
 function haloTex() {

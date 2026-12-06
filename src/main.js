@@ -176,7 +176,7 @@ async function loadLevel(level, minMs = 2600) {
   ui.levelIntroProgress(0.12, 'Preparando el escenario 3D…');
   await nextFrame();
   await preloadWorldProps(level.scenario); // enemigos y árboles propios de este mundo
-  if (!world || world.scenario !== level.scenario) {
+  if (!world || world.scenario !== level.scenario || world.needsRebuild) {
     ui.levelIntroProgress(0.3, `Construyendo: ${level.place}…`);
     await nextFrame();
     await buildGame(level.scenario);

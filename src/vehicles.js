@@ -33,9 +33,26 @@ export function waveAt(x, z, t, amp = 1) {
 }
 
 /* ---------------- TIPOS ---------------- */
+// RUEDAS INDEPENDIENTES (RUEDA.glb): cada rueda es un grupo propio con dos pivotes (dirección en y y giro sobre su eje) y
+// cuelga de la carrocería (el modelo de cada vehículo se entregó con las ruedas cocidas: se recortaron y quedó solo la
+// carrocería, *_cuerpo.glb). Coordenadas en el marco normalizado del modelo (altura de la carrocería = 1, centrado, pies en y=0):
+// p = centro de la rueda, d = diámetro, w = anchura relativa, front = gira con la dirección, mirror = se repite en el otro lado.
+const WHEELSETS = {
+  dakar: { axis: 'x', list: [
+    { p: [0.547, 0.1317, 0.7224], d: 0.585, w: 1, front: true, mirror: true },
+    { p: [0.654, 0.2436, -0.6796], d: 0.824, w: 1, mirror: true } ] },
+  cyber: { axis: 'x', list: [
+    { p: [0.79, 0.3963, 0.8255], d: 0.835, w: 1, front: true, mirror: true },
+    { p: [0.79, 0.3963, -0.775], d: 0.835, w: 1, mirror: true } ] },
+  moto: { axis: 'z', list: [
+    { p: [0.5594, 0.2365, 0], d: 0.5, w: 1.1, front: true },
+    { p: [-0.5601, 0.2365, 0], d: 0.5, w: 1.35 } ] },
+};
+
 const TYPES = {
   car: {
-    label: 'coche Dakar', icon: '🚙', model: 'coche_dakar', len: 4.4,
+    kind: 'car', wheelset: 'dakar',
+    label: 'coche Dakar', icon: '🚙', model: 'coche_dakar_cuerpo', len: 4.4,
     maxF: 23, maxR: 8, accel: 10.5, brake: 17, roll: 1.6, grip: 7.5, gripHB: 1.6, steer: 0.62,
     seat: [0, 0.4, -0.04],    // asiento: fracciones de (ancho, alto, largo) del modelo desde su centro en planta y sus pies
     // asiento baquet reclinado de coche de rally: el héroe va dentro de la cabina (cristales tintados), con las piernas
@@ -43,7 +60,32 @@ const TYPES = {
     recline: -0.5, pose: { thigh: -1.05, shin: 0.85, spread: 0.1, arm: -1.0, fore: -0.4 },
     cam: { dist: 10.5, pitch: 0.3, aim: 1.2 },
   },
+  cyber: {
+    kind: 'car', wheelset: 'cyber',
+    label: 'coche futurista', icon: '🚘', model: 'coche_futurista_cuerpo', len: 4.6,
+    maxF: 28, maxR: 9, accel: 12.5, brake: 19, roll: 1.4, grip: 9.5, gripHB: 2.2, steer: 0.66,
+    seat: [0, 0.5, -0.03],
+    recline: -0.5, pose: { thigh: -1.05, shin: 0.85, spread: 0.1, arm: -1.0, fore: -0.4 },
+    cam: { dist: 10.5, pitch: 0.3, aim: 1.2 },
+  },
+  moto: {
+    kind: 'car', wheelset: 'moto', aligned: true, flip: true,
+    label: 'moto', icon: '🏍️', model: 'moto_cuerpo', len: 2.3,
+    maxF: 32, maxR: 6, accel: 15, brake: 22, roll: 1.2, grip: 12, gripHB: 3, steer: 0.8, lean: 1.0,
+    seat: [0, 0.72, -0.1],
+    recline: 0.32, pose: { thigh: -1.0, shin: 1.45, spread: 0.3, arm: -1.15, fore: -0.25 },
+    cam: { dist: 8, pitch: 0.28, aim: 1.15 },
+  },
+  plane: {
+    kind: 'plane',
+    label: 'avioneta', icon: '✈️', model: 'avioneta', len: 6.2,
+    maxF: 34, maxR: 0, accel: 7.5, brake: 12, roll: 2.4, steer: 0.55, takeoff: 14, ceil: 62, climb: 10,
+    seat: [0, 0.5, 0.06],
+    recline: -0.15, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
+    cam: { dist: 15, pitch: 0.22, aim: 1.6 },
+  },
   boat: {
+    kind: 'boat',
     label: 'lancha', icon: '🚤', model: 'lancha', len: 3.4, aligned: true,
     maxF: 18, maxR: 4.5, accel: 6.5, brake: 7, roll: 0.9, grip: 2.4, gripHB: 2.4, steer: 1.0,
     seat: [0, 0.6, -0.1], draft: 0.32, minDepth: 0.55,
@@ -52,7 +94,7 @@ const TYPES = {
   },
 };
 
-class Vehicle {
+export class Vehicle {
   constructor(sys, type, x, z, ry) {
     this.sys = sys; this.type = type; this.T = TYPES[type];
     const T = this.T;
@@ -111,6 +153,7 @@ class Vehicle {
     const k = T.len / size.z;            // escala uniforme: el largo real del vehículo
     inner.scale.multiplyScalar(k);
     this.L = size.z * k; this.W = size.x * k; this.H = size.y * k;
+    if (T.wheelset) { this.buildWheels(m, T.wheelset, k); if (this.lift) { inner.position.y += this.lift * k; this.H += this.lift * k; } }
     inner.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.body = new THREE.Group(); this.body.add(inner);
     this.group.add(this.body);
@@ -118,6 +161,46 @@ class Vehicle {
     this.R = this.W * 0.5;
     this.ready = true;
     this.settle(true);
+  }
+
+  // cuatro (o dos) ruedas independientes de RUEDA.glb: cada una con pivote de dirección + pivote de giro propios
+  buildWheels(m, name, k) {
+    const proto = propModel('rueda'), set = WHEELSETS[name];
+    if (!proto || !set) return;
+    this.wheels = []; this.lift = 0; this.spinA = 0;
+    for (const def of set.list) for (const side of def.mirror ? [1, -1] : [1]) {
+      const steer = new THREE.Group(), spin = new THREE.Group(), fit = new THREE.Group(), wm = proto.clone(true);
+      steer.name = 'rueda_dir'; spin.name = 'rueda_giro';
+      steer.position.set(def.p[0] * side, def.p[1], def.p[2]);
+      wm.position.y = -0.5;                              // la rueda mide 1 de diámetro con los pies en y=0: centro en el eje
+      fit.add(wm); fit.scale.set(def.d, def.d, def.d * def.w);
+      if (set.axis === 'x') fit.rotation.y = Math.PI / 2;    // el eje de RUEDA.glb es z: se gira al eje x de los coches
+      spin.add(fit); steer.add(spin); m.add(steer);
+      this.lift = Math.max(this.lift, -(def.p[1] - def.d / 2));
+      this.wheels.push({ steer, spin, front: !!def.front, side, r: def.d / 2, lx: set.axis === 'x' ? def.p[0] * side : 0, lz: set.axis === 'x' ? def.p[2] : def.p[0], axis: set.axis, dy: 0, k });
+    }
+  }
+  // ruedas: giran con la velocidad real (v / radio), las delanteras giran con el volante y todas siguen el suelo
+  updateWheels(dt, driving, inp) {
+    const T = this.T, hb = driving && inp && inp.jump, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+    const sp = Math.sin(this.pitch), sr = Math.sin(this.roll), base = this.pos.y + 0.02 + this.susp;
+    for (const w of this.wheels) {
+      const kk = w.k, rw = w.r * kk;
+      if (!(hb && !w.front && Math.abs(this.vf) > 0.5)) w.ang = (w.ang || 0) + (this.vf * dt) / rw;   // freno de mano: ruedas traseras bloqueadas
+      if (w.axis === 'x') w.spin.rotation.set(w.ang, 0, 0); else w.spin.rotation.set(0, 0, -w.ang);
+      w.steer.rotation.y = w.front ? -this.steerS * 0.52 : 0;
+      // suspensión: el suelo bajo cada rueda frente al plano de la carrocería (cuelgan en el aire, se encogen en los baches)
+      let target = 0;
+      if (this.air) target = -0.16;
+      else {
+        const wx = this.pos.x + (cy * w.lx + sy * w.lz) * kk, wz = this.pos.z + (-sy * w.lx + cy * w.lz) * kk;
+        const planeY = base - w.lz * kk * sp + w.lx * kk * sr;
+        target = clamp(this.groundY(wx, wz, this.pos.y) - planeY, -0.22, 0.14);
+      }
+      w.dy = damp(w.dy, target, 18, dt);
+      w.steer.position.y = w.steer.userData.y0 ?? (w.steer.userData.y0 = w.steer.position.y);
+      w.steer.position.y += w.dy / kk;
+    }
   }
 
   forward(out = tmpV) { return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
@@ -144,7 +227,8 @@ class Vehicle {
 
   update(dt, inp, driving) {
     if (!this.ready) { this.tryModel(); if (!this.ready) return; }
-    if (this.type === 'car') this.updateCar(dt, inp, driving); else this.updateBoat(dt, inp, driving);
+    if (this.T.kind === 'car') this.updateCar(dt, inp, driving); else if (this.T.kind === 'plane') this.updatePlane(dt, inp, driving); else this.updateBoat(dt, inp, driving);
+    if (this.wheels) this.updateWheels(dt, driving, inp);
     this.applyTransform(dt);
   }
 
@@ -207,7 +291,7 @@ class Vehicle {
     this.susp += this.suspV * dt;
     if (!this.air && Math.abs(vf) > 3) this.susp += (Math.random() - 0.5) * 0.004 * Math.min(1, Math.abs(vf) / 15); // baches de la arena
     const tp = this.air ? this.pitch * 0.98 + 0.004 : -Math.atan(slopeF) - this.lastAccel * 0.006;
-    const tr = this.air ? this.roll * 0.98 : Math.atan(slopeL) * 1 + (this.yawRateV || 0) * vf * 0.012;
+    const tr = this.air ? this.roll * 0.98 : Math.atan(slopeL) * 1 + (this.yawRateV || 0) * vf * 0.012 * (T.lean || 1);
     this.pitch = damp(this.pitch, tp, this.air ? 2 : 9, dt);
     this.roll = damp(this.roll, clamp(tr, -0.6, 0.6), 7, dt);
     // polvo y arena: ruedas traseras al rodar, más al acelerar y al derrapar
@@ -229,6 +313,60 @@ class Vehicle {
     let s = 0;
     for (const [a, b] of [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw]]) s += this.groundY(this.pos.x + sy * a + cy * b, this.pos.z + cy * a - sy * b, ref);
     return s / 4;
+  }
+
+  /* ---------------- AVIONETA ----------------
+     W / S: más / menos gas · A / D: giran (alabeo) · Espacio: sube · Mayús: baja. En tierra rueda y despega al superar la
+     velocidad de despegue; sin velocidad no se sostiene (pierde altura) y al descender toca el suelo y rueda. */
+  updatePlane(dt, inp, driving) {
+    const T = this.T;
+    const gas = driving ? inp.y : 0, st = driving ? inp.x : 0, up = driving && inp.jump, down = driving && inp.sprint;
+    this.thr = clamp((this.thr || 0) + gas * dt * 0.55, 0, 1);
+    if (!driving) this.thr = Math.max(0, this.thr - dt * 0.5);
+    const g = this.groundY(this.pos.x, this.pos.z, this.pos.y), alt = this.pos.y - g;
+    this.onGround = alt < 0.12 && !(this.vy > 1);
+    let s = this.vf || 0;
+    const target = this.thr * T.maxF;
+    s += (target > s ? T.accel : -T.accel * 0.8) * Math.min(1, Math.abs(target - s) / 4 + 0.15) * Math.sign(target - s) * dt;
+    if (this.onGround && gas < -0.1 && this.thr < 0.05) s -= Math.sign(s) * Math.min(Math.abs(s), T.brake * dt);   // freno en tierra
+    if (this.onGround) s -= Math.sign(s) * Math.min(Math.abs(s), 1.4 * dt);
+    s = Math.max(0, s);
+    // dirección: en tierra solo con velocidad; en el aire alabea y vira
+    const auth = clamp(s / 10, 0, 1);
+    const yawRate = -st * T.steer * auth * (this.onGround ? 0.8 : 1.25);
+    this.yaw += yawRate * dt; this.yawRateV = yawRate;
+    // vertical: la sustentación depende de la velocidad
+    const lift = clamp((s - 6) / (T.takeoff - 6), 0, 1);
+    let vyT;
+    if (this.onGround) vyT = up && lift > 0.99 ? T.climb * 0.6 : 0;
+    else if (lift < 0.5) vyT = -5 * (1 - lift * 2) + (up ? 1 : 0);
+    else vyT = ((up ? 1 : 0) - (down ? 1 : 0)) * T.climb * lift;
+    if (!this.onGround && !up && !down && lift >= 0.5) vyT = -0.3;
+    this.vy = damp(this.vy, vyT, this.onGround ? 8 : 2.4, dt);
+    this.vf = s;
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), ox = this.pos.x, oz = this.pos.z;
+    this.vx = sy * s; this.vz = cy * s;
+    this.pos.x += this.vx * dt; this.pos.z += this.vz * dt;
+    this.collide(ox, oz, this.pos.y, 2.0);
+    s = this.vf = Math.max(0, Math.min(s, this.vx * sy + this.vz * cy));
+    this.pos.y += this.vy * dt;
+    const g2 = this.groundY(this.pos.x, this.pos.z, this.pos.y);
+    if (this.pos.y > g2 + T.ceil) { this.pos.y = g2 + T.ceil; this.vy = Math.min(this.vy, 0); }
+    if (this.pos.y <= g2) {
+      if (this.vy < -4 && !this.onGround) this.sys.landFx(this, -this.vy * 0.5);
+      this.pos.y = g2; this.vy = Math.max(0, this.vy);
+    }
+    // actitud: morro hacia arriba al subir, alabeo en los giros, sigue el relieve en tierra
+    const sl = this.onGround ? Math.atan((this.groundY(this.pos.x + sy * 2, this.pos.z + cy * 2, this.pos.y) - this.groundY(this.pos.x - sy * 2, this.pos.z - cy * 2, this.pos.y)) / 4) : 0;
+    const tp = this.onGround ? -sl : -clamp(this.vy / T.climb, -1, 1) * 0.42;
+    const tr = this.onGround ? 0 : clamp(-yawRate * 0.9, -0.7, 0.7);
+    this.pitch = damp(this.pitch, tp, 3.5, dt); this.roll = damp(this.roll, tr, 3.5, dt);
+    this.air = !this.onGround;
+    // hélice
+    this.prop = (this.prop || 0) + dt * (14 + this.thr * 90);
+    if (this.propMesh) this.propMesh.rotation.z = this.prop;
+    // polvo de la pista al rodar
+    if (this.onGround && s > 4) { this.fxAcc += dt * s * 0.9; const fx = this.sys.game.fx; while (this.fxAcc > 1 && fx) { this.fxAcc -= 1; fx.dustPuff(this.pos.x - sy * 2, g2 + 0.2, this.pos.z - cy * 2, 0.8); } }
   }
 
   /* ---------------- LANCHA ---------------- */
@@ -382,12 +520,14 @@ class Vehicle {
     const upright = Math.abs(this.roll) < 1.0 && Math.abs(this.pitch) < 1.0;
     this.flipT = upright ? 0 : this.flipT + dt;
     if (this.flipT > 2) { this.recover(); return; }
+    if (this.T.kind === 'plane') { this.stuckT = 0; return; }
     if (this.type === 'boat' && this.depthAt(this.pos.x, this.pos.z) < this.T.minDepth * 0.6) { this.stuckT += dt; if (this.stuckT > 1.5) this.recover(); }
     else this.stuckT = 0;
   }
   recover() {
     const T = this.T, W = this.sys.world;
     this.vx = this.vz = this.vf = this.yawVel = 0; this.flipT = 0; this.stuckT = 0;
+    if (this.T.kind === 'plane') { this.thr = 0; this.vy = 0; this.pitch = 0; this.roll = 0; this.pos.y = this.groundY(this.pos.x, this.pos.z) + 0.1; return; }
     if (this.type === 'boat') {
       // al agua navegable más cercana
       let best = null;
@@ -414,9 +554,9 @@ class Vehicle {
 
   applyTransform() {
     const g = this.group;
-    g.position.set(this.pos.x, this.pos.y + (this.type === 'car' ? 0.02 : 0), this.pos.z);
+    g.position.set(this.pos.x, this.pos.y + (this.T.kind === 'car' ? 0.02 : 0), this.pos.z);
     g.rotation.set(this.pitch, this.yaw, this.roll);
-    if (this.body) this.body.position.y = this.type === 'car' ? this.susp : 0;
+    if (this.body) this.body.position.y = this.T.kind === 'car' ? this.susp : 0;
   }
   // posición del asiento en el mundo
   seatWorld(out) {
@@ -490,7 +630,7 @@ export class Vehicles {
   prompt(KEY) {
     if (this.driving) {
       const v = this.driving;
-      return `${KEY('E', v.T.icon)} Bajar · W/S acelerar y frenar · A/D girar${v.type === 'car' ? ' · Espacio freno de mano' : ''}`;
+      return `${KEY('E', v.T.icon)} Bajar · W/S acelerar y frenar · A/D girar${v.T.kind === 'car' ? ' · Espacio freno de mano' : v.T.kind === 'plane' ? ' · Espacio subir · Mayús bajar' : ''}`;
     }
     const v = this.nearest();
     return v ? `${KEY('E', v.T.icon)} PULSA E PARA CONDUCIR · ${v.T.label}` : null;
@@ -524,6 +664,7 @@ export class Vehicles {
     const g = this.game, p = g.player, ch = g.chase, v = this.driving;
     if (!v) return;
     const spot = this.exitSpot(v) || (force ? { x: v.pos.x, z: v.pos.z, y: terrainH(v.pos.x, v.pos.z) } : null);
+    if (v.T.kind === 'plane' && !force && (v.pos.y - terrainH(v.pos.x, v.pos.z) > 1.5 || v.vf > 6)) { g.floatAt && g.floatAt(p.pos, 2.2, 'Aterriza y frena para bajar', 'small'); return; }
     if (!spot) { g.floatAt && g.floatAt(p.pos, 2.2, 'No hay sitio para bajar aquí', 'small'); return; }
     this.driving = null;
     p.driving = null; p.scripted = false;

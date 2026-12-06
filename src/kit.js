@@ -131,6 +131,59 @@ function snowFirGeo(v) {
   }
   return mergeGeometries(parts, false);
 }
+
+// PALMERA TROPICAL: tronco esbelto curvado con anillos, corona de 12 frondas arqueadas que caen con folíolos dentados
+// (cintas con pliegue central, a dos caras), y racimo de cocos. Un solo mesh con color por vértice.
+function palmGeo() {
+  const P = [], C = [];
+  const tri = (a, b, c, ca, cb, cc) => { P.push(...a, ...b, ...c); C.push(...ca, ...cb, ...cc); };
+  const quad2 = (a, b, c, d, col) => { tri(a, b, c, col, col, col); tri(a, c, d, col, col, col); tri(a, c, b, col, col, col); tri(a, d, c, col, col, col); };
+  const col = (hex, k = 1) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
+  // tronco: 12 tramos cónicos de eje curvo, con anillo marcado entre tramos
+  const LEAN = 1.1, TOP = 6.6;
+  const axis = (t) => [Math.sin(t * LEAN) * 0.9 * t * 1.05, t * TOP, 0];
+  const SEG = 12, SIDES = 7;
+  for (let i = 0; i < SEG; i++) {
+    const t0 = i / SEG, t1 = (i + 1) / SEG, a0 = axis(t0), a1 = axis(t1);
+    const r0 = (0.34 - 0.17 * t0) * (i === 0 ? 1.35 : 1), r1 = 0.34 - 0.17 * t1, ring = i % 2 ? 1.12 : 1;
+    const c = col(i % 2 ? 0x8a6a42 : 0x6f5233, 0.95 + 0.1 * t0);
+    for (let k = 0; k < SIDES; k++) {
+      const u0 = (k / SIDES) * TAU, u1 = ((k + 1) / SIDES) * TAU;
+      const A = [a0[0] + Math.cos(u0) * r0 * ring, a0[1], a0[2] + Math.sin(u0) * r0 * ring], B = [a0[0] + Math.cos(u1) * r0 * ring, a0[1], a0[2] + Math.sin(u1) * r0 * ring];
+      const Cc = [a1[0] + Math.cos(u1) * r1, a1[1], a1[2] + Math.sin(u1) * r1], D = [a1[0] + Math.cos(u0) * r1, a1[1], a1[2] + Math.sin(u0) * r1];
+      tri(A, Cc, B, c, c, c); tri(A, D, Cc, c, c, c);
+    }
+  }
+  const top = axis(1);
+  // frondas
+  const NF = 12;
+  for (let f = 0; f < NF; f++) {
+    const ang = (f / NF) * TAU + (f % 2) * 0.18, L = 3.1 + (f % 3) * 0.35, up0 = f % 2 ? 0.95 : 0.45;
+    const dx = Math.cos(ang), dz = Math.sin(ang), sx = -dz, sz = dx;
+    const SEGS = 9;
+    const pt = (s) => { const r = L * s, y = L * (up0 * s - 1.05 * s * s); return [top[0] + dx * r, top[1] + 0.15 + y, top[2] + dz * r]; };
+    for (let i = 0; i < SEGS; i++) {
+      const s0 = i / SEGS, s1 = (i + 1) / SEGS, p0 = pt(s0), p1 = pt(s1);
+      const w0 = 0.62 * Math.pow(Math.sin(Math.PI * (0.12 + 0.84 * s0)), 0.8) * (i % 2 ? 0.7 : 1), w1 = 0.62 * Math.pow(Math.sin(Math.PI * (0.12 + 0.84 * s1)), 0.8) * ((i + 1) % 2 ? 0.7 : 1);
+      const g0 = col(0x2f7a32, 0.85 + 0.35 * s0), g1 = col(0x4a9a3e, 0.85 + 0.35 * s1);
+      const mk = (p, w, dy) => [[p[0] + sx * w, p[1] - dy * w, p[2] + sz * w], [p[0], p[1] + 0.05, p[2]], [p[0] - sx * w, p[1] - dy * w, p[2] - sz * w]];
+      const A = mk(p0, w0, 0.32), B = mk(p1, w1 * (i === SEGS - 1 ? 0.25 : 1), 0.45 + 0.3 * s1);
+      const cc = (g) => g;
+      quad2(A[0], A[1], B[1], B[0], g0); quad2(A[1], A[2], B[2], B[1], g1);
+    }
+  }
+  // cocos
+  const cut = col(0x4a3220);
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.6 + 0.4, cx = top[0] + Math.cos(a) * 0.22, cz = top[2] + Math.sin(a) * 0.22, cy = top[1] - 0.15 - (k % 2) * 0.1, r = 0.17;
+    const ico = new THREE.IcosahedronGeometry(r, 0).toNonIndexed(), pp = ico.attributes.position;
+    for (let i = 0; i < pp.count; i++) { P.push(pp.getX(i) + cx, pp.getY(i) + cy, pp.getZ(i) + cz); C.push(...cut); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.computeVertexNormals();
+  return g;
+}
 function treeGeo(kind) {
   if (TREE_GEO[kind]) return TREE_GEO[kind];
   let g;
@@ -153,17 +206,7 @@ function treeGeo(kind) {
       [unitBlob, M4(-0.8, 5.2, -0.3, 1.3, 1.1, 1.3), 0x58a044],
     ]);
   } else if (kind === 'palm') {
-    const parts = [];
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5;
-      parts.push([unitCyl, M4(Math.sin(t * 1.1) * 0.9 * t, i * 1.1, 0, 0.26 - t * 0.08, 1.2, 0.26 - t * 0.08, 0, 0, -0.16 * t), 0x9a7a4a]);
-    }
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * TAU;
-      parts.push([unitCone, M4(Math.sin(1.1) * 0.9 + Math.cos(a) * 1.5, 6.3 - 0.35, Math.sin(a) * 1.5, 0.32, 3.4, 0.32, 0, Math.sin(a) * 1.25, -Math.cos(a) * 1.25), k % 2 ? 0x3a8a3a : 0x4a9a44]);
-    }
-    parts.push([unitIco, M4(Math.sin(1.1) * 0.9, 6.0, 0, 0.32, 0.32, 0.32), 0x5a3a20]);
-    g = colored(parts);
+    g = palmGeo();
   } else if (kind === 'dead') {
     g = colored([
       [unitCyl, M4(0, -0.1, 0, 0.26, 4.4, 0.26), 0x6a5a4a],
@@ -286,6 +329,8 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
 
   K.tree = (kind, x, z, s = 1) => {
     if (portalFront(x, z)) return; // delante del portal de rescate: sin árboles que tapen
+    // un escenario puede sustituir ciertos árboles por modelos 3D (nuevos3d.js); se consumen los mismos números aleatorios
+    if (K.treeOverride && K.treeOverride(kind, x, z, s)) { rng.range(0, TAU); rng.range(0.85, 1.12); return; }
     if (!treeList[kind]) treeList[kind] = [];
     const y = terrainH(x, z);
     treeList[kind].push({ x, y: y - 0.1, z, s, ry: rng.range(0, TAU), tint: rng.range(0.85, 1.12) });

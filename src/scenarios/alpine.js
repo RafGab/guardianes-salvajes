@@ -100,15 +100,33 @@ export function build(K, { scene }) {
     K.box(x, g + 9, z, 2.8, 0.3, 0.3, 0x4a4a52, { solid: false });
     K.box(x, g + 9.3, z, 0.8, 0.4, 0.8, 0xc0392b, { solid: false });
   }
-  // lago helado: cabañas de pesca y agujeros
+  // lago helado: antes había cabañas de pesca de madera sobre el hielo; ahora la pista queda libre y un IGLÚ de bloques de
+  // nieve se integra en la orilla oeste (puerta hacia el lago, sin tapar la pista ni los caminos)
   const huts = [];
-  for (const [ox, oz] of [[-14, -2], [20, -30], [34, -6]]) {
-    const x = LAKE.x + ox, z = LAKE.z + oz, g = terrainH(x, z);
-    K.box(x, g, z, 3, 2.2, 3, 0x5e4430, { tag: 'building' });
-    K.prism(x, g + 2.2, z, 3.4, 1.2, 3.4, 0x3f4854, 0);
-    K.prism(x, g + 2.34, z, 3.3, 1.16, 3.55, 0xe8eef5, 0); // nieve sobre el tejado (deja ver el alero oscuro)
-    huts.push({ x, z, g });
-    K.cand('street', x + 3.4, g, z + 0.5, { zone: 'lago helado', type: 'ground' });
+  {
+    let ig = null;
+    for (const da of [Math.PI, Math.PI * 0.85, Math.PI * 1.15, Math.PI * 0.7, Math.PI * 1.3]) {
+      const x = LAKE.x + Math.cos(da) * (LAKE.r + 7), z = LAKE.z + Math.sin(da) * (LAKE.r + 7);
+      if (free(x, z) && !reserved(x, z) && pathDist(x, z, ROAD).d > 9 && linkDist(x, z, ROAD, pathPoint) > 8 && Math.hypot(x - S.x, z - S.z) > 20) { ig = { x, z, da }; break; }
+    }
+    if (ig) {
+      const g = terrainH(ig.x, ig.z), R0 = 3.2, face = Math.atan2(LAKE.x - ig.x, LAKE.z - ig.z); // la puerta (+z local) mira al lago
+      const snow = new THREE.MeshStandardMaterial({ color: 0xeef5fb, roughness: 0.85 }), line = new THREE.MeshStandardMaterial({ color: 0xb9ccdc, roughness: 0.9 });
+      const grp = new THREE.Group(); grp.position.set(ig.x, g - 0.05, ig.z); grp.rotation.y = face;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(R0, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), snow); dome.scale.y = 0.8; grp.add(dome);
+      for (let i = 1; i <= 4; i++) { // hiladas de bloques (anillos más oscuros)
+        const y = (i / 5) * R0 * 0.8, rr2 = Math.sqrt(Math.max(0, R0 * R0 - (y / 0.8) ** 2)) + 0.012;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(rr2, 0.035, 5, 28), line); ring.rotation.x = Math.PI / 2; ring.position.y = y; grp.add(ring);
+      }
+      const tun = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 2.2, 14, 1, false, 0, Math.PI), snow); // túnel de entrada (medio cilindro tumbado)
+      tun.rotation.set(Math.PI / 2, 0, Math.PI / 2); tun.position.set(0, 0, R0 + 0.5); tun.scale.set(1, 1, 0.9); grp.add(tun);
+      const door = new THREE.Mesh(new THREE.CircleGeometry(0.85, 14, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x1d2a38 })); door.position.set(0, 0.02, R0 + 1.62); grp.add(door);
+      grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      scene.add(grp);
+      // colisión: cuerpo del iglú (cuadrado inscrito) — la entrada queda transitable por fuera
+      const q = R0 * 0.8; K.solid(ig.x - q, ig.x + q, g - 1, g + 2.4, ig.z - q, ig.z + q, 'building');
+      K.cand('street', ig.x + Math.sin(face) * (R0 + 3.6), terrainH(ig.x + Math.sin(face) * (R0 + 3.6), ig.z + Math.cos(face) * (R0 + 3.6)), ig.z + Math.cos(face) * (R0 + 3.6), { zone: 'lago helado', type: 'ground' });
+    }
   }
   for (let i = 0; i < 12; i++) {
     const a = rr(0, 6.28), r = rr(4, LAKE.r - 6);
