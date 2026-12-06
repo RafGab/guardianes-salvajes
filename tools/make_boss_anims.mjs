@@ -19,6 +19,14 @@ for (const n of root.listNodes()) bones[n.getName()] = n;
 const FPS = 30, TAU = Math.PI * 2, S = Math.sin, C = Math.cos;
 // ARM_AMP (opcional): amplitud de los brazos en el ataque del bípedo (Kraken H3.5: 0.45, sus tentáculos laterales no se estiran)
 const ARM = Number(process.env.ARM_AMP || 1);
+// QUAD_ARM (opcional): amplitud de las patas delanteras en el ataque del cuadrúpedo (Cerberus y Fenrir H3.6: 0.5, la piel de las patas se estira con giros grandes)
+const QA = Number(process.env.QUAD_ARM || 1);
+// LIMB_AMP (opcional): factor global de giro de las patas (Cerberus H3.6: 0.55; su malla tiene tiras de piel que se estiran con giros grandes)
+const LIMB = Number(process.env.LIMB_AMP || 1);
+// HIND_AMP (opcional): lo mismo para las patas traseras (thigh/shin/foot/toe); por defecto igual que LIMB_AMP
+const HIND = Number(process.env.HIND_AMP || LIMB);
+const isHind = (b) => /^(thigh|shin|foot|toe)/.test(b);
+const isLimb = (b) => /^(upper_arm|forearm|hand|thigh|shin|foot|toe|clavicle)/.test(b);
 const has = (n) => !!bones[n];
 
 // posición en reposo (mundo) de un hueso
@@ -44,7 +52,8 @@ function makeClip(name, duration, pose) {
     const p = pose(t);
     for (const [b, e] of Object.entries(p.bones)) {
       if (!bones[b]) continue;
-      (rot[b] = rot[b] || new Float32Array((frames + 1) * 4)).set(quat(e[0] || 0, e[1] || 0, e[2] || 0), f * 4);
+      const lk = isHind(b) ? HIND : isLimb(b) ? LIMB : 1;
+      (rot[b] = rot[b] || new Float32Array((frames + 1) * 4)).set(quat((e[0] || 0) * lk, (e[1] || 0) * lk, (e[2] || 0) * lk), f * 4);
     }
     rootPos.set([base[0] + (p.dx || 0), base[1] + (p.dy || 0), base[2] + (p.dz || 0)], f * 3);
   }
@@ -124,7 +133,7 @@ makeClip('attack', 1.1, (t) => {
   const o = {};
   if (QUAD) Object.assign(o, { // se alza sobre las patas traseras y cae mordiendo / golpeando con las delanteras
     root: [-0.35 * up + 0.12 * down, 0, 0], spine: [-0.1 * up + 0.1 * down, 0, 0], neck: [-0.4 * up + 0.35 * down, 0, 0], head: [-0.3 * up + 0.4 * down, 0, 0],
-    upper_arm_L: [-0.9 * up - 0.5 * down, 0, 0], upper_arm_R: [-0.9 * up - 0.5 * down, 0, 0], forearm_L: [-0.8 * up, 0, 0], forearm_R: [-0.8 * up, 0, 0],
+    upper_arm_L: [(-0.9 * up - 0.5 * down) * QA, 0, 0], upper_arm_R: [(-0.9 * up - 0.5 * down) * QA, 0, 0], forearm_L: [-0.8 * up * QA, 0, 0], forearm_R: [-0.8 * up * QA, 0, 0],
     thigh_L: [0.35 * up, 0, 0], thigh_R: [0.35 * up, 0, 0], shin_L: [0.3 * up, 0, 0], shin_R: [0.3 * up, 0, 0],
   });
   else if (SNAKE) Object.assign(o, { spine: [-0.3 * up + 0.3 * down, 0, 0], chest: [-0.35 * up + 0.4 * down, 0, 0], neck: [-0.4 * up + 0.5 * down, 0, 0], head: [-0.3 * up + 0.4 * down, 0, 0] });

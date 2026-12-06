@@ -31,10 +31,10 @@ export const HERO_SCALE = {
 // `fly` = altura del vuelo (m) si el jefe vuela.
 export const BOSS_SCALE = {
   medusa:    { nombre: 'Medusa', tipo: 'Jefe · humanoide', height: 2.4, radius: 0.9, glb: 'medusa.glb', yaw: 0, notas: '' },
-  cerbero:   { nombre: 'Cerbero', tipo: 'Jefe · cuadrúpedo', height: 3.0, radius: 2.0, glb: 'kerberos.glb', yaw: 0, notas: 'Altura hasta la cabeza; cuerpo largo y voluminoso.' },
+  cerbero:   { nombre: 'Cerbero', tipo: 'Jefe · cuadrúpedo', height: 3.0, radius: 2.0, glb: 'kerberos.glb', yaw: 0, notas: 'Modelo CERBERUS.glb de MUNDOS (6-12-2026): tres cabezas, dos colas y esqueleto propio; altura hasta el lomo y cuerpo ancho.' },
   basilisco: { nombre: 'Basilisco', tipo: 'Jefe · reptil largo', height: 3.0, radius: 2.2, glb: 'basilisco.glb', yaw: 0, notas: 'Bajo y muy largo.' },
   minotauro: { nombre: 'Minotauro', tipo: 'Jefe · bípedo', height: 3.2, radius: 1.1, glb: 'minotauro.glb', yaw: 0, notas: '' },
-  fenrir:    { nombre: 'Fenrir', tipo: 'Jefe · cuadrúpedo', height: 3.8, radius: 2.2, glb: 'fenrir.glb', yaw: 0, notas: 'Enorme por volumen, altura al lomo y longitud.' },
+  fenrir:    { nombre: 'Fenrir', tipo: 'Jefe · cuadrúpedo', height: 3.4, radius: 2.2, glb: 'fenrir.glb', yaw: 0, notas: 'Modelo FENRIR.glb de MUNDOS (6-12-2026): lobo de cristal con esqueleto propio; alto 3,4 m y unos 4,5 m de largo.' },
   long:      { nombre: 'Dragón Long', tipo: 'Jefe · dragón volador', height: 4.0, radius: 1.4, glb: 'long.glb', yaw: 0, fly: 2.0, notas: 'Vuela; el modelo entregado es un dragón enroscado (poca longitud).' },
   kraken:    { nombre: 'Kraken', tipo: 'Jefe · cefalópodo', height: 5.5, radius: 1.9, glb: 'kraken.glb', yaw: 0, notas: 'Cuerpo visible 5–6 m; los tentáculos del modelo dan alcance.' },
   // FÉNIX (Ignivar, Camp Fire): modelo FENIX (JEFES DE ZONA/H3.5), ave de fuego roja y dorada, en lugar del DARK_FENIX.
