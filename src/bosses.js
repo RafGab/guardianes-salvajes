@@ -540,6 +540,9 @@ export class BossBase {
     if (!this.mx) return;
     this.hitAnimT = Math.max(0, this.hitAnimT - dt);
     const s = this.state, sp = 0.85 + (this.phase - 1) * 0.15;
+    // velocidad de giro suavizada (rad/s): activa el clip de giro en el sitio si el modelo lo trae (Cerbero y Fenrir)
+    let dF = this.facing - (this.prevFacing ?? this.facing); dF = Math.atan2(Math.sin(dF), Math.cos(dF)); this.prevFacing = this.facing;
+    this.turnRate = (this.turnRate || 0) * Math.exp(-dt * 8) + (dt > 0 ? dF / dt : 0) * (1 - Math.exp(-dt * 8));
     if (s === 'dead') this.playClip('death', { once: true, fade: 0.2 });
     else if (this.victory) this.playClip('cele', { fade: 0.4 });
     else if (s === 'enter') this.playClip('walk', { speed: 0.9 });
@@ -552,6 +555,7 @@ export class BossBase {
     else if (s === 'stagger') this.playClip(this.model.clips.stagger ? 'stagger' : 'hit', { once: true, fade: 0.06 }); // golpe poderoso: se tambalea
     else if (s === 'guard') this.playClip(this.model.clips.guard ? 'guard' : 'idle', { fade: 0.12 });            // se cubre
     else if (this.hitAnimT > 0) this.playClip('hit', { once: true, fade: 0.08 });
+    else if (this.moving <= 0.4 && Math.abs(this.turnRate) > 0.9 && this.model.clips.turn_l) this.playClip(this.turnRate > 0 ? 'turn_l' : 'turn_r', { fade: 0.2, speed: clamp(Math.abs(this.turnRate) * 0.6, 0.7, 1.6) });
     else if (this.moving > 0.4) this.playClip(this.moving > 3 ? 'run' : 'walk', { speed: clamp(0.7 + this.moving * 0.18, 0.7, 1.5) });
     else this.playClip('idle', { fade: 0.35 });
     this.mx.update(dt);

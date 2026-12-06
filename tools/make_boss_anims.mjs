@@ -21,10 +21,14 @@ const FPS = 30, TAU = Math.PI * 2, S = Math.sin, C = Math.cos;
 const ARM = Number(process.env.ARM_AMP || 1);
 // QUAD_ARM (opcional): amplitud de las patas delanteras en el ataque del cuadrúpedo (Cerberus y Fenrir H3.6: 0.5, la piel de las patas se estira con giros grandes)
 const QA = Number(process.env.QUAD_ARM || 1);
+// Valores finales de Cerberus: LIMB_AMP=0.55 HIND_AMP=0.2 FORE_AMP=0.2 QUAD_ARM=0.7; Fenrir: QUAD_ARM=0.7.
 // LIMB_AMP (opcional): factor global de giro de las patas (Cerberus H3.6: 0.55; su malla tiene tiras de piel que se estiran con giros grandes)
 const LIMB = Number(process.env.LIMB_AMP || 1);
 // HIND_AMP (opcional): lo mismo para las patas traseras (thigh/shin/foot/toe); por defecto igual que LIMB_AMP
 const HIND = Number(process.env.HIND_AMP || LIMB);
+// FORE_AMP (opcional): lo mismo para antebrazo y mano delanteros (en Cerberus el pliegue del antebrazo es lo que forma la "bolsa" de piel al correr)
+const FORE = Number(process.env.FORE_AMP || LIMB);
+const isFore = (b) => /^(forearm|hand)/.test(b);
 const isHind = (b) => /^(thigh|shin|foot|toe)/.test(b);
 const isLimb = (b) => /^(upper_arm|forearm|hand|thigh|shin|foot|toe|clavicle)/.test(b);
 const has = (n) => !!bones[n];
@@ -52,7 +56,7 @@ function makeClip(name, duration, pose) {
     const p = pose(t);
     for (const [b, e] of Object.entries(p.bones)) {
       if (!bones[b]) continue;
-      const lk = isHind(b) ? HIND : isLimb(b) ? LIMB : 1;
+      const lk = isHind(b) ? HIND : isFore(b) ? FORE : isLimb(b) ? LIMB : 1;
       (rot[b] = rot[b] || new Float32Array((frames + 1) * 4)).set(quat((e[0] || 0) * lk, (e[1] || 0) * lk, (e[2] || 0) * lk), f * 4);
     }
     rootPos.set([base[0] + (p.dx || 0), base[1] + (p.dy || 0), base[2] + (p.dz || 0)], f * 3);
@@ -77,7 +81,8 @@ const TG = Object.values(TAILS).map((g) => g.sort((a, b) => a[0] - b[0]).map((x)
 const tail = (t, amp, speed = 1, lift = 0) => {
   const o = {};
   TG.forEach((names, gi) => names.forEach((b, i) => {
-    const per = amp * 4 / names.length, ph = t * TAU * speed - (i + 1) * 0.8 + gi * 1.3;
+    const sp2 = gi ? -1 : 1; // la segunda cola (tail_b_*) se mece a contrapié y con otro ritmo que la principal
+    const per = amp * 4 / names.length * (gi ? 1.15 : 1), ph = sp2 * (t * TAU * speed * (gi ? 2 : 1) - (i + 1) * 0.8) + gi * 2.1;
     o[b] = TENT ? [lift * 4 / names.length + S(ph) * per, 0, S(ph + 1.1) * per * 0.6] : [lift * 4 / names.length + S(ph * 0.5) * per * 0.25, S(ph) * per, 0];
   }));
   return o;
@@ -126,6 +131,19 @@ const move = (name, dur, k, charge = 0) => makeClip(name, dur, (t) => {
 move('walk', 1.3, 1);
 move('run', 0.75, 1.7);
 move('charge', 0.6, 1.9, 1);
+
+
+// GIRO EN EL SITIO (bucle, uno por lado): solo cuadrúpedos. Cabeza y cuello guían, la columna se retuerce y las patas dan pasos pequeños.
+// En el juego: facing crece hacia +X (izquierda). turn_l = gira a la izquierda, turn_r = a la derecha.
+if (QUAD) for (const [name, dir] of [['turn_l', 1], ['turn_r', -1]]) makeClip(name, 0.9, (t) => {
+  const a = t * TAU, sL = S(a), sR = S(a + Math.PI);
+  return { dy: Math.abs(S(a)) * 0.008, bones: merge(
+    { neck: [0, 0.35 * dir, 0], head: [0, 0.3 * dir, 0], chest: [0, 0.18 * dir, 0], spine: [0, 0.1 * dir, 0],
+      thigh_L: [-sL * 0.22, 0, 0], thigh_R: [-sR * 0.22, 0, 0], shin_L: [Math.max(0, S(a + 1.2)) * 0.35, 0, 0], shin_R: [Math.max(0, S(a + 1.2 + Math.PI)) * 0.35, 0, 0],
+      upper_arm_L: [-sR * 0.22, 0, 0], upper_arm_R: [-sL * 0.22, 0, 0], forearm_L: [-Math.max(0, S(a + 1.2 + Math.PI)) * 0.3, 0, 0], forearm_R: [-Math.max(0, S(a + 1.2)) * 0.3, 0, 0] },
+    tail(t, 0.3, 1.5),
+  ) };
+});
 
 // ATAQUE (una vez): carga hacia atrás (0-40 %) → golpe (40-55 %) → recupera
 makeClip('attack', 1.1, (t) => {
