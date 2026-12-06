@@ -117,7 +117,7 @@ function cenizaraTerrain(x, z) {
     if (r < VOLC.R) {
       let c = coneH(r) + 1.6 * n2(x, z, 0.08) * (1 - r / VOLC.R) + 1.2 * Math.sin(Math.atan2(z - VOLC.z, x - VOLC.x) * 9) * smoothstep(VOLC.R, 20, r) * smoothstep(8, 18, r);
       if (r < VOLC.crater + 3) c = lerp(VOLC.floor, c, smoothstep(VOLC.crater - 3, VOLC.crater + 1, r));
-      for (const s of CONE_STREAMS) { const d = pathDist(x, z, s).d; if (d < 2.6) c -= 0.7 * smoothstep(2.6, 1, d); }
+      for (const s of CONE_STREAMS) { const d = pathDist(x, z, s).d; if (d < 3.6) c -= 0.7 * smoothstep(3.6, 1.6, d); }
       for (const s of CONE_FLOWS) { const d = pathDist(x, z, s).d; if (d < 2.2) c -= 0.5 * smoothstep(2.2, 0.8, d); }
       h = Math.max(h, c);
     }
@@ -266,7 +266,7 @@ export function build(K, { scene }) {
   });
   CONE_STREAMS.forEach((path) => {
     const s = [];
-    for (let t = 0; t <= 1.0001; t += 0.01) { const [x, z] = pathPoint(path, t); s.push({ x, z, y: G(x, z) + 0.12, half: 1.4 + t * 0.8 }); }
+    for (let t = 0; t <= 1.0001; t += 0.01) { const [x, z] = pathPoint(path, t); s.push({ x, z, y: G(x, z) + 0.12, half: 2.1 + t * 1.2 }); }
     addLava(ribbon(s, 1.6));
   });
   // coladas nuevas: nacen anchas en el borde del cráter y se van enfriando (estrechando) ladera abajo
