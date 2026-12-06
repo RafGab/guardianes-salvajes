@@ -1,3 +1,4 @@
+import { propModel } from './props.js';
 import * as THREE from 'three';
 import { HEROES, ELEMENTS, getHeroModel } from './heroes.js';
 import { createVictim } from './npcs.js';
@@ -149,6 +150,16 @@ export class Game {
     for (const s of this.world.signs) {
       const g = new THREE.Group();
       g.position.set(s.x, s.y, s.z);
+      // Mundo Lava: el cartel es el modelo LETRERO_LEER_CARTEL (misma posición, colisión y consejo)
+      const lm = this.world.scenario === 'fire' ? propModel('letrero_leer_cartel') : null;
+      if (lm) {
+        lm.scale.multiplyScalar(2.8);
+        lm.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+        g.add(lm);
+        this.scene.add(g);
+        this.signMeshes.push(g);
+        continue;
+      }
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8), new THREE.MeshStandardMaterial({ color: 0x555a60 }));
       pole.position.y = 1.2;
       pole.castShadow = true;

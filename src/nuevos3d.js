@@ -21,7 +21,7 @@ const TAU = Math.PI * 2;
 const has = (file) => !!pieceInfo(file, '*');
 
 // el bosque de Camp Fire se sustituye al construir: si el mundo se construyó antes de cargar los modelos, hay que reconstruirlo
-export const needsRebuild = (scenario) => scenario === 'campfire' && !has('arbol_magico');
+export const needsRebuild = (scenario) => (scenario === 'campfire' && !has('arbol_magico')) || (scenario === 'flood' && !has('casa_agua'));
 
 /* ---- sustitución de árboles (antes de construir el escenario) ---- */
 export function installOverrides(K, scenario, scene) {
@@ -43,15 +43,18 @@ export function installOverrides(K, scenario, scene) {
       return true;
     };
   }
-  // ARENA: los árboles secos pasan a ser el árbol retorcido de la imagen de referencia (espirales, musgo, cristales y setas)
+  // ARENA: los árboles secos pasan a ser ARBOL_SECO_ROBLE (carpeta MUNDOS); si aún no está cargado, el árbol retorcido anterior
   if (scenario === 'sandstorm') {
-    const TB = fantasyTreeBatch('seco'); batches.push(TB);
+    const useOak = has('arbol_seco_roble');
+    const TB = useOak ? null : fantasyTreeBatch('seco'), OM = useOak ? modelBatch() : null;
+    batches.push(useOak ? OM : TB);
     const R = makeRng(5252);
     K.treeOverride = (kind, x, z, s) => {
       if (kind !== 'dead') return false;
-      const h = Math.max(4.2, Math.min(8.5, 6 * s * (0.85 + R.next() * 0.3)));
-      TB.add(x, terrainH(x, z) - 0.05, z, h, R.next() * TAU);
-      const r = 0.45 + h * 0.05, g = terrainH(x, z);
+      const h = Math.max(4.2, Math.min(8.5, 6 * s * (0.85 + R.next() * 0.3))), g = terrainH(x, z), ry = R.next() * TAU;
+      if (useOak) placeModel(K, OM, 'arbol_seco_roble', '*', { x, z, h: h * 1.2, ry, sink: 0.1, solid: false });
+      else TB.add(x, g - 0.05, z, h, ry);
+      const r = 0.45 + h * 0.05;
       K.solid(x - r, x + r, g - 1, g + h * 0.6, z - r, z + r, 'tree');
       return true;
     };
@@ -117,9 +120,15 @@ const PLANS = {
   // APOCALIA: la nave espacial aterrizada en una plataforma llana, bien a la vista desde el camino al refugio
   extreme: {
     need: ['nave_space'],
-    run({ put, S, T }) {
+    run({ sc, spot, placed, S, T }) {
+      // la nave (NAVE_SPACE.glb) ya no es decorado: es un vehículo pilotable (vehicles.js, tipo 'ship') aparcado en una
+      // explanada llana junto al camino al refugio; el sistema de vehículos la carga, la dibuja y la hace volar
       const mid = { x: (S.x + T.x) / 2, z: (S.z + T.z) / 2, r: 36 };
-      put('nave_space', 9, { near: mid, solidK: 0.7, topK: 0.7, sink: 0.1, slope: 0.4 }) || put('nave_space', 9, { rMin: 30, solidK: 0.7, topK: 0.7, slope: 0.5 });
+      let p = null, rad = 8;
+      for (rad of [8, 6.5, 5, 4]) { p = spot(0, 100, rad, 3, 800, 0.5, mid) || spot(0, 100, rad, 3, 1500, 0.6); if (p) break; }
+      if (!p) return;
+      placed.push({ x: p[0], z: p[1], r: rad });
+      sc.vehicles = [...(sc.vehicles || []), { type: 'ship', x: p[0], z: p[1], ry: Math.atan2(S.x - p[0], S.z - p[1]) + Math.PI / 2 }];
     },
   },
   // HURRICANE: pista de despegue de la avioneta (franja asfaltada con marcas, sin árboles ni sólidos en su corredor)
@@ -140,31 +149,27 @@ const PLANS = {
       for (let i = 0; i < 16; i++) put(i % 2 ? 'arbol_blue' : 'arbol_blanco', rr(8, 12), { rMin: 14, solidK: 0.12, topK: 0.6, sink: 0.2, minC: 2, slope: 0.4, tag: 'tree' });
     },
   },
-  // VOLCANO FURY: casas del pantano chamuscadas y árboles de otoño entre las calles
+  // VOLCANO FURY (Lava): tres casas más (CASA_MUNDO_LAVA / CASAS_MUNDO_LAVA) en solares libres; las del pueblo las coloca
+  // cenizara_fx.js. Los árboles secos son ARBOL_SECO_ROBLE (ver cenizara.js)
   fire: {
-    need: ['casa_pantano'],
-    run({ put, rr, spot, K, scene, placed }) {
-      for (let i = 0; i < 3; i++) put('casa_pantano', rr(8, 10), { rMin: 24, solidK: 0.8, topK: 0.9, sink: 0.2, slope: 0.35 });
-      // CASA EN LLAMAS de la referencia: 3 cabañas ardiendo sobre base de piedra con grietas de lava
-      const HB = fantasyHouseBatches(), D = designInfo('fuego_casa');
-      for (let i = 0; i < 3; i++) {
-        const p = spot(26, 100, 4.8, 3, 500, 0.4); if (!p) continue;
-        const [x, z] = p, g = terrainH(x, z), ry = rr(0, TAU);
-        HB.add('fuego_casa', x, g - 0.1, z, ry, 1);
-        const e = Math.abs(Math.cos(ry)) * D.hx + Math.abs(Math.sin(ry)) * D.hz, f = Math.abs(Math.sin(ry)) * D.hx + Math.abs(Math.cos(ry)) * D.hz;
-        K.solid(x - e * 0.82, x + e * 0.82, g - 1, g + D.h * 0.9, z - f * 0.82, z + f * 0.82, 'building');
-        placed.push({ x, z, r: 4.8 });
-      }
-      HB.flush(scene);
+    need: ['casa_mundo_lava', 'casas_mundo_lava'],
+    run({ put }) {
+      for (let i = 0; i < 3; i++) put(i % 2 ? 'casas_mundo_lava' : 'casa_mundo_lava', i % 2 ? 9 : 7.5, { rMin: 24, solidK: 0.8, topK: 0.9, sink: 0.15, slope: 0.35 });
     },
   },
-  // ROCKSLIDE: torre de roca y casas en ruinas de roca
+  // ROCKSLIDE: torres de roca, el TRONO de roca (punto de interés destacado en el centro del valle) y montículos de roca
+  // repartidos por el mapa. Las casas del pueblo (CASA_ROCA_AZUL, CASA_ROCA, CASA_CALAVERA, CASA_MEDIEVAL) las coloca rockslide.js
   rockslide: {
-    need: ['rock_tower', 'casa_ruinas'],
-    run({ put, rr }) {
+    need: ['rock_tower', 'trono_roca', 'rock_pile'],
+    run({ put, rr, sc }) {
       put('rock_tower', 34, { rMin: 40, solidK: 0.5, topK: 0.9, sink: 0.4, slope: 0.6 });
       put('rock_tower', 26, { rMin: 40, solidK: 0.5, topK: 0.9, sink: 0.4, slope: 0.6 });
-      for (let i = 0; i < 4; i++) put('casa_ruinas', rr(6, 8), { rMin: 22, solidK: 0.8, topK: 0.85, sink: 0.2, slope: 0.4 });
+      const tp = { solidK: 0.7, topK: 0.9, sink: 0.15, slope: 0.9, minC: 3, facing: { x: 0, z: 62 } };
+      // el trono, a un lado del camino del valle y mirando al camino (centro del pueblo): se prueban sitios a lo largo del eje
+      let th = null;
+      for (const hh of [8, 6.5, 5.5]) { if (th) break; for (const z of [8, -6, 22, 36, -20, 50, -32, 0, 14, 28]) { for (const side of [1, -1]) { const x = 8 * Math.sin(z * 0.025) + side * 9; th = put('trono_roca', hh, { near: { x, z, r: 3 }, ...tp, minC: 1.5, facing: { x: 8 * Math.sin(z * 0.025), z } }); if (th) break; } if (th) break; } }
+      if (th) sc.pois = [...(sc.pois || []), { x: th.x, z: th.z, kind: 'trono' }];
+      for (let i = 0; i < 12; i++) put('rock_pile', rr(2.2, 4.2), { rMin: 10 + (i % 3) * 14, solidK: 0.6, topK: 0.75, sink: 0.2, slope: 0.7, minC: 2.5 });
     },
   },
   // DUST STORM: la ESFINGE emblemática del desierto
@@ -182,13 +187,16 @@ function buildRunway(scene, K, solids, x0, z0, x1, z1, w = 11) {
   // el corredor queda libre: fuera los sólidos de decoración (árboles, rocas, casetas) que lo cruzan
   for (let i = solids.length - 1; i >= 0; i--) {
     const q = solids[i];
-    if (q.tag === 'dock' || q.tag === 'boat' || q.tag === 'building' || q.tag === 'stairs') continue;
+    if (q.tag === 'dock' || q.tag === 'boat') continue;
     const cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2, t = (cx - x0) * dx + (cz - z0) * dz, u = (cx - x0) * nx + (cz - z0) * nz;
-    if (t > -4 && t < L + 4 && Math.abs(u) < w / 2 + 3 && (q.tag === 'tree' || q.tag === 'rock' || q.tag === 'static')) {
+    // todo sólido (árboles, rocas, casetas, cajas, cabañas...) cuya huella toque la franja de 30 m, desde antes de la
+    // cabecera hasta bien pasado el final de la pista: la avioneta no puede chocar con nada invisible
+    if (t > -20 && t < L + 46 && Math.abs(u) < 15 + Math.max(q.x1 - q.x0, q.z1 - q.z0) / 2) {
       if (Math.hypot(cx + 20, cz - 44) < 6) continue; // el propio avión
       solids.splice(i, 1);
     }
   }
+  for (const list of [K.cands, K.sites]) if (list) for (let i = list.length - 1; i >= 0; i--) { const c = list[i], t = (c.x - x0) * dx + (c.z - z0) * dz, u = (c.x - x0) * nx + (c.z - z0) * nz; if (t > -20 && t < L + 46 && Math.abs(u) < 15) list.splice(i, 1); }
   const SEG = 40, geo = new THREE.PlaneGeometry(w, L, 2, SEG), pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const u = pos.getX(i), v = pos.getY(i) + L / 2;

@@ -28,7 +28,8 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
     safe.add(disc);
     // tiendas
     const tentMat = st.tents;
-    [[-6.5, -3], [-6.5, 3], [6.5, 3.5]].forEach(([x, z], i) => {
+    // (las tiendas piramidales se retiraron: obstáculos junto al portal; el espacio queda libre)
+    [].forEach(([x, z], i) => {
       const t = new THREE.Mesh(new THREE.ConeGeometry(2.6, 2.4, 4), new THREE.MeshStandardMaterial({ color: tentMat[i], roughness: 0.9 }));
       t.position.set(x, 1.4, z);
       t.rotation.y = Math.PI / 4;
@@ -120,10 +121,9 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
     cg.fillText(st.sign, 256, 68);
     const signB = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: texFromCanvas(cv), toneMapped: false }));
     signB.position.set(0, 3.4, 8.2);
-    safe.add(signB);
+    // (el cartel «REFUGIO» se retiró: tapaba la vista del portal)
     const signP = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.2), new THREE.MeshStandardMaterial({ color: 0x223322 }));
     signP.position.set(0, 3.4, 8.08);
-    safe.add(signP);
     // baliza
     const beaconMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,

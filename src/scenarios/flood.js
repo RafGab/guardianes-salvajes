@@ -2,7 +2,7 @@ import { withFantasyHouses, FANTASY_WATER } from './casas_fantasia.js';
 import * as THREE from 'three';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { M4, unitBox, unitCyl, unitCone, unitIco } from '../kit.js';
-import { modelBatch, pieceInfo, centerOf, footprint, groundSpan } from './modelos3d.js';
+import { modelBatch, modelHouse, pieceInfo, centerOf, footprint, groundSpan } from './modelos3d.js';
 import { piece, selfGlow, alignLong, makeWave } from './mundos_decor.js';
 import { clamp } from '../utils.js';
 import { boatGeometry, raftGeometry, crateGeometry, barrelGeometry, logGeometry } from '../bodies.js';
@@ -129,12 +129,18 @@ export function build(K, { scene }) {
   };
   const village = (n, x0, x1, z0, z1, zone) => { for (let i = 0, k = 0; i < n * 30 && k < n; i++) if (house(rr(x0, x1), rr(z0, z1), zone)) k++; };
   // las casas son los 4 diseños acuáticos de la referencia (cabaña de escamas, casa-concha, barco-casa y faro), repartidos en rotación
+  const MA = modelBatch();
   withFantasyHouses(K, scene, FANTASY_WATER, () => {
+  // las casas de menos detalle son ahora «CASA_AGUA.glb» (si no está cargada, quedan las de fantasía)
+  const fantasy = K.house;
+  if (pieceInfo('casa_agua', '*')) K.house = (slot) => modelHouse(K, MA, { file: 'casa_agua', piece: '*', H: 7, doorYaw: 0, solidK: 0.8, solidTop: 0.9, sink: 0.15, fit: 0.75 }, slot) || fantasy(slot);
   village(mob ? 6 : 11, -50, 44, 22, 62, 'barrio del norte');
   village(mob ? 5 : 9, 34, 78, -62, -18, 'barrio de la laguna');
   village(mob ? 4 : 7, -78, -44, -48, 6, 'barrio del oeste');
   village(mob ? 2 : 4, -30, 10, -76, -62, 'casas del muelle');
+  K.house = fantasy;
   });
+  MA.flush(scene);
 
   /* ---- SANTUARIO TIKI: círculo de estatuas mirando a la hoguera ---- */
   const TH = 3.4;

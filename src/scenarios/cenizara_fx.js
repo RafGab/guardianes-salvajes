@@ -3,6 +3,7 @@ import { Batch } from '../kit.js';
 import { makeRng } from '../utils.js';
 import { terrainH } from '../terrain.js';
 import { propInstances } from '../props.js';
+import { modelBatch, modelHouse, pieceInfo } from './modelos3d.js';
 
 /* ======================================================================
    CENIZARA · MODELOS 3D DEL ESCENARIO DEVASTADO (construidos con geometría, sin imágenes planas)
@@ -382,7 +383,14 @@ export function createCenizaraFX(C) {
   };
   const HOUSES = { burning: houseBurning, gutted: houseGutted, shack: houseShack, ruin: houseRuin };
   // casa quemada en una parcela de la ciudad (face 0: la fachada mira a +z)
+  // CASAS DE LAVA: CASA_MUNDO_LAVA y CASAS_MUNDO_LAVA (carpeta MUNDOS) sustituyen a las casas de cajas del mundo
+  const MH = modelBatch(), LAVA_HOUSES = [{ file: 'casa_mundo_lava', H: 7.5 }, { file: 'casas_mundo_lava', H: 9 }];
+  let lhi = 0;
   const house = (x, z, face, variant, w, zone, g = G(x, z)) => {
+    if (LAVA_HOUSES.every((m) => pieceInfo(m.file, '*'))) {
+      const b = modelHouse(K, MH, { ...LAVA_HOUSES[lhi++ % LAVA_HOUSES.length], piece: '*', doorYaw: 0, solidK: 0.8, solidTop: 0.9, sink: 0.15, fit: 0.75 }, { x, z, w, d: 6.2, facing: face, base: g, zone, roofCand: false });
+      if (b) return;
+    }
     const d = 6.2, F = W(x, g, z, face);
     const top = HOUSES[variant](F, w, d);
     solidRect(F, -w / 2, w / 2, -d / 2, d / 2, -0.5, variant === 'ruin' ? 1.4 : Math.min(top - 1, 6.2), 'building');
@@ -828,6 +836,7 @@ export function createCenizaraFX(C) {
 
   /* ================= FINAL: se dibuja todo lo instanciado y los árboles diferidos ================= */
   const finalize = ({ free }) => {
+    MH.flush(scene);
     for (const T of deferred) {
       const big = T.t === 'caido' ? 0.8 : 1.0;
       if (!free(T.x, T.z, big, big)) continue;
@@ -836,7 +845,7 @@ export function createCenizaraFX(C) {
     }
     const mobile = K.mobile;
     for (const [name, list, shadow] of [['arbolseco_lo', lists.seco, !mobile], ['arbolfuego_lo', lists.fuego, !mobile], ['cristal_lo', lists.crys, false], ['rocas_lo', lists.rocas, !mobile]]) {
-      const m = propInstances(name, list, { shadow });
+      const m = (name === 'arbolseco_lo' && propInstances('arbol_seco_roble', list, { shadow })) || propInstances(name, list, { shadow });   // ARBOL_SECO_ROBLE sustituye a los árboles secos
       if (m) scene.add(m);
     }
     const mats = {

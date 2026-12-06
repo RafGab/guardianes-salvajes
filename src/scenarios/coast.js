@@ -63,12 +63,18 @@ export function build(K, { scene }) {
   const nearRoute = (x, z, m) => Math.hypot(x - T.x, z - T.z) < 14 + m || Math.hypot(x - S.x, z - S.z) < 18 + m || Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + m;
   const inWater = (x, z) => terrainH(x, z) < 0.25;
   blocked.push({ x: ARENA.x, z: ARENA.z, hw: ARENA.r, hd: ARENA.r });
+  // PISTA DE LA AVIONETA: franja de 30 m de ancho a lo largo de x = -20 (de z = 80 a z = -80, con la rodadura, el despegue y
+  // el primer tramo de ascenso). Aquí no se coloca NADA: ni cabañas, ni árboles, ni rocas, ni decoración, ni coleccionables
+  const RUNWAY = { x0: -35, x1: -5, z0: -80, z1: 80 };
+  const onRunway = (x, z, m = 0) => x > RUNWAY.x0 - m && x < RUNWAY.x1 + m && z > RUNWAY.z0 - m && z < RUNWAY.z1 + m;
+  K.noTree = (x, z) => onRunway(x, z);
+  blocked.push({ x: (RUNWAY.x0 + RUNWAY.x1) / 2, z: (RUNWAY.z0 + RUNWAY.z1) / 2, hw: (RUNWAY.x1 - RUNWAY.x0) / 2, hd: (RUNWAY.z1 - RUNWAY.z0) / 2 });
 
   /* ---- CABAÑAS DE MADERA SOBRE PILOTES (CASA TIERRA) ----
      Plataforma de tablones sobre pilotes con escalera; la cabaña encima, con su caja de colisión. La persona a
      rescatar espera en la plataforma. El modelo se coloca en cuanto está cargado (Tsunami es también el mundo del menú). */
   const CAB_H = 7.2;
-  const info0 = pieceInfo('casa_tierra', 'casa');
+  const info0 = pieceInfo('casas_palmeras', '*');
   const cw = (info0 ? info0.w : 0.677) * CAB_H, cdp = (info0 ? info0.d : 0.94) * CAB_H;
   const cabins = [];
   const wood = [0x7a5a3a, 0x6a4a30, 0x8a6a48];
@@ -109,7 +115,7 @@ export function build(K, { scene }) {
     if (!inWater(gx, gz)) K.cand('street', gx, terrainH(gx, gz), gz, { zone: 'senderos de la aldea', type: 'ground' });
     cabins.push({ x, y: deck, z, ry: facing });
     blocked.push({ x, z, hw: pw + (ex ? steps * 0.55 : 0), hd: pd + (ez ? steps * 0.55 : 0) });
-    K.buildings.push({ x, z, w: pw * 2, d: pd * 2, h: deck + CAB_H * 0.86 - terrainH(x, z), roofY: deck + CAB_H * 0.86, kind: zone, solid: null, model: 'casa_tierra' });
+    K.buildings.push({ x, z, w: pw * 2, d: pd * 2, h: deck + CAB_H * 0.86 - terrainH(x, z), roofY: deck + CAB_H * 0.86, kind: zone, solid: null, model: 'casas_palmeras' });
     return true;
   };
   const F = { E: Math.PI / 2, W: -Math.PI / 2, N: Math.PI, S: 0 };
@@ -142,11 +148,11 @@ export function build(K, { scene }) {
 
   let cabinsPlaced = false;
   const placeCabins = () => {
-    const info = pieceInfo('casa_tierra', 'casa');
+    const info = pieceInfo('casas_palmeras', '*');
     if (cabinsPlaced || !info) return;
     cabinsPlaced = true;
     const M = modelBatch();
-    for (const c of cabins) { const co = centerOf(info, CAB_H, c.ry); M.add('casa_tierra', 'casa', { x: c.x - co.ox, y: c.y - 0.05, z: c.z - co.oz, h: CAB_H, ry: c.ry }); }
+    for (const c of cabins) { const co = centerOf(info, CAB_H, c.ry); M.add('casas_palmeras', '*', { x: c.x - co.ox, y: c.y - 0.05, z: c.z - co.oz, h: CAB_H, ry: c.ry }); }
     M.flush(scene);
   };
   placeCabins();
@@ -270,6 +276,7 @@ export function build(K, { scene }) {
     // marejada del huracán (la de Huravela): sube despacio, con olas más altas, y da un golpe de mar a los 210 s
     water: { mode: 'rise', base: 0.05, max: 3.6, pow: 1.5, amp: 2.4, surgeAt: 210, surge: 1.4, colors: { shallow: 0x3a8a9a, deep: 0x123a4a, mud: 0x6a6a58 } },
     extra: {
+      noDecor: (x, z) => onRunway(x, z), noSpawn: (x, z) => onRunway(x, z, 1),
       seed, windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },
       // la avioneta (AVIONETA.glb), aparcada en la explanada de la entrada con el morro hacia el interior (vehicles.js)
       vehicles: [{ type: 'plane', x: -20, z: 44, ry: Math.PI }],

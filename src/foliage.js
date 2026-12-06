@@ -26,6 +26,7 @@ export function createFoliage(scene, W, { bushes = 260, flowers = 420 } = {}) {
   for (let tries = 0; tries < (bushes + flowers) * 14 && spots.length < bushes + flowers; tries++) {
     const x = R.range(-105, 105), z = R.range(-105, 105);
     if (!grassAt(x, z)) continue;
+    if (W.sc && W.sc.noDecor && W.sc.noDecor(x, z)) continue; // zonas reservadas (pista de la avioneta...)
     if (W.solidsNear(x - 1.2, x + 1.2, z - 1.2, z + 1.2, []).length) continue; // lejos de edificios y obstáculos
     spots.push([x, z]);
   }

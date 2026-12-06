@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { unitIco, unitCone, unitBox, M4 } from '../kit.js';
 import { makeRng } from '../utils.js';
 import { propModel } from '../props.js';
-import { buildIglu } from './iglu.js';
 import { shapeTerrain, buildFantasy, drawVillagePaths, reserved, linkDist } from './nivoria_fantasy.js';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
@@ -101,24 +100,9 @@ export function build(K, { scene }) {
     K.box(x, g + 9, z, 2.8, 0.3, 0.3, 0x4a4a52, { solid: false });
     K.box(x, g + 9.3, z, 0.8, 0.4, 0.8, 0xc0392b, { solid: false });
   }
-  // lago helado: antes había cabañas de pesca de madera sobre el hielo; ahora la pista queda libre y un IGLÚ de bloques de
-  // nieve se integra en la orilla oeste (puerta hacia el lago, sin tapar la pista ni los caminos)
+  // lago helado: sin cabañas ni iglú (el espacio de la orilla oeste queda vacío a propósito)
   const huts = [];
-  let iglu = null;
-  {
-    let ig = null;
-    const clear = (x, z, r) => !K.solids.some((q) => q.x0 < x + r && q.x1 > x - r && q.z0 < z + r && q.z1 > z - r && q.y1 > terrainH(x, z) + 0.3);
-    for (const da of [Math.PI, Math.PI * 0.85, Math.PI * 1.15, Math.PI * 0.7, Math.PI * 1.3, Math.PI * 0.55, Math.PI * 1.45, Math.PI * 0.4, Math.PI * 1.6, 0.2, -0.2]) {
-      const x = LAKE.x + Math.cos(da) * (LAKE.r + 8), z = LAKE.z + Math.sin(da) * (LAKE.r + 8);
-      if (clear(x, z, 8.5) && free(x, z) && !reserved(x, z) && pathDist(x, z, ROAD).d > 9 && linkDist(x, z, ROAD, pathPoint) > 8 && Math.hypot(x - S.x, z - S.z) > 20) { ig = { x, z, da }; break; }
-    }
-    if (ig) {
-      const face = Math.atan2(LAKE.x - ig.x, LAKE.z - ig.z); // la puerta mira al lago
-      const r = buildIglu(K, scene, { x: ig.x, z: ig.z, face });
-      iglu = r.medal;
-      K.cand('street', r.door[0], terrainH(r.door[0], r.door[1]), r.door[1], { zone: 'lago helado', type: 'ground' });
-    }
-  }
+  const iglu = null;
   for (let i = 0; i < 12; i++) {
     const a = rr(0, 6.28), r = rr(4, LAKE.r - 6);
     const x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r;

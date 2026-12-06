@@ -84,6 +84,14 @@ const TYPES = {
     recline: -0.15, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
     cam: { dist: 15, pitch: 0.22, aim: 1.6 },
   },
+  ship: {
+    kind: 'ship', aligned: true, roll: Math.PI / 2, yawFix: -Math.PI / 2,
+    label: 'nave espacial', icon: '🛸', model: 'nave_space', len: 11, hideRider: true,
+    maxF: 34, maxR: 12, accel: 14, brake: 20, steer: 1.15, climb: 12, ceil: 80,
+    seat: [0, 0.5, 0],
+    recline: 0, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
+    cam: { dist: 24, pitch: 0.3, aim: 2.2 },
+  },
   boat: {
     kind: 'boat',
     label: 'lancha', icon: '🚤', model: 'lancha', len: 3.4, aligned: true,
@@ -141,8 +149,9 @@ export class Vehicle {
     let box = new THREE.Box3().setFromObject(m);
     let inner = m;
     if (T.aligned) { // pieza en diagonal en el modelo: se gira para que su eje largo quede a lo largo de z
-      const yaw = longYaw(m), wrap = new THREE.Group();
-      m.rotation.y = yaw + Math.PI / 2; wrap.add(m); wrap.updateMatrixWorld(true);
+      if (T.roll) { m.rotation.order = 'YXZ'; m.rotation.x = T.roll; }   // el modelo viene con las alas en vertical: se gira sobre su eje largo
+      const yaw = T.yawFix === undefined ? longYaw(m) : 0, wrap = new THREE.Group();
+      m.rotation.y = T.yawFix === undefined ? yaw + Math.PI / 2 : T.yawFix; wrap.add(m); wrap.updateMatrixWorld(true);
       // caja precisa (por vértices): la caja girada de la caja del modelo saldría cuadrada
       const b = vertBox(wrap), c = b.getCenter(new THREE.Vector3());
       m.position.x -= c.x; m.position.z -= c.z; m.position.y -= b.min.y;
@@ -227,7 +236,7 @@ export class Vehicle {
 
   update(dt, inp, driving) {
     if (!this.ready) { this.tryModel(); if (!this.ready) return; }
-    if (this.T.kind === 'car') this.updateCar(dt, inp, driving); else if (this.T.kind === 'plane') this.updatePlane(dt, inp, driving); else this.updateBoat(dt, inp, driving);
+    if (this.T.kind === 'car') this.updateCar(dt, inp, driving); else if (this.T.kind === 'plane') this.updatePlane(dt, inp, driving); else if (this.T.kind === 'ship') this.updateShip(dt, inp, driving); else this.updateBoat(dt, inp, driving);
     if (this.wheels) this.updateWheels(dt, driving, inp);
     this.applyTransform(dt);
   }
@@ -367,6 +376,47 @@ export class Vehicle {
     if (this.propMesh) this.propMesh.rotation.z = this.prop;
     // polvo de la pista al rodar
     if (this.onGround && s > 4) { this.fxAcc += dt * s * 0.9; const fx = this.sys.game.fx; while (this.fxAcc > 1 && fx) { this.fxAcc -= 1; fx.dustPuff(this.pos.x - sy * 2, g2 + 0.2, this.pos.z - cy * 2, 0.8); } }
+  }
+
+  /* ---------------- NAVE ESPACIAL (NAVE_SPACE.glb, Apocalia) ----------------
+     Vuela en cualquier momento (sin velocidad de despegue): W / S adelante y atrás · A / D giran · Espacio sube · Mayús baja.
+     Choca con edificios, rocas y muros a su altura (collide) y no atraviesa el terreno ni los tejados: el suelo bajo la
+     nave es el máximo de tres apoyos (proa, centro y popa). Sin piloto desciende y queda posada. */
+  updateShip(dt, inp, driving) {
+    const T = this.T;
+    const gas = driving ? inp.y : 0, st = driving ? inp.x : 0, up = driving && inp.jump, down = driving && inp.sprint;
+    let s = this.vf || 0;
+    const tgt = gas > 0.1 ? gas * T.maxF : gas < -0.1 ? gas * T.maxR : 0;
+    const a = (Math.abs(tgt) > Math.abs(s) && tgt * s >= 0) ? T.accel : T.brake * 0.6;
+    s += clamp(tgt - s, -a * dt, a * dt);
+    const sp = Math.min(1, Math.abs(s) / 6);
+    const yawT = -st * T.steer * (0.5 + 0.5 * sp) * (s < -0.3 ? -1 : 1);
+    this.yawVel = damp(this.yawVel || 0, yawT, 3, dt); this.yaw += this.yawVel * dt;
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), ox = this.pos.x, oz = this.pos.z;
+    this.vx = sy * s; this.vz = cy * s;
+    this.pos.x += this.vx * dt; this.pos.z += this.vz * dt;
+    this.collide(ox, oz, this.pos.y, this.H);
+    s = this.vf = clamp(this.vx * sy + this.vz * cy, -T.maxR, T.maxF);
+    // suelo bajo la nave: proa, centro y popa (tejados incluidos si va por encima)
+    const hl = this.L * 0.4, ref = this.pos.y;
+    const g = Math.max(-1, this.groundY(this.pos.x, this.pos.z, ref), this.groundY(this.pos.x + sy * hl, this.pos.z + cy * hl, ref), this.groundY(this.pos.x - sy * hl, this.pos.z - cy * hl, ref));
+    const alt = this.pos.y - g;
+    const vyT = driving ? ((up ? 1 : 0) - (down ? 1 : 0)) * T.climb : (alt > 0.15 ? -4 : 0);
+    this.vy = damp(this.vy, vyT, 3, dt);
+    this.pos.y += this.vy * dt;
+    if (this.pos.y > g + T.ceil) { this.pos.y = g + T.ceil; this.vy = Math.min(this.vy, 0); }
+    if (this.pos.y <= g) {
+      if (this.vy < -5) this.sys.landFx(this, -this.vy * 0.4);
+      this.pos.y = g; this.vy = Math.max(0, this.vy);
+    }
+    this.onGround = this.pos.y - g < 0.12;
+    if (this.onGround && !driving) { this.vf = 0; }
+    const tp = -clamp(this.vy / T.climb, -1, 1) * 0.22 + clamp(s / T.maxF, -0.3, 1) * 0.1;
+    const tr = this.onGround ? 0 : clamp(-this.yawVel * 0.55, -0.6, 0.6);
+    this.pitch = damp(this.pitch, this.onGround ? 0 : tp, 3.5, dt); this.roll = damp(this.roll, tr, 3.5, dt);
+    this.air = !this.onGround;
+    // polvo del propulsor al volar bajo
+    if (this.pos.y - g < 4) { this.fxAcc += dt * (2 + Math.abs(s) * 0.4); const fx = this.sys.game.fx; while (this.fxAcc > 1 && fx) { this.fxAcc -= 1; fx.dustPuff(this.pos.x, g + 0.2, this.pos.z, 0.9); } }
   }
 
   /* ---------------- LANCHA ---------------- */
@@ -520,14 +570,14 @@ export class Vehicle {
     const upright = Math.abs(this.roll) < 1.0 && Math.abs(this.pitch) < 1.0;
     this.flipT = upright ? 0 : this.flipT + dt;
     if (this.flipT > 2) { this.recover(); return; }
-    if (this.T.kind === 'plane') { this.stuckT = 0; return; }
+    if (this.T.kind === 'plane' || this.T.kind === 'ship') { this.stuckT = 0; return; }
     if (this.type === 'boat' && this.depthAt(this.pos.x, this.pos.z) < this.T.minDepth * 0.6) { this.stuckT += dt; if (this.stuckT > 1.5) this.recover(); }
     else this.stuckT = 0;
   }
   recover() {
     const T = this.T, W = this.sys.world;
     this.vx = this.vz = this.vf = this.yawVel = 0; this.flipT = 0; this.stuckT = 0;
-    if (this.T.kind === 'plane') { this.thr = 0; this.vy = 0; this.pitch = 0; this.roll = 0; this.pos.y = this.groundY(this.pos.x, this.pos.z) + 0.1; return; }
+    if (this.T.kind === 'plane' || this.T.kind === 'ship') { this.thr = 0; this.vy = 0; this.pitch = 0; this.roll = 0; this.pos.y = this.groundY(this.pos.x, this.pos.z) + 0.1; return; }
     if (this.type === 'boat') {
       // al agua navegable más cercana
       let best = null;
@@ -609,7 +659,12 @@ export class Vehicles {
   setup() {
     this.dispose();
     const sc = this.world.sc, defs = (sc && sc.vehicles) || [];
-    for (const d of defs) { const v = new Vehicle(this, d.type, d.x, d.z, d.ry); v.home = { x: d.x, z: d.z, ry: d.ry }; this.list.push(v); }
+    this.nDefs = 0; this.sync();
+  }
+  // vehículos que el escenario añade después de montarse (los modelos 3D llegan por carga diferida: nuevos3d.js)
+  sync() {
+    const sc = this.world.sc, defs = (sc && sc.vehicles) || [];
+    for (; this.nDefs < defs.length; this.nDefs++) { const d = defs[this.nDefs]; const v = new Vehicle(this, d.type, d.x, d.z, d.ry); v.home = { x: d.x, z: d.z, ry: d.ry }; this.list.push(v); }
   }
   dispose() {
     if (this.driving) this.exit(true);
@@ -630,7 +685,7 @@ export class Vehicles {
   prompt(KEY) {
     if (this.driving) {
       const v = this.driving;
-      return `${KEY('E', v.T.icon)} Bajar · W/S acelerar y frenar · A/D girar${v.T.kind === 'car' ? ' · Espacio freno de mano' : v.T.kind === 'plane' ? ' · Espacio subir · Mayús bajar' : ''}`;
+      return `${KEY('E', v.T.icon)} Bajar · W/S acelerar y frenar · A/D girar${v.T.kind === 'car' ? ' · Espacio freno de mano' : (v.T.kind === 'plane' || v.T.kind === 'ship') ? ' · Espacio subir · Mayús bajar' : ''}`;
     }
     const v = this.nearest();
     return v ? `${KEY('E', v.T.icon)} PULSA E PARA CONDUCIR · ${v.T.label}` : null;
@@ -657,6 +712,7 @@ export class Vehicles {
     ch.distTarget = v.T.cam.dist; ch.aim = v.T.cam.aim; ch.vehicle = v; ch.manualT = 2;
     ch.yaw = v.yaw + Math.PI;
     this.riderModel = null;
+    if (v.T.hideRider && p.model && p.model.root) p.model.root.visible = false;   // piloto dentro de la cabina
     g.fx && g.fx.dustPuff(v.pos.x, v.pos.y + 0.6, v.pos.z, 1);
   }
   // baja junto al vehículo en un sitio libre y seguro (en el agua, a tierra o a un muelle cercano si lo hay)
@@ -665,12 +721,13 @@ export class Vehicles {
     if (!v) return;
     const spot = this.exitSpot(v) || (force ? { x: v.pos.x, z: v.pos.z, y: terrainH(v.pos.x, v.pos.z) } : null);
     if (v.T.kind === 'plane' && !force && (v.pos.y - terrainH(v.pos.x, v.pos.z) > 1.5 || v.vf > 6)) { g.floatAt && g.floatAt(p.pos, 2.2, 'Aterriza y frena para bajar', 'small'); return; }
+    if (v.T.kind === 'ship' && !force && v.pos.y - Math.max(terrainH(v.pos.x, v.pos.z), v.groundY(v.pos.x, v.pos.z, v.pos.y)) > 2.2) { g.floatAt && g.floatAt(p.pos, 2.2, 'Aterriza para bajar', 'small'); return; }
     if (!spot) { g.floatAt && g.floatAt(p.pos, 2.2, 'No hay sitio para bajar aquí', 'small'); return; }
     this.driving = null;
     p.driving = null; p.scripted = false;
     p.pos.set(spot.x, spot.y + 0.05, spot.z); p.vy = 0; p.grounded = false; p.support = null; p.vx = p.vz = 0;
     p.facing = v.yaw;
-    if (p.model) { p.model.root.rotation.x = 0; p.model.root.rotation.z = 0; }
+    if (p.model) { p.model.root.rotation.x = 0; p.model.root.rotation.z = 0; if (v.T.hideRider) p.model.root.visible = true; }
     ch.vehicle = null;
     if (this.camWas) { ch.distTarget = this.camWas.dist; ch.aim = this.camWas.aim; this.camWas = null; }
     v.vx *= 0.3; v.vz *= 0.3;
@@ -703,6 +760,7 @@ export class Vehicles {
   recoverDriving() { if (!this.driving) return false; this.driving.recover(); return true; }
 
   update(dt, inp) {
+    this.sync();
     if (!this.list.length) return;
     const g = this.game, p = g.player;
     // en la arena del jefe o fuera del juego: nadie conduce y los vehículos se ocultan

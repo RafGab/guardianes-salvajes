@@ -329,6 +329,7 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
 
   K.tree = (kind, x, z, s = 1) => {
     if (portalFront(x, z)) return; // delante del portal de rescate: sin árboles que tapen
+    if (K.noTree && K.noTree(x, z)) return; // zona reservada por el escenario (p. ej. la pista de la avioneta)
     // un escenario puede sustituir ciertos árboles por modelos 3D (nuevos3d.js); se consumen los mismos números aleatorios
     if (K.treeOverride && K.treeOverride(kind, x, z, s)) { rng.range(0, TAU); rng.range(0.85, 1.12); return; }
     if (!treeList[kind]) treeList[kind] = [];
