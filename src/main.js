@@ -44,6 +44,16 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
 renderer.shadowMap.enabled = !IS_TOUCH;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // sombras suaves
+// Gráficas integradas de escritorio (Intel UHD / Iris / Arc integrada): arrancan en calidad media si el jugador no eligió otra
+let pixelScale = 1; // escala extra de resolución (la baja la calidad automática si aun en media va lento)
+if (!IS_TOUCH && quality === 'high') {
+  try {
+    let saved = null; try { saved = localStorage.getItem('gs_quality'); } catch (e) { /* ok */ }
+    const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    if (!saved && /Intel/i.test(gpu) && !/Arc\(TM\) A\d/i.test(gpu)) { quality = 'low'; pixelScale = 0.85; }
+  } catch (e) { /* sin información de la gráfica */ }
+}
 stage.appendChild(renderer.domElement);
 // El móvil puede quitarle los gráficos a la página (poca memoria, cambiar de app) y devolvérselos después: hay que
 // reponer texturas, reflejos y minimapa, porque si no los personajes quedan negros. Si no se pueden recuperar, se recarga.
@@ -76,7 +86,7 @@ const GradeShader = {
 };
 
 function pixelRatio() {
-  return quality === 'high' ? Math.min(window.devicePixelRatio || 1, 1.75) : IS_TOUCH ? Math.min(window.devicePixelRatio || 1, 1.25) : 1;
+  return (quality === 'high' ? Math.min(window.devicePixelRatio || 1, 1.75) : IS_TOUCH ? Math.min(window.devicePixelRatio || 1, 1.25) : 1) * pixelScale;
 }
 const URLQ = new URLSearchParams(location.search);
 function buildComposer(w, h) {
@@ -572,16 +582,25 @@ function buildEnvironment() {
 }
 
 // mide el tiempo medio por fotograma mientras se juega; una sola vez por sesión
-let aqT = 0, aqSum = 0, aqN = 0, aqDone = false;
+let aqT = 0, aqSum = 0, aqN = 0, aqDone = false, aq2Done = IS_TOUCH;
 function autoQuality(dt) {
-  if (aqDone || quality !== 'high' || game.state !== 'playing' || document.hidden) { aqT = aqSum = aqN = 0; return; }
+  if ((aqDone && aq2Done) || (!aqDone && quality !== 'high' && (aqDone = true)) || game.state !== 'playing' || document.hidden) { aqT = aqSum = aqN = 0; return; }
   aqT += dt; aqSum += dt; aqN++;
   if (aqT < 4) return;
   const avg = aqSum / aqN;
   aqT = aqSum = aqN = 0;
+  if (aqDone && !aq2Done) {
+    // segunda red: aun en calidad media va por debajo de ~32 fps → menos resolución y sin sombras del sol
+    if (avg > 1 / 32) {
+      aq2Done = true; pixelScale = 0.7; world.sun.castShadow = false; curW = 0;
+      ui.banner('find', '⚙️ Modo ligero', 'Tu equipo iba justo: se bajó la resolución y se quitaron las sombras para ganar fluidez');
+    }
+    return;
+  }
   if (avg > 1 / 40) {
     aqDone = true;
     setQuality('low');
+    if (!IS_TOUCH) aqT = aqSum = aqN = 0;
     ui.banner('find', '⚙️ Calidad Media', 'El juego iba lento: se ha bajado la calidad para que vaya fluido (puedes cambiarla en el menú)');
   }
 }
