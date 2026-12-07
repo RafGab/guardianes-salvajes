@@ -16,7 +16,7 @@ export class Input {
     this.padPrev = [];
     this.pad = { x: 0, y: 0, lx: 0, ly: 0, sprint: false, jump: false };
     this.canLock = !IS_TOUCH;
-    this.touch = { x: 0, y: 0, run: false, sprint: false, jumpHeld: false, lookX: 0, lookY: 0 };
+    this.touch = { x: 0, y: 0, run: false, sprint: false, jumpHeld: false, downHeld: false, leftHeld: false, rightHeld: false, lookX: 0, lookY: 0 };
     this.attach();
     if (IS_TOUCH) this.attachTouch();
   }
@@ -167,10 +167,18 @@ export class Input {
         else if (act === 'interact') this.emit('interact');
         else if (act === 'sprint') { this.touch.sprint = !this.touch.sprint; b.classList.toggle('on', this.touch.sprint); }
         else if (act === 'pause') this.emit('pause');
+        // botones de vehículo (se mantienen pulsados)
+        else if (act === 'vup') this.touch.jumpHeld = true;
+        else if (act === 'vdown') this.touch.downHeld = true;
+        else if (act === 'vleft') this.touch.leftHeld = true;
+        else if (act === 'vright') this.touch.rightHeld = true;
       });
       const up = () => {
         b.classList.remove('down');
-        if (act === 'jump') this.touch.jumpHeld = false;
+        if (act === 'jump' || act === 'vup') this.touch.jumpHeld = false;
+        if (act === 'vdown') this.touch.downHeld = false;
+        if (act === 'vleft') this.touch.leftHeld = false;
+        if (act === 'vright') this.touch.rightHeld = false;
       };
       b.addEventListener('pointerup', up);
       b.addEventListener('pointercancel', up);
@@ -257,6 +265,9 @@ export class Input {
       y: Math.max(-1, Math.min(1, y)),
       sprint: k.has('ShiftLeft') || k.has('ShiftRight') || this.pad.sprint || this.touch.sprint || this.touch.run,
       jump,
+      // solo para vehículos: bajar altura (nunca por empujar la palanca a fondo) y desplazamiento lateral
+      down: k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyV') || this.pad.sprint || this.touch.downHeld,
+      strafe: (k.has('KeyF') || this.touch.rightHeld ? 1 : 0) - (k.has('KeyQ') || this.touch.leftHeld ? 1 : 0),
       jumpPressed: this.jumpPressed,
       downPressed: !!this.downPressed,
       landPressed: !!this.landPressed,

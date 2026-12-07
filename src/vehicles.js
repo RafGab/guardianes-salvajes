@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { terrainH } from './terrain.js';
 import { propModel } from './props.js';
 import { clamp, damp, dampAngle } from './utils.js';
+import { IS_TOUCH } from './platform.js';
 
 /* ======================================================================
    VEHÍCULOS CONDUCIBLES (mecánica adicional: no sustituye a nada del juego)
@@ -12,7 +13,9 @@ import { clamp, damp, dampAngle } from './utils.js';
    · Los vehículos se quedan donde los deja el jugador durante toda la partida; cualquier héroe del equipo puede
      usarlos (al cambiar de héroe conduciendo, el nuevo ocupa el asiento) y solo hay un conductor a la vez.
    · Controles: W acelera · S frena / marcha atrás · A / D giran · Espacio freno de mano (coche) · R recupera el vehículo
-     si ha volcado o se ha atascado.
+     si ha volcado o se ha atascado. En el aire: Espacio sube · Mayús o V baja · Q / F desplazan la nave de lado.
+   · ESCUDO DE APARCAMIENTO: sin piloto, cada vehículo queda anclado donde está dentro de un campo de fuerza translúcido
+     que hace rebotar rocas y escombros (hazards*.js preguntan con shieldHit). Se apaga al subir y vuelve al bajar.
    · COCHE: cuatro puntos de apoyo (ruedas) siguen el terreno; la carrocería tiene suspensión (muelle amortiguado),
      cabeceo al acelerar y frenar, balanceo en las curvas, saltos en las crestas de las dunas, tracción con deriva en la
      arena y polvo en las ruedas traseras. Choca con casas, rocas, palmeras y muros (sólidos del mundo) sin atravesarlos.
@@ -25,6 +28,15 @@ import { clamp, damp, dampAngle } from './utils.js';
 const UP = new THREE.Vector3(0, 1, 0);
 const tmpV = new THREE.Vector3(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ');
 const MAP = 118;
+
+// campo de fuerza de los vehículos aparcados: borde brillante (fresnel), bandas que suben y destello al recibir un golpe
+const SHIELD_GEO = new THREE.SphereGeometry(1, 28, 18);
+const shieldMaterial = () => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { uTime: { value: 0 }, uA: { value: 0 }, uHit: { value: 0 } },
+  vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vP = position; vN = normalize(normalMatrix * (normal / vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)))); vec4 mv = modelViewMatrix * vec4(position,1.0); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
+  fragmentShader: 'uniform float uTime; uniform float uA; uniform float uHit; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); float band = smoothstep(0.93, 1.0, sin(vP.y * 14.0 - uTime * 2.2)); float hex = smoothstep(0.9, 1.0, max(sin(atan(vP.z, vP.x) * 16.0), sin(vP.y * 18.0))); float a = uA * (0.05 + 0.5 * f + 0.14 * band + 0.05 * hex + 0.35 * uHit); vec3 col = mix(vec3(0.25, 0.75, 1.0), vec3(0.85, 0.97, 1.0), f + uHit); gl_FragColor = vec4(col, a); }',
+});
 
 // misma ondulación que el sombreador del agua (env.js, vertexShader): la lancha acompaña lo que se ve
 export function waveAt(x, z, t, amp = 1) {
@@ -86,11 +98,11 @@ const TYPES = {
   },
   ship: {
     kind: 'ship', aligned: true, roll: Math.PI / 2, yawFix: -Math.PI / 2,
-    label: 'nave espacial', icon: '🛸', model: 'nave_space', len: 11, hideRider: true,
-    maxF: 34, maxR: 12, accel: 14, brake: 20, steer: 1.15, climb: 12, ceil: 80,
+    label: 'nave espacial', icon: '🛸', model: 'nave_space', len: 7, hideRider: true,
+    maxF: 34, maxR: 12, accel: 14, brake: 20, steer: 1.15, climb: 12, ceil: 80, strafe: 11,
     seat: [0, 0.5, 0],
     recline: 0, pose: { thigh: -1.35, shin: 1.3, spread: 0.15, arm: -0.9, fore: -0.5 },
-    cam: { dist: 24, pitch: 0.3, aim: 2.2 },
+    cam: { dist: 16, pitch: 0.3, aim: 1.8 },
   },
   boat: {
     kind: 'boat',
@@ -112,11 +124,51 @@ export class Vehicle {
     this.susp = 0; this.suspV = 0; this.lastAccel = 0; this.flipT = 0; this.stuckT = 0; this.fxAcc = 0;
     this.group = new THREE.Group(); this.group.name = 'vehiculo_' + type;
     this.group.rotation.order = 'YXZ';
-    this.ready = false;
+    this.ready = false; this.guard = true; this.shieldK = 1; this.hitK = 0;
     this.tryModel();
     sys.scene.add(this.group);
     if (type === 'boat') this.makeWake();
     this.makeBeacon();
+    this.shield = new THREE.Mesh(SHIELD_GEO, shieldMaterial());
+    this.shield.renderOrder = 5; this.shield.visible = false; this.shield.name = 'escudo_vehiculo';
+    sys.scene.add(this.shield);
+  }
+  // semiejes y centro del campo de fuerza
+  shieldSize() { return { rx: this.W * 0.5 + 0.75, ry: this.H * 0.8 + 0.7, rz: this.L * 0.5 + 0.75, cy: this.pos.y + this.H * 0.45 }; }
+  // ¿toca el punto (x, y, z), con radio r, el campo de fuerza?
+  shieldContains(x, y, z, r = 0) {
+    if (!this.ready || !this.guard) return false;
+    const { rx, ry, rz, cy } = this.shieldSize(), dx = x - this.pos.x, dz = z - this.pos.z;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lz = dx * s + dz * c, lx = dx * c - dz * s;
+    return (lx / (rx + r)) ** 2 + ((y - cy) / (ry + r)) ** 2 + (lz / (rz + r)) ** 2 <= 1;
+  }
+  updateShield(dt, t) {
+    this.shieldK = damp(this.shieldK, this.guard ? 1 : 0, 9, dt);
+    this.hitK = Math.max(0, this.hitK - dt * 2.5);
+    const m = this.shield;
+    m.visible = this.ready && this.shieldK > 0.02;
+    if (!m.visible) return;
+    const { rx, ry, rz, cy } = this.shieldSize(), k = 0.7 + 0.3 * this.shieldK + this.hitK * 0.04;
+    m.position.set(this.pos.x, cy, this.pos.z); m.rotation.y = this.yaw; m.scale.set(rx * k, ry * k, rz * k);
+    const u = m.material.uniforms; u.uTime.value = t; u.uA.value = this.shieldK; u.uHit.value = this.hitK;
+  }
+  // aparcado y casi parado: se ancla (ni la pendiente, ni los choques ni la corriente lo mueven)
+  canAnchor() {
+    const slow = Math.hypot(this.vx, this.vz) < 1.2;
+    if (this.T.kind === 'car') return slow && !this.air;
+    if (this.T.kind === 'boat') return slow;
+    return slow && this.pos.y - this.groundY(this.pos.x, this.pos.z, this.pos.y) < 0.2;
+  }
+  anchor(dt) {
+    this.vx = this.vz = this.vf = this.vy = this.yawVel = this.steerS = this.thr = 0;
+    this.susp = damp(this.susp, 0, 6, dt); this.suspV = 0;
+    if (this.type !== 'boat') { this.air = false; this.onGround = true; return; }
+    const W = this.sys.world, t = W.time || 0, amp = this.sys.amp();      // la lancha fondeada se mece sin desplazarse
+    const surf = W.waterY + waveAt(this.pos.x, this.pos.z, t, amp);
+    this.pos.y = damp(this.pos.y, surf - this.T.draft, 5, dt);
+    this.pitch = damp(this.pitch, Math.sin(t * 1.3 + this.pos.x * 0.1) * 0.02, 3, dt);
+    this.roll = damp(this.roll, Math.sin(t * 1.1 + this.pos.z * 0.1) * 0.025, 3, dt);
+    this.updateWake(dt, surf, Math.sin(this.yaw), Math.cos(this.yaw));
   }
   // icono flotante sobre el vehículo aparcado: se ve de lejos y a través de muelles, casas o rocas
   makeBeacon() {
@@ -167,7 +219,8 @@ export class Vehicle {
     this.body = new THREE.Group(); this.body.add(inner);
     this.group.add(this.body);
     this.seatLocal = new THREE.Vector3(T.seat[0] * this.W, T.seat[1] * this.H, T.seat[2] * this.L);
-    this.R = this.W * 0.5;
+    // en los aparatos que vuelan el radio de choque es el del fuselaje, no el de las alas: no se enganchan con todo
+    this.R = T.kind === 'plane' || T.kind === 'ship' ? Math.min(this.W * 0.5, this.L * 0.24) : this.W * 0.5;
     this.ready = true;
     this.settle(true);
   }
@@ -236,7 +289,9 @@ export class Vehicle {
 
   update(dt, inp, driving) {
     if (!this.ready) { this.tryModel(); if (!this.ready) return; }
-    if (this.T.kind === 'car') this.updateCar(dt, inp, driving); else if (this.T.kind === 'plane') this.updatePlane(dt, inp, driving); else if (this.T.kind === 'ship') this.updateShip(dt, inp, driving); else this.updateBoat(dt, inp, driving);
+    this.guard = !driving;
+    if (!driving && this.canAnchor()) this.anchor(dt);
+    else if (this.T.kind === 'car') this.updateCar(dt, inp, driving); else if (this.T.kind === 'plane') this.updatePlane(dt, inp, driving); else if (this.T.kind === 'ship') this.updateShip(dt, inp, driving); else this.updateBoat(dt, inp, driving);
     if (this.wheels) this.updateWheels(dt, driving, inp);
     this.applyTransform(dt);
   }
@@ -329,19 +384,21 @@ export class Vehicle {
      velocidad de despegue; sin velocidad no se sostiene (pierde altura) y al descender toca el suelo y rueda. */
   updatePlane(dt, inp, driving) {
     const T = this.T;
-    const gas = driving ? inp.y : 0, st = driving ? inp.x : 0, up = driving && inp.jump, down = driving && inp.sprint;
+    const gas = driving ? inp.y : 0, st = driving ? inp.x : 0, up = driving && inp.jump, down = driving && inp.down;
     this.thr = clamp((this.thr || 0) + gas * dt * 0.55, 0, 1);
     if (!driving) this.thr = Math.max(0, this.thr - dt * 0.5);
     const g = this.groundY(this.pos.x, this.pos.z, this.pos.y), alt = this.pos.y - g;
     this.onGround = alt < 0.12 && !(this.vy > 1);
     let s = this.vf || 0;
     const target = this.thr * T.maxF;
-    s += (target > s ? T.accel : -T.accel * 0.8) * Math.min(1, Math.abs(target - s) / 4 + 0.15) * Math.sign(target - s) * dt;
+    s += (target > s ? T.accel : T.accel * 0.8) * Math.min(1, Math.abs(target - s) / 4 + 0.15) * Math.sign(target - s) * dt;
     if (this.onGround && gas < -0.1 && this.thr < 0.05) s -= Math.sign(s) * Math.min(Math.abs(s), T.brake * dt);   // freno en tierra
     if (this.onGround) s -= Math.sign(s) * Math.min(Math.abs(s), 1.4 * dt);
-    s = Math.max(0, s);
+    // marcha atrás lenta para maniobrar: en tierra, parada y manteniendo S
+    if (this.onGround && gas < -0.5 && this.thr < 0.05 && s < 0.4) s = Math.max(-4, Math.min(s, 0) - 4 * dt);
+    else if (s < 0) s = Math.min(0, s + 6 * dt);
     // dirección: en tierra solo con velocidad; en el aire alabea y vira
-    const auth = clamp(s / 10, 0, 1);
+    const auth = clamp(Math.abs(s) / (this.onGround ? 5 : 10), 0, 1);
     const yawRate = -st * T.steer * auth * (this.onGround ? 0.8 : 1.25);
     this.yaw += yawRate * dt; this.yawRateV = yawRate;
     // vertical: la sustentación depende de la velocidad
@@ -357,7 +414,7 @@ export class Vehicle {
     this.vx = sy * s; this.vz = cy * s;
     this.pos.x += this.vx * dt; this.pos.z += this.vz * dt;
     this.collide(ox, oz, this.pos.y, 2.0);
-    s = this.vf = Math.max(0, Math.min(s, this.vx * sy + this.vz * cy));
+    s = this.vf = s < 0 ? s : Math.max(0, Math.min(s, this.vx * sy + this.vz * cy));
     this.pos.y += this.vy * dt;
     const g2 = this.groundY(this.pos.x, this.pos.z, this.pos.y);
     if (this.pos.y > g2 + T.ceil) { this.pos.y = g2 + T.ceil; this.vy = Math.min(this.vy, 0); }
@@ -384,7 +441,7 @@ export class Vehicle {
      nave es el máximo de tres apoyos (proa, centro y popa). Sin piloto desciende y queda posada. */
   updateShip(dt, inp, driving) {
     const T = this.T;
-    const gas = driving ? inp.y : 0, st = driving ? inp.x : 0, up = driving && inp.jump, down = driving && inp.sprint;
+    const gas = driving ? inp.y : 0, st = driving ? inp.x : 0, up = driving && inp.jump, down = driving && inp.down;
     let s = this.vf || 0;
     const tgt = gas > 0.1 ? gas * T.maxF : gas < -0.1 ? gas * T.maxR : 0;
     const a = (Math.abs(tgt) > Math.abs(s) && tgt * s >= 0) ? T.accel : T.brake * 0.6;
@@ -393,7 +450,9 @@ export class Vehicle {
     const yawT = -st * T.steer * (0.5 + 0.5 * sp) * (s < -0.3 ? -1 : 1);
     this.yawVel = damp(this.yawVel || 0, yawT, 3, dt); this.yaw += this.yawVel * dt;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), ox = this.pos.x, oz = this.pos.z;
-    this.vx = sy * s; this.vz = cy * s;
+    // desplazamiento lateral (Q / F o los botones ◀ ▶): +1 = a la derecha de la nave
+    this.slide = damp(this.slide || 0, (driving ? inp.strafe || 0 : 0) * T.strafe, 4, dt);
+    this.vx = sy * s - cy * this.slide; this.vz = cy * s + sy * this.slide;
     this.pos.x += this.vx * dt; this.pos.z += this.vz * dt;
     this.collide(ox, oz, this.pos.y, this.H);
     s = this.vf = clamp(this.vx * sy + this.vz * cy, -T.maxR, T.maxF);
@@ -618,6 +677,7 @@ export class Vehicle {
 
   dispose() {
     this.sys.scene.remove(this.group);
+    if (this.shield) { this.sys.scene.remove(this.shield); this.shield.material.dispose(); }
     if (this.beacon) { this.sys.scene.remove(this.beacon); this.beacon.material.map.dispose(); this.beacon.material.dispose(); }
     if (this.wake) { this.sys.scene.remove(this.wake); this.wake.geometry.dispose(); this.wake.material.dispose(); }
   }
@@ -671,6 +731,14 @@ export class Vehicles {
     for (const v of this.list) v.dispose();
     this.list = [];
   }
+  // algo que cae o rueda (punto y radio): si choca con el campo de un vehículo aparcado, destello y true
+  shieldHit(x, y, z, r = 0) {
+    for (const v of this.list) if (v.shieldContains(x, y, z, r)) {
+      if (v.hitK < 0.5) this.game.fx && this.game.fx.dustPuff(x, y, z, 1);
+      v.hitK = 1; return true;
+    }
+    return false;
+  }
   nearest() {
     const p = this.game.player.pos;
     let best = null, bd = 1e9;
@@ -685,10 +753,10 @@ export class Vehicles {
   prompt(KEY) {
     if (this.driving) {
       const v = this.driving;
-      return `${KEY('E', v.T.icon)} Bajar · W/S acelerar y frenar · A/D girar${v.T.kind === 'car' ? ' · Espacio freno de mano' : (v.T.kind === 'plane' || v.T.kind === 'ship') ? ' · Espacio subir · Mayús bajar' : ''}`;
+      return IS_TOUCH ? null : `${KEY('E', v.T.icon)} Bajar · W/S acelerar y frenar · A/D girar${v.T.kind === 'car' ? ' · Espacio freno de mano' : v.T.kind === 'plane' ? ' · Espacio subir · Mayús bajar' : v.T.kind === 'ship' ? ' · Espacio subir · Mayús bajar · Q/F de lado' : ''}`;
     }
     const v = this.nearest();
-    return v ? `${KEY('E', v.T.icon)} PULSA E PARA CONDUCIR · ${v.T.label}` : null;
+    return v && !IS_TOUCH ? `${KEY('E', v.T.icon)} PULSA E PARA CONDUCIR · ${v.T.label}` : null; // en táctil: botón propio
   }
   // E: subir o bajar (true si la tecla era para un vehículo)
   interact() {
@@ -769,8 +837,9 @@ export class Vehicles {
     const t = performance.now() / 1000;
     for (const v of this.list) {
       v.group.visible = !hide; if (v.wake) v.wake.visible = !hide;
-      if (hide) { if (v.beacon) v.beacon.visible = false; continue; }
+      if (hide) { if (v.beacon) v.beacon.visible = false; v.shield.visible = false; continue; }
       v.update(dt, inp, v === this.driving);
+      v.updateShield(dt, t);
       v.updateBeacon(v === this.driving, t, g.camera);
     }
     if (this.driving) this.seatRider(dt);

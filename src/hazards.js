@@ -345,6 +345,7 @@ class QuakeHazard {
       const x = cx + rnd(-3, 3), z = cz + rnd(-2, 2);
       const m = new THREE.Mesh(this.box, k % 2 ? this.rockMat : this.rockMat2);
       const gy = terrainH(x, z);
+      if (this.ctx.game.vehicles.shieldHit(x, gy + 1, z, Math.max(w, d) * 0.7)) continue; // no cae sobre un vehículo aparcado
       m.scale.set(w, h, d);
       m.position.set(x, gy + h / 2 - 0.1, z);
       m.rotation.y = rnd(0, 0.5);
@@ -450,6 +451,11 @@ class QuakeHazard {
             audio.noiseBurst(0.3, 300, 0.4, 'lowpass');
             ctx.game.hurtHero(HEALTH.debris, { from: { x: d.x, z: d.z }, label: '💥 ¡Escombro!', sub: 'Aléjate de los objetos que caen · usa un escudo' });
           }
+        }
+        // rebota en el campo de fuerza de un vehículo aparcado y se deshace
+        if (ctx.game.vehicles.shieldHit(d.x, d.y, d.z, d.size * 0.6)) {
+          for (let q = 0; q < 6; q++) fx.rock(d.x, d.y, d.z);
+          this.removeDebris(d); this.debris.splice(i, 1); continue;
         }
         const gy = Math.max(terrainH(d.x, d.z), this.supportAt(d.x, d.z, d.y));
         if (d.y - d.size * 0.4 <= gy) {

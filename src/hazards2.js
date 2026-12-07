@@ -96,6 +96,7 @@ export class HurricaneHazard {
       d.mesh.position.z += d.vz * dt;
       d.mesh.position.y += (d.vy + Math.sin(d.life * 3) * 1.5) * dt;
       d.mesh.rotation.x += d.spin * dt; d.mesh.rotation.z += d.spin * 0.7 * dt;
+      if (ctx.game.vehicles.shieldHit(d.mesh.position.x, d.mesh.position.y, d.mesh.position.z, 0.5)) { this.group.remove(d.mesh); this.debris.splice(i, 1); continue; }
       const dx = d.mesh.position.x - player.pos.x, dz = d.mesh.position.z - player.pos.z, dy = d.mesh.position.y - (player.pos.y + 1);
       if (dx * dx + dz * dz < 1.3 && Math.abs(dy) < 1.6 && this.hit <= 0 && (protectedNow(ctx) || ctx.game.shielded)) { this.hit = 0.6; ctx.game.shieldBlock(d.mesh.position); }
       if (dx * dx + dz * dz < 1.3 && Math.abs(dy) < 1.6 && this.hit <= 0 && !protectedNow(ctx)) {
@@ -117,7 +118,7 @@ export class HurricaneHazard {
       const sites = ctx.sc.sites;
       if (this.fallT <= 0 && sites.length && !this.inEye) {
         this.fallT = rnd(14, 24) / hz;
-        const cand = sites.filter((si) => Math.hypot(si.x - player.pos.x, si.z - player.pos.z) > 12 && Math.hypot(si.x - player.pos.x, si.z - player.pos.z) < 55 && Math.hypot(si.x - CFG.START.x, si.z - CFG.START.z) > 14 && Math.hypot(si.x - CFG.SAFE.x, si.z - CFG.SAFE.z) > 14);
+        const cand = sites.filter((si) => !ctx.game.vehicles.list.some((v) => Math.hypot(si.x - v.pos.x, si.z - v.pos.z) < 9) && Math.hypot(si.x - player.pos.x, si.z - player.pos.z) > 12 && Math.hypot(si.x - player.pos.x, si.z - player.pos.z) < 55 && Math.hypot(si.x - CFG.START.x, si.z - CFG.START.z) > 14 && Math.hypot(si.x - CFG.SAFE.x, si.z - CFG.SAFE.z) > 14);
         if (cand.length) {
           const si = cand[Math.floor(Math.random() * cand.length)];
           world.addObstacle({ kind: 'trunk', x: si.x, z: si.z, breakBy: 'axe', ry: si.ry || 0, size: 1.1 });

@@ -175,6 +175,7 @@ export class RockslideHazard {
         }
       }
       b.x = x; b.z = z;
+      if (ctx.game.vehicles.shieldHit(x, b.y, z, b.size)) { this.breakRock(b); continue; } // se estrella contra el escudo
       // botes por el terreno irregular
       const gy = terrainH(x, z) + b.size * 0.8;
       if (b.y <= gy + 0.01 && Math.random() < dt * 3 * (b.v / 19)) b.vy = rnd(2, 5);
