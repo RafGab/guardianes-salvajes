@@ -730,6 +730,7 @@ export class Vehicles {
     if (this.driving) this.exit(true);
     for (const v of this.list) v.dispose();
     this.list = [];
+    this.touchKey = null; this.syncTouch();
   }
   // algo que cae o rueda (punto y radio): si choca con el campo de un vehículo aparcado, destello y true
   shieldHit(x, y, z, r = 0) {
@@ -827,8 +828,33 @@ export class Vehicles {
   // R mientras conduce: recuperar el vehículo (volcado, atascado o varado)
   recoverDriving() { if (!this.driving) return false; this.driving.recover(); return true; }
 
+  // BOTONES TÁCTILES: «subir» al acercarse, y mientras se conduce los controles propios de cada vehículo
+  syncTouch() {
+    if (!IS_TOUCH) return;
+    const g = this.game, p = g.player, v = this.driving;
+    const can = g.state === 'playing' && (v || !(p.locked || p.scripted || p.rescueT > 0 || p.fly || (g.arena && g.arena.active)));
+    const near = !can ? null : v || this.nearest();
+    const key = near ? (v ? 'd:' : 'n:') + near.type : '';
+    if (key === this.touchKey) return;
+    this.touchKey = key;
+    const root = document.getElementById('touch'), btn = document.getElementById('veh-btn');
+    if (!root || !btn) return;
+    const kind = v ? v.T.kind : '';
+    root.classList.toggle('driving', !!v);
+    root.classList.toggle('car', kind === 'car');
+    root.classList.toggle('fly', kind === 'plane' || kind === 'ship');
+    root.classList.toggle('strafe', kind === 'ship');
+    btn.classList.toggle('on-screen', !!near);
+    btn.classList.remove('down');
+    if (near) { btn.querySelector('.vi').textContent = near.T.icon; btn.querySelector('.vt').textContent = v ? 'BAJAR' : 'SUBIR · ' + near.T.label.toUpperCase(); }
+    // al cambiar de modo no queda ningún botón «pulsado»
+    const t = g.input && g.input.touch;
+    if (t) { t.jumpHeld = t.downHeld = t.leftHeld = t.rightHeld = false; t.sprint = false; const s = root.querySelector('.t-sprint'); if (s) s.classList.remove('on'); }
+  }
+
   update(dt, inp) {
     this.sync();
+    this.syncTouch();
     if (!this.list.length) return;
     const g = this.game, p = g.player;
     // en la arena del jefe o fuera del juego: nadie conduce y los vehículos se ocultan

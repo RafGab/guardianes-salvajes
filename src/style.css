@@ -1411,3 +1411,27 @@ html.touch .hs-hint { display: none; }
 }
 @media (orientation: portrait) and (max-width: 720px) { .ws-title { font-size: 40px; letter-spacing: 2px; white-space: nowrap; } .ws-kicker::before, .ws-kicker::after { width: 24px; } }
 @media (orientation: portrait) and (max-width: 720px) { .hs-head { display: none; } }
+
+/* ---------------- VEHÍCULOS EN PANTALLA TÁCTIL ---------------- */
+#touch .veh-btn, #touch .veh-ctl { display: none; }
+#touch .veh-btn.on-screen { display: flex; }
+#touch .veh-btn { left: 50%; bottom: 210px; transform: translateX(-50%); width: auto; height: 64px; min-width: 190px; padding: 0 10px; gap: 6px; align-items: center; justify-content: center; border-radius: 999px; font-size: 16px; font-weight: 800; letter-spacing: .5px; white-space: nowrap; background: linear-gradient(180deg, #2fd6ff, #1273d6); border: 3px solid #fff; box-shadow: 0 0 22px rgba(47,214,255,.7), 0 6px 14px rgba(0,0,0,.4); z-index: 3; }
+#touch .veh-btn .vi { font-size: 28px; }
+#touch .veh-btn.down { transform: translateX(-50%) scale(.93); background: #0f5fb0; }
+#touch.driving .veh-btn.on-screen { left: auto; right: max(18px, env(safe-area-inset-right)); bottom: 270px; transform: none; min-width: 0; height: 52px; padding: 0 18px; font-size: 15px; background: linear-gradient(180deg, #ff8a5c, #d63a2f); box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+#touch.driving .veh-btn.down { transform: scale(.93); }
+#touch.driving .t-jump, #touch.driving .t-power, #touch.driving .t-rescue, #touch.driving .t-interact, #touch.driving .t-sprint { display: none; }
+#touch .veh-ctl { width: 76px; height: 76px; font-size: 30px; border-color: #2fd6ff; }
+#touch.driving.fly .v-up, #touch.driving.fly .v-down { display: grid; }
+#touch.driving.strafe .v-left, #touch.driving.strafe .v-right { display: grid; }
+#touch.driving.car .v-brake { display: grid; font-size: 15px; font-weight: 800; }
+.v-up { right: max(20px, env(safe-area-inset-right)); bottom: 120px; }
+.v-down { right: max(20px, env(safe-area-inset-right)); bottom: 28px; }
+.v-left { right: 190px; bottom: 28px; }
+.v-right { right: 106px; bottom: 28px; }
+.v-brake { right: max(22px, env(safe-area-inset-right)); bottom: 34px; }
+body:has(#touch.driving) .weaponchip { display: none; }
+@media (orientation: landscape) and (max-height: 560px) {
+  #touch .veh-btn { bottom: 90px; font-size: 18px; }
+  #touch.driving .veh-btn.on-screen { bottom: 212px; height: 48px; }
+}
