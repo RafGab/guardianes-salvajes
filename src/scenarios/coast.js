@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { M4, unitBox, unitCyl, unitCone, unitIco } from '../kit.js';
 import { decorTormenta } from './tormenta_decor.js';
-import { modelBatch, pieceInfo, centerOf } from './modelos3d.js';
+import { modelBatch, pieceInfo, centerOf, modelBridge } from './modelos3d.js';
 import { clamp } from '../utils.js';
 import { boatGeometry, raftGeometry, crateGeometry, barrelGeometry, logGeometry } from '../bodies.js';
 
@@ -125,10 +125,10 @@ export function build(K, { scene }) {
   // 1b) solares de la CASA DEL PANTANO (CASA DEL PANTANO.glb, la coloca tormenta_decor.js) en la orilla del caño,
   //     reservados antes que las cabañas y los manglares para que tengan sitio
   const swamp = [];
-  for (let i = 0; i < 200 && swamp.length < (mob ? 1 : 2); i++) {
+  for (let i = 0; i < 600 && swamp.length < (mob ? 3 : 5); i++) {
     const x = rr(-36, 56); if (creekK(x) < 0.85) continue;
     const side = rng.chance(0.5) ? 1 : -1, z = creekC(x) + side * rr(11, 13);
-    if (isBlocked(x, z, 9) || nearRoute(x, z, 6) || Math.abs(x - 2) < 12 || swamp.some((q) => Math.hypot(q.x - x, q.z - z) < 40)) continue;
+    if (isBlocked(x, z, 9) || nearRoute(x, z, 6) || Math.abs(x - 2) < 12 || swamp.some((q) => Math.hypot(q.x - x, q.z - z) < 22)) continue;
     let lo = 1e9, hi = -1e9; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) { const y = terrainH(x + a * 5, z + b * 5); lo = Math.min(lo, y); hi = Math.max(hi, y); }
     if (hi - lo > 2.2 || lo < 0.3) continue;
     swamp.push({ x, z, side }); blocked.push({ x, z, hw: 6, hd: 6 });
@@ -217,10 +217,14 @@ export function build(K, { scene }) {
   }
 
   // ---- puentes de tablones sobre el caño y el estuario; muelle del puerto ----
+  const MP = modelBatch();
   for (const bx of [0, -30, 42]) {
     const zc = creekC(bx), dy = Math.max(terrainH(bx, zc - 7), terrainH(bx, zc + 7), 0.4) + 0.15;
+    // PUENTE_MADERA (carpeta MUNDOS) en la pasarela del sendero principal
+    if (bx === 0 && modelBridge(K, MP, { file: 'puente_madera', piece: '*@a', x0: bx, z0: zc - 7, x1: bx, z1: zc + 7, extra: 1.08, name: 'pasarelas' })) continue;
     K.bridge({ x0: bx, z0: zc - 7, x1: bx, z1: zc + 7, width: 4.5, deckY: dy, name: 'pasarelas', color: 0x8a6a48, rail: 0x5a4028 });
   }
+  MP.flush(scene);
   for (const bz of [-30, 30]) K.bridge({ x0: 66, z0: bz, x1: 94, z1: bz, width: 6, deckY: 0.6, name: 'puentes', color: 0x8a6a48, rail: 0x5a4028 });
   K.box(90.5, 0.1, 0, 4, 0.4, 24, 0x8a6a48, { tag: 'dock' });
   for (let z = -10; z <= 10; z += 5) K.cand('street', 90.5, 0.52, z, { zone: 'muelle', type: 'ground' });

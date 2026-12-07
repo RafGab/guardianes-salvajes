@@ -1,6 +1,6 @@
 import { modelBatch, modelHouse, pieceInfo, footprint, placeModel, halfSize } from './modelos3d.js';
 import { slope } from './mundos_decor.js';
-import { CFG, terrainH, setTerrain, smoothstep, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
+import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
 /* ======================================================================
    MUNDO 4 · ROCKSLIDE — avalancha de roca en el valle minero de Pedregal
@@ -35,6 +35,8 @@ function rockslideTerrain(x, z) {
   h += wall * (36 + 10 * n2(x, z, 0.035)) + smoothstep(30, 62, u) * 7 * n2(x, z, 0.14); // paredes con crestas dentadas
   h += smoothstep(-74, -108, z) * 26 + smoothstep(90, 118, z) * 18;                        // cierran el valle
   for (const L of LANES) { const d = pathDist(x, z, L).d; if (d < 5 && u > 12) h -= 2.2 * smoothstep(5, 1.2, d) * smoothstep(12, 24, u); } // canales
+  // explanada del castillo, en la boca de entrada: sin ella la ladera de cierre lo dejaba medio enterrado
+  h = lerp(h, 2.1, smoothstep(24, 18, Math.abs(x - cx(101))) * smoothstep(80, 87, z) * smoothstep(124, 115, z));
   h = refugeHeight(h, x, z);
   h = startFlat(h, x, z, 2);
   return h;
@@ -53,29 +55,8 @@ export function build(K, { scene }) {
   const stone = [0x8a8a90, 0x7a7a82, 0x9a9890, 0x6e6e76, 0x8c8478];
   const roofs = [0x3a3c44, 0x4a4c54, 0x2e3036, 0x5a4a40];
   const grays = [0x6b6c76, 0x5c5d66, 0x7a7b84, 0x4e4f58];
-  // Una pieza de «ELEMENTOS_MUNDO_ROCA.glb» de H metros de alto (escala uniforme), girada ry, con colisión ajustada.
-  // arch: solo los dos pilares son sólidos (se pasa por debajo del arco).
   // arena del jefe (la de makeDescriptor: 16 m antes del refugio, sobre la ruta): ninguna pieza dentro
   const ARd = Math.hypot(T.x - S.x, T.z - S.z) || 1, AR = { x: S.x + ((T.x - S.x) / ARd) * 16, z: S.z + ((T.z - S.z) / ARd) * 16, r: 13 };
-  const elem = (name, H, x, z, ry, { k = 0.9, tag = 'wall', arch = false, solid = true } = {}) => {
-    const info = pieceInfo('elementos_roca', name + '@a');
-    if (!info) return null;
-    if (Math.hypot(x - AR.x, z - AR.z) < AR.r + 3 + H * 0.6) return null;
-    const f = footprint(info, H, ry);
-    let lo = 1e9; for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) lo = Math.min(lo, G(x + a * f.hx, z + b * f.hz));
-    const y = lo - 0.12;
-    M.add('elementos_roca', name + '@a', { x, y, z, h: H, ry });
-    if (!solid) return { x, z, f };
-    if (arch) {
-      const along = Math.abs(Math.cos(ry)) > 0.5, L = along ? f.hx : f.hz, pw = L * 0.24; // pilares en los extremos
-      for (const sgn of [-1, 1]) {
-        const px = along ? x + sgn * (L - pw) : x, pz = along ? z : z + sgn * (L - pw);
-        const ax = along ? pw : f.hx * k, az = along ? f.hz * k : pw;
-        K.solid(px - ax, px + ax, y - 1, y + H, pz - az, pz + az, tag);
-      }
-    } else K.solid(x - f.hx * k, x + f.hx * k, y - 1, y + H * 0.96, z - f.hz * k, z + f.hz * k, tag);
-    return { x, z, f };
-  };
   const nearCand = (x, z, r) => K.cands.some((c) => Math.hypot(c.x - x, c.z - z) < r);
 
   // ---- el pueblo minero en el fondo del valle ----
@@ -135,29 +116,25 @@ export function build(K, { scene }) {
     for (let k = 0; k < 4; k++) K.cand('street', mx + rr(4, 12), G(mx + 6, mz), mz + rr(-3, 6), { zone: 'mina de Pedregal', type: 'ground' });
   }
 
-  // ---- piezas de «ELEMENTOS_MUNDO_ROCA.glb»: SOLO EN LOS EXTREMOS DEL MAPA (las dos bocas del valle) ----
-  // El centro del valle (pueblo, plaza, camino y laderas bajas) queda libre de estas piezas.
-  const edge = (x, z) => z > 84 || z < -76;
-  if (pieceInfo('elementos_roca', 'arco@a')) {
-    const put = (name, H, x, z, ry, o) => (edge(x, z) && free(x, z, 1.4) && !nearCand(x, z, 2.5) ? elem(name, H, x, z, ry, o) : null);
-    // boca norte (detrás del inicio): arco sobre el camino de entrada, pilares con antorcha y muros en ruinas
-    const nz = 94;
-    put('arco', 6.4, cx(nz), nz, 0, { arch: true, k: 0.8 });
-    for (const sd of [-1, 1]) put('pilar_antorcha', 3.1, cx(nz) + sd * 6.2, nz - 3, 0, { k: 0.8 });
-    // boca sur (detrás del refugio): la puerta de runas que señala el refugio, arco, pilares y vetas de cristal
-    const sz = -86;
-    put('arco', 6.4, cx(sz), sz, 0, { arch: true, k: 0.8 });
-    put('puerta_runas', 4.2, cx(sz) + 9, sz + 2, Math.PI / 2, { k: 0.8 });
-    for (const sd of [-1, 1]) put('pilar_antorcha', 3.1, cx(sz) + sd * 6.2, sz + 3, 0, { k: 0.8 });
-    put('muro_cristales', 2.3, cx(sz) - 10, sz + 1, Math.PI / 2);
-    // muros, pilares, vallas y ruinas repartidos por las dos bocas del valle (lejos del camino)
-    const parts = [['muro_largo', 2.6], ['muro_roto', 2.4], ['muro_musgo', 1.9], ['muro_bajo', 1.9], ['muro_corto', 1.9], ['pilar', 2.6], ['valla_madera', 1.7], ['portico_reja', 5.2]];
-    let n = 0;
-    for (let i = 0; i < 160 && n < 12; i++) {
-      const north = i % 2 === 0, z = north ? rr(86, 104) : rr(-100, -78), x = cx(z) + (rng.chance(0.5) ? 1 : -1) * rr(8, 30);
-      if (G(x, z) > 18 || slope(x, z, 2) > 2.4 || pathDist(x, z, road).d < 5) continue;
-      const [nm, H] = parts[n % parts.length];
-      if (put(nm, H, x, z, rr(0, Math.PI), { k: 0.75, tag: nm === 'valla_madera' ? 'fence' : 'wall' })) n++;
+  // ---- parte baja del valle: el CASTILLO DE FANTASÍA DE ROCA cerrando la boca de entrada (detrás del inicio),
+  // flanqueado por ruinas, torres de roca y peñascos a distintas alturas ----
+  {
+    const cz = 101;
+    if (pieceInfo('castillo_roca', '*')) placeModel(K, M, 'castillo_roca', '*', { x: cx(cz), z: cz, h: 15, ry: Math.PI, sink: 0.4, solidK: 0.82, topK: 0.9, tag: 'building' });
+    for (const sd of [-1, 1]) {
+      if (pieceInfo('rock_tower', '*')) placeModel(K, M, 'rock_tower', '*', { x: cx(88) + sd * 19, z: 88, h: 11, ry: sd * 0.7, sink: 0.5, solidK: 0.6, topK: 0.9, tag: 'rock' });
+      if (pieceInfo('stone_ruins', 'ruinas')) placeModel(K, M, 'stone_ruins', 'ruinas', { x: cx(76) + sd * 20, z: 74, h: 6.5, ry: -sd * Math.PI / 2, sink: 0.3, solidK: 0.6, topK: 0.6, tag: 'wall' });
+      if (pieceInfo('rock', 'roca')) for (const [u, z, h] of [[14, 92, 4.2], [24, 80, 3], [29, 96, 5.5]]) placeModel(K, M, 'rock', 'roca', { x: cx(z) + sd * u, z, h, ry: rr(0, 6.28), sink: h * 0.18, solidK: 0.7, topK: 0.85, tag: 'rock' });
+    }
+  }
+  // ---- ROCK_PILE al pie de cada canal, en el fondo del valle (donde caen las rocas), nunca en las laderas ni
+  // dentro del canal o del camino ----
+  if (pieceInfo('rock_pile', '*')) for (let i = 0; i < LANES.length; i++) {
+    const end = LANES[i][LANES[i].length - 1], side = i < 4 ? -1 : 1;
+    for (const [du, dz, h] of [[3.5, 6.5, 2.6], [5.5, -6, 1.8]]) {
+      const z = end[1] + dz, x = cx(z) + side * (7 + du);
+      if (laneD(x, z) < 3.6 || !free(x, z, 1.6) || nearCand(x, z, 2.5) || Math.hypot(x - AR.x, z - AR.z) < AR.r + 3) continue;
+      placeModel(K, M, 'rock_pile', '*', { x, z, h, ry: rr(0, 6.28), sink: 0.25, solidK: 0.6, topK: 0.7, tag: 'rock' });
     }
   }
 

@@ -239,18 +239,35 @@ export function build(K, { scene }) {
       K.cand('roof', L.x - 2, TOWN.y + 4.77, L.z, { zone: 'gasolinera' });
       pine(L.x + 2, TOWN.y + 4.75, L.z); pine(L.x - 3.5, TOWN.y + 4.75, L.z);
     } else if (kind === 'tower') {
-      // depósito de agua con escalera de cajas en espiral (plataforma secreta de piñas arriba)
-      for (const [ox, oz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) K.cyl(L.x + ox, TOWN.y, L.z + oz, 0.22, 9, 0x8a8a8a);
-      K.box(L.x, TOWN.y + 9, L.z, 6, 0.4, 6, 0x6a6a6a, { tag: 'deck' });
-      K.cyl(L.x, TOWN.y + 9.4, L.z, 2.3, 3.6, 0x7ab0d0, { solid: true, tag: 'tank' });
-      K.cone(L.x, TOWN.y + 13, L.z, 2.5, 1.2, 0x5a8aa8);
-      for (let k = 0; k < 7; k++) {
+      // depósito de agua (plataforma secreta de piñas arriba). La escalera es ESCALERAS.glb: sube desde el oeste y su
+      // rellano superior empalma a la misma altura con la plataforma del depósito.
+      const stairs = propModel('escaleras'), D = stairs ? 6.4 : 9.4; // altura de la plataforma sobre el pueblo
+      for (const [ox, oz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) K.cyl(L.x + ox, TOWN.y, L.z + oz, 0.22, D - 0.4, 0x8a8a8a);
+      K.box(L.x, TOWN.y + D - 0.4, L.z, 6, 0.4, 6, 0x6a6a6a, { tag: 'deck' });
+      K.cyl(L.x, TOWN.y + D, L.z, 2.3, 3.6, 0x7ab0d0, { solid: true, tag: 'tank' });
+      K.cone(L.x, TOWN.y + D + 3.6, L.z, 2.5, 1.2, 0x5a8aa8);
+      if (stairs) {
+        // medidas del modelo a altura 1: pie en z=+0,55, cima en z=-0,03 y rellano (y=0,69) hasta z=-0,62
+        const H = D / 0.69, sx = H * 0.66, sz = H * 0.85;
+        const cx0 = L.x - 3 - 0.62 * sz + 0.4;                   // centro del modelo: el rellano llega a la plataforma
+        stairs.scale.set(sx, H, sz); stairs.rotation.y = -Math.PI / 2; stairs.position.set(cx0, TOWN.y, L.z); scene.add(stairs);
+        const at = (zl) => cx0 - zl * sz;                        // z del modelo → x del mundo
+        const half = sx * 0.24, n = Math.ceil(D / 0.4), x0 = at(0.55), x1 = at(-0.03), tread = (x1 - x0) / n;
+        for (let k = 0; k < n; k++) {
+          const y = TOWN.y + (D / n) * (k + 1), xa = x0 + tread * k;
+          K.solid(xa, xa + tread, TOWN.y - 0.5, y, L.z - half, L.z + half, 'step');
+          if (k === Math.floor(n * 0.3) || k === Math.floor(n * 0.6) || k === n - 2) pine(xa + tread / 2, y, L.z);
+        }
+        K.solid(x1, L.x - 3, TOWN.y + D - 0.4, TOWN.y + D, L.z - half, L.z + half, 'deck'); // rellano
+        for (const sd of [-1, 1]) K.solid(x1, L.x - 3, TOWN.y + D, TOWN.y + D + 1, L.z + sd * (half + 0.15) - 0.15, L.z + sd * (half + 0.15) + 0.15, 'rail');
+        K.solid(x1, x1 + 0.6, TOWN.y, TOWN.y + D - 0.4, L.z - half, L.z + half, 'building'); // bajo el rellano no hay hueco trampa
+      } else for (let k = 0; k < 7; k++) {
         const a = k * 0.64 + 0.4, rad = 5.0; // ningún escalón queda bajo la plataforma (no se golpea la cabeza)
         const px = L.x + Math.cos(a) * rad, pz = L.z + Math.sin(a) * rad, y = TOWN.y + 1.25 * (k + 1);
         K.box(px, y - 0.35, pz, 1.8, 0.35, 1.8, 0xb08850, { tag: 'step' });
         if (k % 2) pine(px, y, pz);
       }
-      pine(L.x + 2.6, TOWN.y + 9.4, L.z + 2.6); pine(L.x - 2.6, TOWN.y + 9.4, L.z - 2.6);
+      pine(L.x + 2.6, TOWN.y + D, L.z + 2.6); pine(L.x - 2.6, TOWN.y + D, L.z - 2.6);
     } else if (kind === 'shops') {
       K.house({ x: L.x, z: L.z, w: 12, d: 6.5, h: 3.4, color: rng.pick(wallCols), roofColor: 0x6a5a4a, roof: 'flat', facing: L.face, cand: 'tejados del pueblo' });
       crate(L.x + 7.2, L.z + fz * 1.2, 1.3); crate(L.x + 7.2, L.z - fz * 0.5, 2.6);
@@ -322,7 +339,7 @@ export function build(K, { scene }) {
   for (let i = 0; i < 16; i++) { const p = pathPoint(ROAD, 0.04 + i * 0.058); if (!nearSafe(p[0], p[1], 14) && !nearStart(p[0], p[1], 6)) pineG(p[0] + (i % 2 ? 1.2 : -1.2), p[1]); }
   // (el cartel de bienvenida del pueblo —dos postes de madera y un tablero verde— se ha retirado: estorbaba el paso y la vista)
   // árboles de las calles y del borde del pueblo
-  for (const p of K.scatter(70, { x0: TOWN.x0 - 8, x1: TOWN.x1 + 6, z0: TOWN.z0 - 8, z1: TOWN.z1 + 6 }, { minDist: 6, accept: (x, z) => streetD(x, z) > 3 && roadD(x, z) > 5 && !lots.some((L) => Math.abs(L.x - x) < 9 && Math.abs(L.z - z) < 5.5) && !nearSafe(x, z, 16) && !nearTunnel(x, z) && (x < -20 || x > 40 || z > 2 || z < -56) })) {
+  for (const p of K.scatter(70, { x0: TOWN.x0 - 8, x1: TOWN.x1 + 6, z0: TOWN.z0 - 8, z1: TOWN.z1 + 6 }, { minDist: 6, accept: (x, z) => streetD(x, z) > 3 && roadD(x, z) > 5 && !lots.some((L) => Math.abs(L.x - x) < 9 && Math.abs(L.z - z) < 5.5) && !nearSafe(x, z, 16) && !nearTunnel(x, z) && !(x > -41 && x < -27 && Math.abs(z + 30.6) < 6) && (x < -20 || x > 40 || z > 2 || z < -56) })) {
     K.tree(rng.chance(0.55) ? 'pine' : 'broad', p.x, p.z, rr(0.9, 1.3));
   }
 
@@ -393,11 +410,19 @@ export function build(K, { scene }) {
   for (const p of giant) K.tree(burnAt(p.x, p.z) > 0.5 ? 'dead' : rng.chance(0.85) ? 'pine' : 'broad', p.x, p.z, rr(1.5, 2.5));
   for (const p of K.scatter(90, { x0: -104, x1: 60, z0: 44, z1: 106 }, { minDist: 4, accept: (x, z) => roadD(x, z) > 4 && riverD(x, z) > 9 && !nearStart(x, z, 9) })) K.tree('shrub', p.x, p.z, rr(0.8, 1.5));
   // troncos caídos para saltar por los senderos
+  const MT = modelBatch();
   for (const [x, z, ry] of [[-22, 77, 0.4], [-44, 68, 1.2], [14, 77, -0.3], [36, 72, 1.4], [-64, 62, 0.6]]) {
     const g = G(x, z);
-    K.box(x, g, z, 5.5, 0.9, 0.9, 0x6a4a2e, { tag: 'log', ry });
+    if (pieceInfo('troncos_caidos', 'tronco_b@a')) {
+      // ARBOLES_CAIDOS.glb: cuatro troncos en fila en el sitio de la antigua caja marrón, con la misma colisión
+      const ux = Math.cos(ry), uz = -Math.sin(ry);
+      for (let k = 0; k < 4; k++) { const d = (k - 1.5) * 1.24; MT.add('troncos_caidos', 'tronco_b@a', { x: x + ux * d, y: g - 0.08, z: z + uz * d, h: 1.05, ry }); }
+      const hx = Math.abs(ux) * 2.65 + Math.abs(uz) * 0.45, hz = Math.abs(uz) * 2.65 + Math.abs(ux) * 0.45;
+      K.solid(x - hx, x + hx, g - 0.5, g + 0.9, z - hz, z + hz, 'log');
+    } else K.box(x, g, z, 5.5, 0.9, 0.9, 0x6a4a2e, { tag: 'log', ry });
     pine(x, g + 0.9, z);
   }
+  MT.flush(scene);
   // claros del bosque: rescates
   for (const [cx, cz] of [[-14, 66], [18, 86], [30, 58], [-56, 84], [-20, 98]]) {
     for (let k = 0; k < 2; k++) { const x = cx + rr(-3, 3), z = cz + rr(-3, 3); K.cand('clearing', x, G(x, z), z, { zone: 'bosque de pinos gigantes', type: 'clearing' }); }

@@ -61,7 +61,7 @@ export function modelBatch() {
           const im = new THREE.InstancedMesh(o.geometry, o.material, zl.length);
           zl.forEach((it, i) => {
             E.set(it.rx || 0, it.ry || 0, it.rz || 0, 'YXZ');
-            Mx.compose(P.set(it.x, it.y, it.z), Q.setFromEuler(E), S.set(it.h, it.h, it.h)).multiply(o.matrixWorld);
+            Mx.compose(P.set(it.x, it.y, it.z), Q.setFromEuler(E), S.set(it.h, it.h * (it.sy || 1), it.h)).multiply(o.matrixWorld);
             im.setMatrixAt(i, Mx);
           });
           im.instanceMatrix.needsUpdate = true;
@@ -177,7 +177,7 @@ export function halfSize(file, piece, h, ry = 0) { const i = pieceInfo(file, pie
    (x0, z0) a (x1, z1). El tablero transitable sigue el ARCO REAL del modelo: se mide la altura del tablero en la franja
    central de la pieza (por vértices) y se colocan losas de colisión a esa altura, más las barandillas a los lados.
    Devuelve { h, y, deck(t) } o null si el modelo no está cargado. */
-export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extra = 1.06, name = 'puente', bins = 40, sink = 0 }) {
+export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extra = 1.06, name = 'puente', bins = 40, sink = 0, sy = 1, baseY = null, stairs = null }) {
   const info = pieceInfo(file, piece);
   if (!info) return null;
   const len = Math.hypot(x1 - x0, z1 - z0) * extra, h = len / info.w;
@@ -201,13 +201,14 @@ export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extr
   // altura: los extremos del tablero quedan a ras de las orillas
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const endY = (terrainH(x0, z0) + terrainH(x1, z1)) / 2;
-  const y = endY - ((prof[0] + prof[bins - 1]) / 2) * h - sink;
+  const y = baseY ?? (endY - ((prof[0] + prof[bins - 1]) / 2) * h * sy - sink);
+  const hy = h * sy;                                     // sy < 1: puente más bajo (arcos a la vista sin enterrarlo)
   const co = centerOf(info, h, ry);
-  M.add(file, piece, { x: cx - co.ox, y, z: cz - co.oz, h, ry });
+  M.add(file, piece, { x: cx - co.ox, y, z: cz - co.oz, h, ry, sy });
   // losas del tablero y barandillas
   const W = info.d * h, half = W * 0.36, seg = len / bins;
   for (let b = 0; b < bins; b++) {
-    const t = -len / 2 + (b + 0.5) * seg, px = cx + ux * t, pz = cz + uz * t, top = y + prof[b] * h;
+    const t = -len / 2 + (b + 0.5) * seg, px = cx + ux * t, pz = cz + uz * t, top = y + prof[b] * hy;
     const ex = Math.abs(ux) * seg / 2 + Math.abs(uz) * half, ez = Math.abs(uz) * seg / 2 + Math.abs(ux) * half;
     K.solid(px - ex, px + ex, top - 0.6, top, pz - ez, pz + ez, 'bridge');
     for (const s of [-1, 1]) {
@@ -216,6 +217,17 @@ export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extr
       if (b > 1 && b < bins - 2) K.solid(rx - rex, rx + rex, top, top + 1.0, rz - rez, rz + rez, 'rail');
     }
   }
-  for (const k of [0.3, 0.5, 0.7]) { const b = Math.floor(k * bins), t = -len / 2 + (b + 0.5) * seg; K.cand('bridge', cx + ux * t, y + prof[b] * h + 0.02, cz + uz * t, { zone: name }); }
-  return { h, y, len, top: y + Math.max(...prof) * h };
+  for (const k of [0.3, 0.5, 0.7]) { const b = Math.floor(k * bins), t = -len / 2 + (b + 0.5) * seg; K.cand('bridge', cx + ux * t, y + prof[b] * hy + 0.02, cz + uz * t, { zone: name }); }
+  // escalones de piedra en cada extremo, del tablero hasta el suelo (cuando el puente queda más alto que la orilla)
+  if (stairs) for (const [b, dir] of [[0, -1], [bins - 1, 1]]) {
+    const top = y + prof[b] * hy;
+    for (let k = 1; k <= 12; k++) {
+      const t = dir * (len / 2 + (k - 0.5) * 0.65), px = cx + ux * t, pz = cz + uz * t;
+      const g = terrainH(px, pz), sy1 = top - (k - 0.5) * 0.38;
+      if (sy1 <= g + 0.05) break;
+      const w = half * 2.1, ex = Math.abs(ux) * 0.65 + Math.abs(uz) * w, ez = Math.abs(uz) * 0.65 + Math.abs(ux) * w;
+      K.box(px, g - 0.4, pz, ex, sy1 - g + 0.4, ez, stairs, { tag: 'step' });
+    }
+  }
+  return { h, y, len, top: y + Math.max(...prof) * hy };
 }

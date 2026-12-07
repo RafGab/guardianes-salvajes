@@ -1,3 +1,4 @@
+import { propModel } from './props.js';
 import * as THREE from 'three';
 import { makeCanvas, texFromCanvas, TAU } from './utils.js';
 import { CFG } from './terrain.js';
@@ -100,6 +101,16 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
       const sk = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 3.2), new THREE.MeshStandardMaterial({ color: 0x222222 }));
       sk.position.set(x, 0.15, 0.2);
       heli.add(sk);
+    }
+    // HELICOPTERO_RESCATE.glb sustituye al helicóptero de cajas (misma posición y colisión). Los rotores animados
+    // de antes se ocultan con él: el modelo trae los suyos.
+    const heliM = propModel('helicoptero_rescate');
+    if (heliM) {
+      for (const c of [...heli.children]) c.visible = false;
+      heliM.scale.setScalar(3.4);          // ≈ 6,3 m de largo
+      heliM.rotation.y = Math.PI / 2;      // el modelo viene con el morro hacia -x
+      heliM.position.y = 0.05;
+      heli.add(heliM);
     }
     addSolid(S0.x - 4.6, S0.x - 0.6, S0.y - 1, S0.y + 3, S0.z - 8.6, S0.z - 4.4, 'heli');
     // bandera y cartel

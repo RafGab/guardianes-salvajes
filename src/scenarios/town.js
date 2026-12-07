@@ -1,7 +1,7 @@
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 import { M4, unitBox } from '../kit.js';
 import { TIERRA_N, TIERRA_SIZE, TIERRA_B64 } from './tierra_relieve.js';
-import { modelBatch, withModelHouses, modelHouse } from './modelos3d.js';
+import { modelBatch, withModelHouses, modelHouse, modelBridge } from './modelos3d.js';
 
 export const seed = 3303;
 
@@ -139,7 +139,14 @@ export function build(K, { scene }) {
       K.box(x - 3.6, -3.2, zc - 1, 2.6, 1.6, 3, 0x9a8a78, { tag: 'rubble' });
     }
   };
-  bridgeAt(-20, false);
+  // PUENTE ROCA (carpeta MUNDOS) sustituye al puente del oeste: cruza la grieta entre el centro y el barrio sur
+  {
+    const x = -20, zc = canalC(x), MP = modelBatch();
+    if (modelBridge(K, MP, { file: 'puente_roca', piece: '*@a', x0: x, z0: zc + 8.5, x1: x, z1: zc - 8.5, name: 'puentes', sy: 0.46, baseY: -0.25, stairs: 0xa89a86 })) {
+      MP.flush(scene);
+      K.cand('bridge', x, Math.max(terrainH(x, zc + 11), terrainH(x, zc - 11)) + 0.3, zc, { zone: 'puente de roca', over: true });
+    } else bridgeAt(x, false);
+  }
   bridgeAt(0, false);
   bridgeAt(36, true);
   bridgeAt(70, false);

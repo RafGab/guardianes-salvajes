@@ -26,6 +26,8 @@ const FILES = {
   roca: 'props/roca.glb',
   // hacha de Kyra (modelo 3D hacha.glb = HACHA_WHITEFOX de la carpeta ARMAS, se monta en su mano: weapons/models.js)
   hacha: 'props/hacha.glb',
+  // helicóptero de rescate del refugio, en todos los mundos (carpeta MUNDOS: HELICOPTERO_RESCATE)
+  helicoptero_rescate: 'props/mundos/helicoptero_rescate.glb',
   // martillo de Kairo (modelo 3D martillo.glb, carpeta ARMAS: MARTILLO_KOMODO; se monta en su mano: weapons/models.js)
   martillo: 'props/martillo.glb',
   // guadaña de Dona (lince) y báculo de Voya (carpeta ARMAS: DALLE_BOBCAT y BACULO_VOYA; se montan en su mano: weapons/models.js)
@@ -51,7 +53,7 @@ const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jef
   // cada maqueta se separó en piezas con nombre dentro de un solo GLB (texturas compartidas); se usan con propPiece()
   mundo_agua: 'props/mundos/mundo_agua.glb', coral_agua: 'props/mundos/coral_agua.glb', mundo_arena: 'props/mundos/mundo_arena.glb',
   mundo_lava: 'props/mundos/mundo_lava.glb', mundo_campfire: 'props/mundos/mundo_campfire.glb',
-  elementos_roca: 'props/mundos/elementos_roca.glb', casa_roca: 'props/mundos/casa_roca.glb', casa_desierto: 'props/mundos/casa_desierto.glb',
+  casa_roca: 'props/mundos/casa_roca.glb', casa_desierto: 'props/mundos/casa_desierto.glb',
   casa_tierra: 'props/mundos/casa_tierra.glb',
   // ESCORPIÓN (SCORPION.glb de MUNDOS con esqueleto propio): soldado enemigo de Dust Storm
   escorpion: 'props/escorpion.glb',
@@ -71,11 +73,13 @@ const LAZY = { jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jef
   casas_mundo_lava: 'props/mundos/casas_mundo_lava.glb', casa_mundo_lava: 'props/mundos/casa_mundo_lava.glb', letrero_leer_cartel: 'props/mundos/letrero_leer_cartel.glb',
   arbol_seco_roble: 'props/mundos/arbol_seco_roble.glb', casas_palmeras: 'props/mundos/casas_palmeras.glb', casa_agua: 'props/mundos/casa_agua.glb',
   casa_roca_azul: 'props/mundos/casa_roca_azul.glb', casa_roca_nueva: 'props/mundos/casa_roca_nueva.glb', casa_medieval: 'props/mundos/casa_medieval.glb',
-  trono_roca: 'props/mundos/trono_roca.glb', rock_pile: 'props/mundos/rock_pile.glb' };
+  trono_roca: 'props/mundos/trono_roca.glb', rock_pile: 'props/mundos/rock_pile.glb',
+  troncos_caidos: 'props/mundos/troncos_caidos.glb', escaleras: 'props/mundos/escaleras.glb', puente_roca: 'props/mundos/puente_roca.glb',
+  puente_madera: 'props/mundos/puente_madera.glb', castillo_roca: 'props/mundos/castillo_roca.glb' };
 const WORLD_PROPS = { ice: ['jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo', 'castillo_nieve', 'faroles_nieve'], fire: ['jefe_lava', 'arbol_otono', 'mundo_lava', 'hidrante', 'casa_pantano', 'casas_mundo_lava', 'casa_mundo_lava', 'letrero_leer_cartel', 'arbol_seco_roble'],
   flood: ['casa_agua', 'mundo_agua', 'coral_agua', 'coral_blue', 'faro', 'rocas_agua', 'tiki', 'lancha', 'pez_bailarina', 'pez_angel', 'tortuga'],
-  hurricane: ['casas_palmeras', 'casa_tierra', 'rock', 'arbol_caido', 'casa_pantano', 'avioneta'], sandstorm: ['arbol_seco_roble', 'mundo_arena', 'casa_desierto', 'escorpion', 'coche_dakar_cuerpo', 'rueda', 'oasis', 'roca_desierto', 'castillo_fantasia', 'esfinge', 'cactus'], campfire: ['mundo_campfire', 'puente_campfire', 'casas_campfire', 'arbol', 'arbol_encantado', 'hongos', 'arbol_caido', 'arbol_magico'],
-  rockslide: ['jefe_orco', 'casa_roca_azul', 'casa_roca_nueva', 'casa_medieval', 'trono_roca', 'rock_pile', 'elementos_roca', 'casa_roca', 'cueva_roca', 'torre_roca', 'stone_ruins', 'rock', 'rock_tower', 'casa_calavera', 'casa_ruinas'], quake: ['jefe_orco', 'casa_tierra', 'casas', 'edificios', 'coche_futurista_cuerpo', 'moto_cuerpo', 'rueda', 'hidrante', 'bus', 'noria', 'catedral', 'casa_gotica', 'edificio2', 'arbol_blanco', 'arbol_blue'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo', 'nave_space'] };
+  hurricane: ['puente_madera', 'casas_palmeras', 'casa_tierra', 'rock', 'arbol_caido', 'casa_pantano', 'avioneta'], sandstorm: ['arbol_seco_roble', 'mundo_arena', 'casa_desierto', 'escorpion', 'coche_dakar_cuerpo', 'rueda', 'oasis', 'roca_desierto', 'castillo_fantasia', 'esfinge', 'cactus'], campfire: ['troncos_caidos', 'escaleras', 'mundo_campfire', 'puente_campfire', 'casas_campfire', 'arbol', 'arbol_encantado', 'hongos', 'arbol_caido', 'arbol_magico'],
+  rockslide: ['jefe_orco', 'casa_roca_azul', 'casa_roca_nueva', 'casa_medieval', 'trono_roca', 'rock_pile', 'castillo_roca', 'casa_roca', 'cueva_roca', 'torre_roca', 'stone_ruins', 'rock', 'rock_tower', 'casa_calavera', 'casa_ruinas'], quake: ['puente_roca', 'jefe_orco', 'casa_tierra', 'casas', 'edificios', 'coche_futurista_cuerpo', 'moto_cuerpo', 'rueda', 'hidrante', 'bus', 'noria', 'catedral', 'casa_gotica', 'edificio2', 'arbol_blanco', 'arbol_blue'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo', 'nave_space'] };
 // el portal de rescate (PORTAL_FANTASIA) se usa en todos los mundos
 // FRUTAS (FRUITS.glb separado en una fruta por archivo): cada mundo descarga solo la suya (ver fruits.js)
 for (const [lv, f] of Object.entries(FRUIT_BY_LEVEL)) {

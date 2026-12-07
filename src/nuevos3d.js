@@ -169,7 +169,7 @@ const PLANS = {
       let th = null;
       for (const hh of [8, 6.5, 5.5]) { if (th) break; for (const z of [8, -6, 22, 36, -20, 50, -32, 0, 14, 28]) { for (const side of [1, -1]) { const x = 8 * Math.sin(z * 0.025) + side * 9; th = put('trono_roca', hh, { near: { x, z, r: 3 }, ...tp, minC: 1.5, facing: { x: 8 * Math.sin(z * 0.025), z } }); if (th) break; } if (th) break; } }
       if (th) sc.pois = [...(sc.pois || []), { x: th.x, z: th.z, kind: 'trono' }];
-      for (let i = 0; i < 12; i++) put('rock_pile', rr(2.2, 4.2), { rMin: 10 + (i % 3) * 14, solidK: 0.6, topK: 0.75, sink: 0.2, slope: 0.7, minC: 2.5 });
+      // (los montículos ROCK_PILE se colocan ahora al pie de los canales: rockslide.js)
     },
   },
   // DUST STORM: la ESFINGE emblemática del desierto
