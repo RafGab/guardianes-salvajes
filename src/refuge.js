@@ -105,11 +105,10 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
     // bandera y cartel
     const pole = cyM(0.08, 7, 0xdddddd);
     pole.position.set(0, 3.5, 6);
-    safe.add(pole);
+    // (la bandera verde y su mástil no se añaden a la escena: tapaban la vista del portal)
     const flagGeo = new THREE.PlaneGeometry(2.6, 1.5, 12, 4);
     const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ color: 0x2ecc71, side: THREE.DoubleSide, roughness: 0.7, emissive: 0x0a4a20, emissiveIntensity: 0.4 }));
     flag.position.set(1.4, 6.0, 6);
-    safe.add(flag);
     const cv = makeCanvas(512, 128);
     const cg = cv.getContext('2d');
     cg.fillStyle = st.signBg;
@@ -121,9 +120,10 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
     cg.fillText(st.sign, 256, 68);
     const signB = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: texFromCanvas(cv), toneMapped: false }));
     signB.position.set(0, 3.4, 8.2);
-    // (el cartel «REFUGIO» se retiró: tapaba la vista del portal)
+    safe.add(signB); // cartel del refugio: se coloca más abajo a un lado del portal
     const signP = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.2), new THREE.MeshStandardMaterial({ color: 0x223322 }));
     signP.position.set(0, 3.4, 8.08);
+    safe.add(signP);
     // baliza
     const beaconMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -141,7 +141,8 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
     const safeLight = new THREE.PointLight(0x40ffa0, 4, 30, 1.6);
     safeLight.position.set(0, 3, 0);
     safe.add(safeLight);
-  const eg = st.extra;
+  // El búnker (cubo gris), la cabaña y las palmeras del refugio quedaban delante del portal: ya no se construyen
+  const eg = ['bunker', 'lodge', 'palms'].includes(st.extra) ? null : st.extra;
   if (eg === 'bunker') {
     const bk = new THREE.Mesh(new THREE.BoxGeometry(6, 3, 5), new THREE.MeshStandardMaterial({ color: 0x6a655c, roughness: 0.9 }));
     bk.position.set(-2, 1.5, 4.5);

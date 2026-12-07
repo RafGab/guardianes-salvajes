@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WIND } from '../wind.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { terrainH } from './common.js';
+import { CFG } from '../terrain.js';
 
 /* ======================================================================
    DUST STORM (Haboura) · elementos 3D del desierto
@@ -128,6 +129,7 @@ export function createDesertFX(scene, K, { OASIS, TRACK, RIVERS, free, pathDist,
   const rockG = [prism(7), prism(9), prism(6)].map((g, i) => jitter(g, 0.22, i + 1));
   // mesa: estratos apilados que se estrechan (farallón con capas de colores)
   const mesa = (x, z, R, H) => {
+    if (Math.hypot(x - CFG.SAFE.x, z - CFG.SAFE.z) < 24 + R) return;
     const g = terrainH(x, z) - 1.5, layers = 3 + Math.floor(rng.next() * 3);
     let y = g, r = R;
     for (let i = 0; i < layers; i++) {
@@ -170,6 +172,8 @@ export function createDesertFX(scene, K, { OASIS, TRACK, RIVERS, free, pathDist,
       if (depth < 2) continue;
       for (const s of [-1, 1]) {
         const wx = x + nx * s * (5.5 + rr(0, 1.5)), wz = z + nz * s * (5.5 + rr(0, 1.5));
+        // delante y alrededor del portal de rescate no se levantan paredes del cañón: lo tapaban
+        if (Math.hypot(wx - CFG.SAFE.x, wz - CFG.SAFE.z) < 24) continue;
         const g = terrainH(wx, wz) - depth - 1;
         rockParts.push(part(rockG[t % 3], strata[t % strata.length], M(wx, g, wz, rr(2.2, 3.4), depth + rr(1.5, 4), rr(2.2, 3.4), 0, rr(0, 6.28))));
       }

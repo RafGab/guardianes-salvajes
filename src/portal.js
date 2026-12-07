@@ -4,7 +4,6 @@ import { toonMat } from './toon.js';
 import { TAU, clamp, damp, lerp, makeCanvas, texFromCanvas } from './utils.js';
 import { CFG } from './terrain.js';
 import { PORTAL_DIM, DOME, refugeKeepOut } from './refuge.js';
-import { propModel } from './props.js';
 
 /* =====================================================================
    PORTAL DE RESCATE ELEMENTAL
@@ -1040,63 +1039,6 @@ function buildDome() {
 }
 
 
-/* ---------------- PORTAL_FANTASIA.glb: el arco de rescate con NEÓN del color del héroe activo ----------------
-   Un único modelo para los ocho héroes. Los píxeles muy saturados y brillantes de su textura (las vetas de neón) se
-   recolorean en el shader con el color del héroe (uniform compartido, se actualiza al cambiar de personaje); la piedra
-   no se toca. Sin las cabezas de animales que antes coronaban el arco. */
-const NEON = {
-  roca:  { c: [0xd89a3a, 0xffd86a, 0xffb020], neon: 0xffa31a },
-  fuego: { c: [0xe0452a, 0xff9a3a, 0xff5a1a], neon: 0xff4a1a },
-  arena: { c: [0xe0b040, 0xfff0a0, 0xe8c060], neon: 0xffd23a },
-  hielo: { c: [0x6ac8f0, 0xd8f4ff, 0x9ae0ff], neon: 0x4fd8ff },
-  aire:  { c: [0xb8d8f8, 0xffffff, 0xd0e8ff], neon: 0xcfe6ff },
-  agua:  { c: [0x2a8ae0, 0x7adcff, 0x3ab0f0], neon: 0x2a8cff },
-  tierra:{ c: [0x3aa84a, 0xb8f06a, 0xe0d070], neon: 0x3dff5a },
-  eter:  { c: [0x9a60e0, 0xe0b0ff, 0xc080ff], neon: 0xb45cff },
-};
-function buildFantasia(el, mobile) {
-  const N = NEON[el] || NEON.eter;
-  const src = propModel('portal_fantasia');
-  if (!src) return null;
-  const P = base(NEON[el] && el !== 'eter' ? el : 'roca', N.c);
-  const { root } = P;
-  const uNeon = { value: new THREE.Color(N.neon) };
-  src.traverse((o) => {
-    if (!o.isMesh) return;
-    const m = o.material.clone();
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.uNeon = uNeon;
-      sh.fragmentShader = 'uniform vec3 uNeon;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        { vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
-          float sat = (mx - mn) / max(mx, 1e-3);
-          float neon = smoothstep(0.38, 0.62, sat) * smoothstep(0.32, 0.55, mx);
-          vec3 t = uNeon * (0.55 + mx * 0.9);
-          diffuseColor.rgb = mix(c, t, neon); neonK = neon; neonC = t; }`)
-        .replace('void main() {', 'float neonK; vec3 neonC;\nvoid main() {')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += neonC * neonK * 1.1;');
-    };
-    m.customProgramCacheKey = () => 'portal-neon';
-    o.material = m; o.castShadow = false;
-  });
-  // el modelo viene normalizado (alto 1, pies en y=0): se escala al tamaño del vano y se centra en el campo de energía
-  const H = PORTAL_FANTASIA.h;
-  src.scale.multiplyScalar(H);
-  src.userData.live = true;           // bake() no lo fusiona: conserva su material con el neón
-  src.rotation.y = PORTAL_FANTASIA.yaw;
-  src.position.set(PORTAL_FANTASIA.x, PORTAL_FANTASIA.y, PORTAL_FANTASIA.z);
-  root.add(src);
-  P.neonUniform = uNeon;
-  P.motes = (parent) => new Motes(parent, GEO.ico, M(N.c[0], { emissive: N.neon, emissiveIntensity: 0.4 }), mobile ? 14 : 24, 'orbit', { size: 0.13, r0: 0.5, r1: 2.0, speed: 0.6 });
-  P.extra = (parent) => new Motes(parent, GEO.oct, glow(N.neon, 2.4), mobile ? 14 : 26, 'rise', { size: 0.05, speed: 0.6 });
-  P.runners = (parent) => new Runners(parent, GEO.ico, glow(N.neon, 2.6), 26, 'spiral');
-  P.runnerScale = 0.16;
-  const c = new THREE.Color(N.neon);
-  P.beacon = [c.r, c.g, c.b];
-  P.light = N.neon;
-  return P;
-}
-const PORTAL_FANTASIA = { h: 7.6, yaw: 0, x: 0, y: 0, z: 0 };
-
 const BUILDERS = { roca: buildRoca, fuego: buildFuego, arena: buildArena, hielo: buildHielo, aire: buildAire, agua: buildAgua, tierra: buildTierra };
 
 /* =====================================================================
@@ -1147,7 +1089,7 @@ export class RescuePortal {
   build(el) {
     const B = BUILDERS[el] || BUILDERS.roca;
     const mobile = !!(this.game.world && this.game.world.mobile);
-    const P = buildFantasia(el, mobile) || B(mobile);
+    const P = B(mobile);
     const motes = [P.motes(P.root)];
     if (P.extra) motes.push(P.extra(P.root));
     const runners = P.runners(P.root);
