@@ -316,20 +316,24 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
     return sol ? solid(cx - r, cx + r, y0 - 0.5, y0 + h, cz - r, cz + r, tag) : null;
   };
   K.cone = (cx, y0, cz, r, h, color, { key = 'flat' } = {}) => batch.add(unitCone, key, M4(cx, y0, cz, r, h, r), color);
-  K.ico = (cx, cy, cz, sx, sy, sz, color, { key = 'flat', ry = 0 } = {}) => { if (Math.max(sx, sy, sz) < 2.4 && cy < terrainH(cx, cz) + 3 && portalFront(cx, cz)) return; batch.add(unitIco, key, M4(cx, cy, cz, sx, sy, sz, ry), color); }; // matorrales y piedras pequeñas: tampoco delante del portal
+  K.ico = (cx, cy, cz, sx, sy, sz, color, { key = 'flat', ry = 0 } = {}) => { if (Math.max(sx, sy, sz) < 2.4 && cy < terrainH(cx, cz) + 3 && (portalFront(cx, cz) || (K.keepOut && K.keepOut(cx, cz)))) return; batch.add(unitIco, key, M4(cx, cy, cz, sx, sy, sz, ry), color); }; // matorrales y piedras pequeñas: tampoco delante del portal
   K.prism = (cx, y0, cz, w, h, d, color, ry = 0) => batch.add(unitPrism, 'flat', M4(cx, y0, cz, w, h, d, ry), color);
 
   K.rock = (x, z, s = 1, color = 0x7a746a, { solidBox = true } = {}) => {
     const y = terrainH(x, z);
     const sx = s * rng.range(0.8, 1.3), sy = s * rng.range(0.6, 1.1), sz = s * rng.range(0.8, 1.3);
     if (s < 3 && portalFront(x, z)) return; // delante del portal de rescate: sin rocas que tapen
-    batch.add(unitIco, 'flat', M4(x, y + sy * 0.3, z, sx, sy, sz, rng.range(0, 3)), color);
+    const ry = rng.range(0, 3);
+    if (K.keepOut && K.keepOut(x, z)) return; // claro reservado por el escenario
+    batch.add(unitIco, 'flat', M4(x, y + sy * 0.3, z, sx, sy, sz, ry), color);
     if (solidBox && s > 1.1) solid(x - sx * 0.8, x + sx * 0.8, y - 1, y + sy * 1.0, z - sz * 0.8, z + sz * 0.8, 'rock');
   };
 
   K.tree = (kind, x, z, s = 1) => {
     if (portalFront(x, z)) return; // delante del portal de rescate: sin árboles que tapen
     if (K.noTree && K.noTree(x, z)) return; // zona reservada por el escenario (p. ej. la pista de la avioneta)
+    // claro despejado (p. ej. delante de una escalera): se consumen los mismos números aleatorios, el resto no se mueve
+    if (K.keepOut && K.keepOut(x, z)) { rng.range(0, TAU); rng.range(0.85, 1.12); return; }
     // un escenario puede sustituir ciertos árboles por modelos 3D (nuevos3d.js); se consumen los mismos números aleatorios
     if (K.treeOverride && K.treeOverride(kind, x, z, s)) { rng.range(0, TAU); rng.range(0.85, 1.12); return; }
     if (!treeList[kind]) treeList[kind] = [];

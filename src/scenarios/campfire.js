@@ -190,6 +190,9 @@ export function build(K, { scene }) {
   for (const [x, z] of [[-77.5, 29.5], [-80.5, 30.2], [-83.6, 29.4]]) K.cyl(x, -3, z, 0.85, 3.25, 0x8a8680, { solid: true, tag: 'stone' });
 
   /* ================= PUEBLO DE PARADISE ================= */
+  // CLARO DE LA ESCALERA: delante y alrededor no hay árboles, piedras, arbustos ni troncos que la tapen
+  const stairClear = (x, z) => (x > -62 && x < -28 && Math.abs(z + 30.6) < 16) || (x > -29 && x < -19 && Math.abs(z + 30.6) < 7);
+  K.keepOut = stairClear;
   const wallCols = [0xf2d8a8, 0xbfe0f2, 0xf6c2b6, 0xd8ecb0, 0xffe6a0, 0xd6c8f0, 0xf4f0e6];
   const roofCols = [0xc0392b, 0x2e6fb0, 0x3a8a4a, 0x8a4a2a, 0x6a4a8a];
   const lots = [];
@@ -214,6 +217,55 @@ export function build(K, { scene }) {
   };
   const crate = (x, z, h = 1.3) => { const g = G(x, z); K.box(x, g, z, 1.6, h, 1.6, 0x9a7040, { tag: 'crate' }); return g + h; };
   const MH = modelBatch();
+  // Mirador de fantasía al que sube la escalera: mismos tonos de madera, cuerdas, faroles y estandartes turquesa.
+  // La cara oeste queda abierta donde llega la escalera.
+  const watchtower = (x, z, D) => {
+    const wood = 0xc4742e, woodD = 0x8a4c22, woodL = 0xe09040, rope = 0xe8cc8c, stone = 0x77707e, teal = 0x2a9ab4, gold = 0xffc860, tile = 0xd05428, tileD = 0x9a3a1e;
+    const y = TOWN.y, top = y + D, box = (cx, y0, cz, w, h, d, col, o = {}) => K.box(cx, y0, cz, w, h, d, col, { solid: false, ...o });
+    // patas: troncos gruesos sobre basas de piedra, con ataduras de cuerda y vigas de amarre
+    for (const ox of [-2.65, 2.65]) for (const oz of [-2.65, 2.65]) {
+      box(x + ox, y - 0.2, z + oz, 1.0, 0.75, 1.0, stone);
+      K.cyl(x + ox, y + 0.4, z + oz, 0.34, D - 0.6, woodD, { solid: true, tag: 'pillar' });
+      for (const k of [0.9, D - 1.1]) K.cyl(x + ox, y + k, z + oz, 0.4, 0.28, rope);
+    }
+    for (const k of [D * 0.45, D - 0.75]) {
+      for (const oz of [-2.65, 2.65]) box(x, y + k, z + oz, 5.3, 0.28, 0.26, wood);
+      box(x + 2.65, y + k, z, 0.26, 0.28, 5.3, wood);
+    }
+    // tablero: tablas alternas y un marco
+    K.box(x, top - 0.4, z, 6, 0.4, 6, woodD, { tag: 'deck' });
+    for (let i = 0; i < 12; i++) box(x, top - 0.05, z - 2.75 + i * 0.5, 5.9, 0.07, 0.44, i % 2 ? wood : woodL);
+    for (const sd of [-1, 1]) { box(x, top - 0.36, z + sd * 3.02, 6.3, 0.4, 0.2, wood); box(x + sd * 3.02, top - 0.36, z, 0.2, 0.4, 6.3, wood); }
+    // emblema en el centro
+    K.cyl(x, top, z, 1.15, 0.035, teal); K.cyl(x, top, z, 0.8, 0.05, woodL); K.cyl(x, top, z, 0.42, 0.065, gold);
+    // barandilla (norte, sur, este y los dos tramos del oeste, dejando libre la llegada de la escalera)
+    const rail = (x0, z0, x1, z1) => {
+      const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 0.95)), alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+      for (let i = 0; i <= n; i++) K.cyl(x0 + (x1 - x0) * i / n, top, z0 + (z1 - z0) * i / n, 0.09, 0.95, wood);
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = alongX ? len + 0.15 : 0.18, d = alongX ? 0.18 : len + 0.15;
+      box(cx, top + 0.92, cz, w, 0.16, d, woodL); box(cx, top + 0.45, cz, w * (alongX ? 1 : 0.5), 0.09, d * (alongX ? 0.5 : 1), rope);
+      K.solid(cx - w / 2, cx + w / 2, top, top + 1.05, cz - d / 2, cz + d / 2, 'rail');
+    };
+    rail(x - 2.85, z - 2.85, x + 2.85, z - 2.85); rail(x - 2.85, z + 2.85, x + 2.85, z + 2.85); rail(x + 2.85, z - 2.85, x + 2.85, z + 2.85);
+    rail(x - 2.85, z - 2.85, x - 2.85, z - 1.75); rail(x - 2.85, z + 1.75, x - 2.85, z + 2.85);
+    // postes de las esquinas del oeste con farol
+    const lantern = (cx, cy, cz) => { box(cx, cy, cz, 0.42, 0.1, 0.42, woodD); box(cx, cy + 0.1, cz, 0.3, 0.38, 0.3, gold, { key: 'glow' }); K.cone(cx, cy + 0.48, cz, 0.32, 0.32, tileD); };
+    for (const oz of [-2.85, 2.85]) { K.cyl(x - 2.85, top, z + oz, 0.16, 1.75, woodD); K.cyl(x - 2.85, top + 1.35, z + oz, 0.2, 0.18, rope); lantern(x - 2.85, top + 1.75, z + oz); }
+    // tejadillo a dos aguas sobre la mitad del fondo, sostenido por cuatro postes altos
+    for (const ox of [0.35, 2.85]) for (const oz of [-2.85, 2.85]) { K.cyl(x + ox, top, z + oz, 0.17, 3.3, woodD, { solid: true, tag: 'pillar' }); K.cyl(x + ox, top + 2.7, z + oz, 0.22, 0.2, rope); }
+    for (const oz of [-2.85, 2.85]) box(x + 1.6, top + 3.2, z + oz, 3.1, 0.24, 0.3, wood);
+    for (const ox of [0.35, 2.85]) box(x + ox, top + 3.2, z, 0.3, 0.24, 6.0, wood);
+    K.prism(x + 1.6, top + 3.42, z, 3.9, 1.7, 6.9, tile);
+    box(x + 1.6, top + 3.36, z, 4.1, 0.14, 7.1, tileD);
+    box(x + 1.6, top + 5.06, z, 0.24, 0.2, 7.2, woodD);
+    for (const oz of [-3.55, 3.55]) { K.cyl(x + 1.6, top + 5.1, z + oz, 0.07, 0.7, woodD); K.cone(x + 1.6, top + 5.8, z + oz, 0.2, 0.4, gold); }
+    // estandartes turquesa colgados del tablero
+    for (const sd of [-1, 1]) {
+      box(x - 0.6, top - 0.5, z + sd * 3.16, 1.7, 0.12, 0.12, woodD);
+      box(x - 0.6, top - 2.4, z + sd * 3.16, 1.35, 1.9, 0.05, teal);
+      box(x - 0.6, top - 2.4, z + sd * 3.17, 1.35, 0.16, 0.06, gold); box(x - 0.6, top - 1.55, z + sd * 3.17, 0.55, 0.55, 0.06, gold);
+    }
+  };
   for (const L of lots) {
     const key = `${L.x},${Math.round(L.z * 10) / 10}`;
     const kind = special[key];
@@ -239,13 +291,10 @@ export function build(K, { scene }) {
       K.cand('roof', L.x - 2, TOWN.y + 4.77, L.z, { zone: 'gasolinera' });
       pine(L.x + 2, TOWN.y + 4.75, L.z); pine(L.x - 3.5, TOWN.y + 4.75, L.z);
     } else if (kind === 'tower') {
-      // depósito de agua (plataforma secreta de piñas arriba). La escalera es ESCALERAS.glb: sube desde el oeste y su
-      // rellano superior empalma a la misma altura con la plataforma del depósito.
+      // MIRADOR DE MADERA (plataforma secreta de piñas arriba). La escalera es ESCALERAS.glb: sube desde el oeste y su
+      // rellano superior empalma a la misma altura con la plataforma del mirador.
       const stairs = propModel('escaleras'), D = stairs ? 6.4 : 9.4; // altura de la plataforma sobre el pueblo
-      for (const [ox, oz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) K.cyl(L.x + ox, TOWN.y, L.z + oz, 0.22, D - 0.4, 0x8a8a8a);
-      K.box(L.x, TOWN.y + D - 0.4, L.z, 6, 0.4, 6, 0x6a6a6a, { tag: 'deck' });
-      K.cyl(L.x, TOWN.y + D, L.z, 2.3, 3.6, 0x7ab0d0, { solid: true, tag: 'tank' });
-      K.cone(L.x, TOWN.y + D + 3.6, L.z, 2.5, 1.2, 0x5a8aa8);
+      watchtower(L.x, L.z, D);
       if (stairs) {
         // medidas del modelo a altura 1: pie en z=+0,55, cima en z=-0,03 y rellano (y=0,69) hasta z=-0,62
         const H = D / 0.69, sx = H * 0.66, sz = H * 0.85;
@@ -267,7 +316,7 @@ export function build(K, { scene }) {
         K.box(px, y - 0.35, pz, 1.8, 0.35, 1.8, 0xb08850, { tag: 'step' });
         if (k % 2) pine(px, y, pz);
       }
-      pine(L.x + 2.6, TOWN.y + D, L.z + 2.6); pine(L.x - 2.6, TOWN.y + D, L.z - 2.6);
+      pine(L.x + 1.9, TOWN.y + D, L.z + 1.9); pine(L.x - 1.6, TOWN.y + D, L.z - 1.9);
     } else if (kind === 'shops') {
       K.house({ x: L.x, z: L.z, w: 12, d: 6.5, h: 3.4, color: rng.pick(wallCols), roofColor: 0x6a5a4a, roof: 'flat', facing: L.face, cand: 'tejados del pueblo' });
       crate(L.x + 7.2, L.z + fz * 1.2, 1.3); crate(L.x + 7.2, L.z - fz * 0.5, 2.6);
@@ -339,7 +388,7 @@ export function build(K, { scene }) {
   for (let i = 0; i < 16; i++) { const p = pathPoint(ROAD, 0.04 + i * 0.058); if (!nearSafe(p[0], p[1], 14) && !nearStart(p[0], p[1], 6)) pineG(p[0] + (i % 2 ? 1.2 : -1.2), p[1]); }
   // (el cartel de bienvenida del pueblo —dos postes de madera y un tablero verde— se ha retirado: estorbaba el paso y la vista)
   // árboles de las calles y del borde del pueblo
-  for (const p of K.scatter(70, { x0: TOWN.x0 - 8, x1: TOWN.x1 + 6, z0: TOWN.z0 - 8, z1: TOWN.z1 + 6 }, { minDist: 6, accept: (x, z) => streetD(x, z) > 3 && roadD(x, z) > 5 && !lots.some((L) => Math.abs(L.x - x) < 9 && Math.abs(L.z - z) < 5.5) && !nearSafe(x, z, 16) && !nearTunnel(x, z) && !(x > -41 && x < -27 && Math.abs(z + 30.6) < 6) && (x < -20 || x > 40 || z > 2 || z < -56) })) {
+  for (const p of K.scatter(70, { x0: TOWN.x0 - 8, x1: TOWN.x1 + 6, z0: TOWN.z0 - 8, z1: TOWN.z1 + 6 }, { minDist: 6, accept: (x, z) => streetD(x, z) > 3 && roadD(x, z) > 5 && !lots.some((L) => Math.abs(L.x - x) < 9 && Math.abs(L.z - z) < 5.5) && !nearSafe(x, z, 16) && !nearTunnel(x, z) && (x < -20 || x > 40 || z > 2 || z < -56) })) {
     K.tree(rng.chance(0.55) ? 'pine' : 'broad', p.x, p.z, rr(0.9, 1.3));
   }
 
@@ -559,7 +608,7 @@ export function build(K, { scene }) {
   // piezas de MUNDO CAMP FIRE: cabañas, pagoda, santuario y árboles de la maqueta en claros libres del bosque
   // (lejos de la carretera, el río, el lago, el pueblo, la cueva, el túnel, el barranco, los senderos y los coleccionables)
   const inBox = (x, z, b, m) => x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m;
-  const clearCamp = (x, z) => pathDist(x, z, ROAD).d > 12 && pathDist(x, z, RIVER).d > 12 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 9
+  const clearCamp = (x, z) => !stairClear(x, z) && !stairClear(x - 4, z) && !stairClear(x, z - 4) && !stairClear(x, z + 4) && pathDist(x, z, ROAD).d > 12 && pathDist(x, z, RIVER).d > 12 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 9
     && !inBox(x, z, TOWN, 10) && !inBox(x, z, CAVE, 14) && !inBox(x, z, { x0: TUN.x0, x1: TUN.x1, z0: TUN.z - 8, z1: TUN.z + 8 }, 8)
     && !inBox(x, z, { x0: RAV.x0, x1: RAV.x1, z0: RAV.z - RAV.half, z1: RAV.z + RAV.half }, 10)
     && [TRAIL_W, TRAIL_F, TRAIL_E].every((T) => pathDist(x, z, T).d > 8) && Math.hypot(x - SEQ.x, z - SEQ.z) > 14
@@ -602,7 +651,7 @@ export function build(K, { scene }) {
     MV.flush(scene);
   }
 
-  return makeDescriptor(K, scene, {
+  const desc = makeDescriptor(K, scene, {
     id: 'campfire', look, paint, refugeStyle: 'camp', mapView: { cx: 0, cz: 0, half: 112 }, windAmp: 1.2, hazard: 'fire', allowObstacles: false,
     water: { mode: 'rise', base: WATER_Y, max: WATER_Y, pow: 1, amp: 0.7, colors: { shallow: 0x46b4d0, deep: 0x15607a, mud: 0x6aa090 } },
     extra: {
@@ -616,4 +665,6 @@ export function build(K, { scene }) {
       },
     },
   });
+  desc.noDecor = stairClear; // tampoco matorrales ni flores delante de la escalera
+  return desc;
 }
