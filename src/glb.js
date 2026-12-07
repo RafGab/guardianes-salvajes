@@ -60,6 +60,8 @@ const heroTextures = (root) => {
 // se sueltan al subirlas (móvil) para que el juego pueda subirlas después a su GPU; al terminar se restaura.
 export function holdHeroTextures(root, hold) {
   for (const t of heroTextures(root)) {
+    // al devolverlas al juego, forzar que se vuelvan a subir con SU gráfica (la de la intro es otra)
+    if (!hold && t.userData._freeHook && t.image && t.image.width) t.needsUpdate = true;
     if (hold) { if (t.onUpdate && !t.userData._freeHook) { t.userData._freeHook = t.onUpdate; t.onUpdate = null; } }
     else if (t.userData._freeHook) { if (!t.onUpdate) t.onUpdate = t.userData._freeHook; delete t.userData._freeHook; }
   }

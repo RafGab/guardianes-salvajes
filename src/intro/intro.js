@@ -569,6 +569,9 @@ export class CinematicIntro {
       // precompilación (sin bloquear la intro): sombreadores y texturas en la GPU de la intro antes de su plano
       const vis = r.visible; r.visible = true;
       const done = () => {
+        // Si la intro ya terminó (o se saltó) mientras se precompilaba, NO subir las texturas: el gancho que suelta la
+        // imagen ya está restaurado, la intro la liberaría y el héroe se vería «de cristal» en el juego (móvil).
+        if (!this.playing || this.m3d[id] !== e) return;
         try { r.traverse((o) => { const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const mt of mats) for (const k in mt) { const t = mt[k]; if (t && t.isTexture) this.r.initTexture(t); } }); } catch (er) { /* */ }
         e.ready = true;
       };
