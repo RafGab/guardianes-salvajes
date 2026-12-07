@@ -2000,6 +2000,8 @@ export class Game {
       else ui.prompt(`${KEY('F', '🐾')} Rescatar · ${v.info.label}`);
       return;
     }
+    const vp = this.vehicles.prompt(KEY); // junto a un vehículo, E sube: el aviso debe decir lo mismo
+    if (vp) return ui.prompt(vp);
     for (const s of this.world.signs) {
       if (Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < 3.6 && Math.abs(s.y - player.pos.y) < 4) {
         ui.prompt(`${KEY('E', '💡')} Leer cartel`);
@@ -2007,8 +2009,6 @@ export class Game {
       }
     }
     if (inSafe && player.carrying.length) return ui.prompt('🏥 Entregando en el refugio…');
-    const vp = this.vehicles.prompt(KEY);
-    if (vp) return ui.prompt(vp);
     ui.prompt(null);
   }
 
