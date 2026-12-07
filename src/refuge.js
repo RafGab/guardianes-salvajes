@@ -4,16 +4,16 @@ import { makeCanvas, texFromCanvas, TAU } from './utils.js';
 import { CFG } from './terrain.js';
 
 const STYLES = {
-  camp: { sign: 'REFUGIO  +', signBg: '#11803f', disc: 0xa8aaa8, tents: [0xf0f0e8, 0xe8853a, 0xf0f0e8], extra: null },
-  bunker: { sign: 'REFUGIO VOLCÁN', signBg: '#8a2a10', disc: 0x55504a, tents: [0xc9c0b0, 0xe8853a, 0xc9c0b0], extra: 'bunker' },
-  shelter: { sign: 'REFUGIO HURACÁN', signBg: '#0d5a8a', disc: 0xb4b8b8, tents: [0xf0f0e8, 0x2e86c1, 0xf0f0e8], extra: 'lighthouse' },
-  oasis: { sign: 'REFUGIO OASIS', signBg: '#8a6a10', disc: 0xc9b48a, tents: [0xe8d8b0, 0xc0392b, 0xe8d8b0], extra: 'palms' },
-  lodge: { sign: 'REFUGIO MONTAÑA', signBg: '#1a4a6a', disc: 0xcfd8e2, tents: [0xf0f4f8, 0xd8452a, 0xf0f4f8], extra: 'lodge' },
-  nivoria: { sign: 'REFUGIO MONTAÑA', signBg: '#1a4a6a', disc: 0xcfd8e2, tents: [0xf0f4f8, 0xd8452a, 0xf0f4f8], extra: null, face: { x: 30, z: -70 } }, // sin cabaña; el portal mira a la carretera por la que se llega
-  mine: { sign: 'REFUGIO MINERO', signBg: '#4a4b55', disc: 0x8a8c94, tents: [0xe8e8e4, 0xe8853a, 0xe8e8e4], extra: 'bunker' }, // Rockslide
-  farm: { sign: 'REFUGIO + AGUA', signBg: '#1a6a3a', disc: 0xb8aa88, tents: [0xf0f0e0, 0x2e86c1, 0xf0f0e0], extra: 'tank' },
-  apocalia: { sign: 'BASE APOCALIA', signBg: '#4a1a6a', disc: 0x4a4e58, tents: [0x8a8e98, 0xff8a2a, 0x8a8e98], extra: null }, // helipuerto de metal; pilares de energía alrededor (apocalia_fx.js)
-  quake: { sign: 'ZONA SEGURA', signBg: '#11803f', disc: 0xa8aaa8, tents: [0xf0f0e8, 0xe8853a, 0xf0f0e8], extra: null },
+  camp: { sign: 'REFUGIO', signBg: '#11803f', disc: 0xa8aaa8, tents: [0xf0f0e8, 0xe8853a, 0xf0f0e8], extra: null },
+  bunker: { sign: 'REFUGIO', signBg: '#8a2a10', disc: 0x55504a, tents: [0xc9c0b0, 0xe8853a, 0xc9c0b0], extra: 'bunker' },
+  shelter: { sign: 'REFUGIO', signBg: '#0d5a8a', disc: 0xb4b8b8, tents: [0xf0f0e8, 0x2e86c1, 0xf0f0e8], extra: 'lighthouse' },
+  oasis: { sign: 'REFUGIO', signBg: '#8a6a10', disc: 0xc9b48a, tents: [0xe8d8b0, 0xc0392b, 0xe8d8b0], extra: 'palms' },
+  lodge: { sign: 'REFUGIO', signBg: '#1a4a6a', disc: 0xcfd8e2, tents: [0xf0f4f8, 0xd8452a, 0xf0f4f8], extra: 'lodge' },
+  nivoria: { sign: 'REFUGIO', signBg: '#1a4a6a', disc: 0xcfd8e2, tents: [0xf0f4f8, 0xd8452a, 0xf0f4f8], extra: null, face: { x: 30, z: -70 } }, // sin cabaña; el portal mira a la carretera por la que se llega
+  mine: { sign: 'REFUGIO', signBg: '#4a4b55', disc: 0x8a8c94, tents: [0xe8e8e4, 0xe8853a, 0xe8e8e4], extra: 'bunker' }, // Rockslide
+  farm: { sign: 'REFUGIO', signBg: '#1a6a3a', disc: 0xb8aa88, tents: [0xf0f0e0, 0x2e86c1, 0xf0f0e0], extra: 'tank' },
+  apocalia: { sign: 'REFUGIO', signBg: '#4a1a6a', disc: 0x4a4e58, tents: [0x8a8e98, 0xff8a2a, 0x8a8e98], extra: null }, // helipuerto de metal; pilares de energía alrededor (apocalia_fx.js)
+  quake: { sign: 'REFUGIO', signBg: '#11803f', disc: 0xa8aaa8, tents: [0xf0f0e8, 0xe8853a, 0xf0f0e8], extra: null },
 };
 
 export function buildRefuge(scene, addSolid, styleName = 'camp') {

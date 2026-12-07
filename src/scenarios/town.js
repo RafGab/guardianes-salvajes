@@ -139,15 +139,17 @@ export function build(K, { scene }) {
       K.box(x - 3.6, -3.2, zc - 1, 2.6, 1.6, 3, 0x9a8a78, { tag: 'rubble' });
     }
   };
-  // PUENTE ROCA (carpeta MUNDOS) sustituye al puente del oeste: cruza la grieta entre el centro y el barrio sur
+  // PUENTE ROCA (carpeta MUNDOS): los dos puentes contiguos (oeste y centro) son el mismo modelo, con una sola geometría
   {
-    const x = -20, zc = canalC(x), MP = modelBatch();
-    if (modelBridge(K, MP, { file: 'puente_roca', piece: '*@a', x0: x, z0: zc + 8.5, x1: x, z1: zc - 8.5, name: 'puentes', sy: 0.46, baseY: -0.25, stairs: 0xa89a86 })) {
-      MP.flush(scene);
-      K.cand('bridge', x, Math.max(terrainH(x, zc + 11), terrainH(x, zc - 11)) + 0.3, zc, { zone: 'puente de roca', over: true });
-    } else bridgeAt(x, false);
+    const MP = modelBatch();
+    for (const x of [-20, 0]) {
+      const zc = canalC(x);
+      if (modelBridge(K, MP, { file: 'puente_roca', piece: '*@a', x0: x, z0: zc + 8.5, x1: x, z1: zc - 8.5, name: 'puentes', sy: 0.46, baseY: -0.25, stairs: 0xa89a86 })) {
+        K.cand('bridge', x, Math.max(terrainH(x, zc + 11), terrainH(x, zc - 11)) + 0.3, zc, { zone: 'puente de roca', over: true });
+      } else bridgeAt(x, false);
+    }
+    MP.flush(scene);
   }
-  bridgeAt(0, false);
   bridgeAt(36, true);
   bridgeAt(70, false);
   for (let i = 0; i < 10; i++) {
