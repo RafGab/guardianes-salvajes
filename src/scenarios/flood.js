@@ -373,7 +373,7 @@ export function build(K, { scene }) {
     extra: {
       seed, hazard: 'flood', windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },
       // la lancha amarrada junto al extremo del muelle, mirando al mar abierto
-      vehicles: [{ type: 'boat', x: FARO.x - 11, z: FARO.z, ry: -Math.PI / 2 }],   // amarrada al islote del faro, con la proa hacia la isla
+      vehicles: [{ type: 'boat', x: FARO.x - 11.5, z: FARO.z, ry: 0 }],   // amarrada de costado al islote del faro: detrás queda mar abierto para la cámara
       tick(dt, t, cam, pl, W) { for (const f of ticks) f(dt, t, W); },
       ensureDecor() { placePieces(); placeDeco(); placeFauna(); },
       flowAt(x, z, W, out) {

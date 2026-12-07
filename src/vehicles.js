@@ -97,7 +97,7 @@ const TYPES = {
     cam: { dist: 15, pitch: 0.22, aim: 1.6 },
   },
   ship: {
-    kind: 'ship', aligned: true, roll: Math.PI / 2, yawFix: -Math.PI / 2,
+    kind: 'ship', aligned: true, rollFix: Math.PI / 2, yawFix: -Math.PI / 2,
     label: 'nave espacial', icon: '🛸', model: 'nave_space', len: 7, hideRider: true,
     maxF: 34, maxR: 12, accel: 14, brake: 20, steer: 1.15, climb: 12, ceil: 80, strafe: 11,
     seat: [0, 0.5, 0],
@@ -201,7 +201,7 @@ export class Vehicle {
     let box = new THREE.Box3().setFromObject(m);
     let inner = m;
     if (T.aligned) { // pieza en diagonal en el modelo: se gira para que su eje largo quede a lo largo de z
-      if (T.roll) { m.rotation.order = 'YXZ'; m.rotation.x = T.roll; }   // el modelo viene con las alas en vertical: se gira sobre su eje largo
+      if (T.rollFix) { m.rotation.order = 'YXZ'; m.rotation.x = T.rollFix; }   // el modelo viene con las alas en vertical: se gira sobre su eje largo
       const yaw = T.yawFix === undefined ? longYaw(m) : 0, wrap = new THREE.Group();
       m.rotation.y = T.yawFix === undefined ? yaw + Math.PI / 2 : T.yawFix; wrap.add(m); wrap.updateMatrixWorld(true);
       // caja precisa (por vértices): la caja girada de la caja del modelo saldría cuadrada
