@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
-import { M4, unitBox, unitCyl, unitCone, unitIco } from '../kit.js';
+import { M4, unitBox, unitCyl, unitCone, unitIco, portalFront } from '../kit.js';
 import { decorTormenta } from './tormenta_decor.js';
-import { modelBatch, pieceInfo, centerOf, modelBridge } from './modelos3d.js';
-import { clamp } from '../utils.js';
+import { modelBatch, pieceInfo, centerOf, modelBridge, placeModel, clearSpot } from './modelos3d.js';
+import { clamp, makeRng } from '../utils.js';
 import { boatGeometry, raftGeometry, crateGeometry, barrelGeometry, logGeometry } from '../bodies.js';
 
 export const seed = 5505;
@@ -238,6 +238,26 @@ export function build(K, { scene }) {
 
   // ---- palmeras de la playa y la aldea ----
   for (const p of K.scatter(mob ? 26 : 48, { x0: -100, x1: 108, z0: -104, z1: 104 }, { minDist: 6, accept: (x, z) => !inWater(x, z) && !isBlocked(x, z, 2) && !nearRoute(x, z, 2) && Math.abs(x) > 4 && terrainH(x, z) < 6 })) K.tree('palm', p.x, p.z, rr(0.9, 1.35));
+
+  // ---- PALMERAS_FANTASIA (carpeta MUNDOS): palmeras altas y matas bajas por la playa y la aldea, fuera de los senderos
+  if (pieceInfo('palmeras_fantasia', 'palma_a')) {
+    const R = makeRng(2727), r2 = (a, b) => a + R.next() * (b - a), M = modelBatch();
+    const plant = (piece, n, h0, h1, rad, solid) => {
+      for (let i = 0, k = 0; i < 900 && k < n; i++) {
+        const x = r2(-96, 102), z = r2(-98, 98), h = r2(h0, h1);
+        if (inWater(x, z) || onRunway(x, z, rad + 1) || isBlocked(x, z, rad) || nearRoute(x, z, rad + 1.5) || Math.abs(x) < 7 || terrainH(x, z) > 6 || terrainH(x, z) < 0.7 || portalFront(x, z) || !clearSpot(K, x, z, rad)) continue;
+        if (Math.hypot(x - CFG.START.x, z - CFG.START.z) < 14) continue;
+        placeModel(K, M, 'palmeras_fantasia', piece, { x, z, h, ry: r2(0, Math.PI * 2), sink: 0.15, solid: false });
+        const g = terrainH(x, z);
+        if (solid) K.solid(x - 0.45, x + 0.45, g - 1, g + h * 0.6, z - 0.45, z + 0.45, 'tree');
+        blocked.push({ x, z, hw: rad, hd: rad });
+        k++;
+      }
+    };
+    plant('palma_a', mob ? 12 : 20, 6, 8.5, 2.6, true);
+    plant('palma_b', mob ? 10 : 18, 2.2, 3.2, 1.6, false);
+    M.flush(scene);
+  }
 
   // ---- senderos: candidatos y sitios de obstáculos; puntos para los objetos que arrastra el agua ----
   const pathPts = [];

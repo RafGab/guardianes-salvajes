@@ -231,3 +231,10 @@ export function modelBridge(K, M, { file, piece = 'puente', x0, z0, x1, z1, extr
   }
   return { h, y, len, top: y + Math.max(...prof) * hy };
 }
+
+// ¿Cabe una planta de radio r en (x, z)? Sin sólidos, puntos de rescate, sitios de obstáculos ni carteles encima.
+export function clearSpot(K, x, z, r, minC = 3) {
+  const g = terrainH(x, z);
+  if ([...K.cands, ...(K.sites || []), ...(K.signs || [])].some((c) => Math.hypot(c.x - x, c.z - z) < minC + r * 0.5)) return false;
+  return !K.solids.some((s) => s.x0 < x + r && s.x1 > x - r && s.z0 < z + r && s.z1 > z - r && s.y1 > g + 0.3);
+}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { unitIco, unitCone, unitBox, M4 } from '../kit.js';
+import { unitIco, unitCone, unitBox, M4, portalFront } from '../kit.js';
+import { modelBatch, placeModel, pieceInfo, clearSpot } from './modelos3d.js';
 import { makeRng } from '../utils.js';
 import { propModel } from '../props.js';
 import { shapeTerrain, buildFantasy, drawVillagePaths, reserved, linkDist } from './nivoria_fantasy.js';
@@ -131,8 +132,12 @@ export function build(K, { scene }) {
   // DENSIDAD INTELIGENTE: los abetos se agrupan en arboledas (ruido de baja frecuencia) y dejan claros abiertos
   // para correr y usar habilidades; las laderas del borde siguen pobladas (fondo)
   const grove = (x, z) => n2(x + 31, z - 17, 0.045) > 0.47 || Math.hypot(x * 0.8, z + 6) > 74;
+  // PINO_NIEVE1 y PINO_NIEVE2 (carpeta MUNDOS) sustituyen a los abetos: se reparten al final (ver plantPines). Aquí solo
+  // se consume el mismo sorteo que antes para que el resto del mapa no cambie de sitio.
+  const newPines = !!(pieceInfo('pino_nieve1', '*') && pieceInfo('pino_nieve2', '*'));
   for (const p of K.scatter(340, { x0: -108, x1: 108, z0: -108, z1: 108 }, { minDist: 3.6, accept: (x, z, h) => free(x, z) && !reserved(x, z) && !onLake(x, z, 4) && Math.hypot(x - S.x, z - S.z) > 24 && pathDist(x, z, ROAD).d > 9.5 && linkDist(x, z, ROAD, pathPoint) > 6 && h < 22 && grove(x, z) && spots.every((s) => Math.hypot(s[0] - x, s[1] - z) > 10) })) {
     const s0 = rr(0.9, 1.4), hsh = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453) % 1;
+    if (newPines) { if (!portalFront(p.x, p.z)) { rng.range(0, Math.PI * 2); rng.range(0.85, 1.12); } continue; }
     K.tree(FIRS[Math.floor(hsh * 4)], p.x, p.z, 0.72 + (s0 - 0.9) * 1.6);
   }
   for (const p of K.scatter(24, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 8, accept: (x, z) => free(x, z) && !reserved(x, z) && !onLake(x, z, 3) && pathDist(x, z, ROAD).d > 8 && linkDist(x, z, ROAD, pathPoint) > 6 })) K.rock(p.x, p.z, rr(0.9, 2.4), 0xdfe6ec);
@@ -251,11 +256,32 @@ export function build(K, { scene }) {
   decorate(K, { LAKE, ROAD, free, chalets, huts });
   buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }); // reino de hielo: auroras, árbol, castillo, puente, aldeas, flora
 
+  if (newPines) plantPines(K, scene, { free: (x, z) => free(x, z) && !reserved(x, z) && !onLake(x, z, 4) && Math.hypot(x - S.x, z - S.z) > 24 && Math.hypot(x - T.x, z - T.z) > 14 && pathDist(x, z, ROAD).d > 9.5 && linkDist(x, z, ROAD, pathPoint) > 6 && spots.every((q) => Math.hypot(q[0] - x, q[1] - z) > 10) });
+
   return makeDescriptor(K, scene, {
     noDecor: (x, z) => reserved(x, z) || pathDist(x, z, ROAD).d < 9 || onLake(x, z, 6), // cristales y torre: fuera de aldeas, monumentos, carretera y lago
     id: 'ice', look, paint, refugeStyle: 'nivoria', groundDetail: 'snow', mapView: { cx: 0, cz: -15, half: 105 }, windAmp: 1.6,
     extra: { warmSpots: warm, lake: LAKE, medals: iglu ? [iglu] : [] },
   });
+}
+
+/* Pinos nevados repartidos por todo el mapa: uno como mucho por celda, desplazado al azar (ni arboledas apretadas ni
+   filas), alternando los dos modelos y con tamaños variados. */
+function plantPines(K, scene, { free }) {
+  const R = makeRng(9393), rr = (a, b) => a + R.next() * (b - a), M = modelBatch();
+  const cell = K.mobile ? 13.5 : 11;
+  for (let cz = -104; cz < 104; cz += cell) for (let cx = -104; cx < 104; cx += cell) {
+    if (R.next() < 0.12) continue; // claros
+    const file = R.next() < 0.5 ? 'pino_nieve1' : 'pino_nieve2', h = rr(5.5, 9.5), ry = rr(0, Math.PI * 2);
+    for (let k = 0; k < 5; k++) {
+      const x = cx + rr(0.15, 0.85) * cell, z = cz + rr(0.15, 0.85) * cell, g = terrainH(x, z);
+      if (g > 22 || portalFront(x, z) || !free(x, z) || !clearSpot(K, x, z, h * 0.3)) continue;
+      placeModel(K, M, file, '*', { x, z, h, ry, sink: 0.2, solid: false });
+      K.solid(x - 0.5, x + 0.5, g - 1, g + h * 0.7, z - 0.5, z + 0.5, 'tree');
+      break;
+    }
+  }
+  M.flush(scene);
 }
 
 /* ====================================================================================================== */

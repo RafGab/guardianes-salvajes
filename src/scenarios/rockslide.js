@@ -1,6 +1,8 @@
-import { modelBatch, modelHouse, pieceInfo, footprint, placeModel, halfSize } from './modelos3d.js';
+import { modelBatch, modelHouse, pieceInfo, footprint, placeModel, halfSize, clearSpot } from './modelos3d.js';
+import { makeRng } from '../utils.js';
+import { portalFront } from '../kit.js';
 import { slope } from './mundos_decor.js';
-import { CFG, terrainH, setTerrain, smoothstep, lerp, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
+import { CFG, terrainH, setTerrain, smoothstep, n2, pathDist, pathPoint, refugeHeight, startFlat, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
 
 /* ======================================================================
    MUNDO 4 · ROCKSLIDE — avalancha de roca en el valle minero de Pedregal
@@ -35,8 +37,6 @@ function rockslideTerrain(x, z) {
   h += wall * (36 + 10 * n2(x, z, 0.035)) + smoothstep(30, 62, u) * 7 * n2(x, z, 0.14); // paredes con crestas dentadas
   h += smoothstep(-74, -108, z) * 26 + smoothstep(90, 118, z) * 18;                        // cierran el valle
   for (const L of LANES) { const d = pathDist(x, z, L).d; if (d < 5 && u > 12) h -= 2.2 * smoothstep(5, 1.2, d) * smoothstep(12, 24, u); } // canales
-  // explanada del castillo, en la boca de entrada: sin ella la ladera de cierre lo dejaba medio enterrado
-  h = lerp(h, 2.1, smoothstep(24, 18, Math.abs(x - cx(101))) * smoothstep(80, 87, z) * smoothstep(124, 115, z));
   h = refugeHeight(h, x, z);
   h = startFlat(h, x, z, 2);
   return h;
@@ -116,11 +116,8 @@ export function build(K, { scene }) {
     for (let k = 0; k < 4; k++) K.cand('street', mx + rr(4, 12), G(mx + 6, mz), mz + rr(-3, 6), { zone: 'mina de Pedregal', type: 'ground' });
   }
 
-  // ---- parte baja del valle: el CASTILLO DE FANTASÍA DE ROCA cerrando la boca de entrada (detrás del inicio),
-  // flanqueado por ruinas, torres de roca y peñascos a distintas alturas ----
+  // ---- boca de entrada del valle (detrás del inicio): ruinas, torres de roca y peñascos ----
   {
-    const cz = 101;
-    if (pieceInfo('castillo_roca', '*')) placeModel(K, M, 'castillo_roca', '*', { x: cx(cz), z: cz, h: 15, ry: Math.PI, sink: 0.4, solidK: 0.82, topK: 0.9, tag: 'building' });
     for (const sd of [-1, 1]) {
       if (pieceInfo('rock_tower', '*')) placeModel(K, M, 'rock_tower', '*', { x: cx(88) + sd * 19, z: 88, h: 11, ry: sd * 0.7, sink: 0.5, solidK: 0.6, topK: 0.9, tag: 'rock' });
       if (pieceInfo('stone_ruins', 'ruinas')) placeModel(K, M, 'stone_ruins', 'ruinas', { x: cx(76) + sd * 20, z: 74, h: 6.5, ry: -sd * Math.PI / 2, sink: 0.3, solidK: 0.6, topK: 0.6, tag: 'wall' });
@@ -196,6 +193,41 @@ export function build(K, { scene }) {
     },
     draw: (g, px, sz) => paintRefugeAndStart(g, px, sz, '#9a9ca4'),
   });
+
+  // ---- LADERA1 y LADERA2 (carpeta MUNDOS): afloramientos al pie de las dos paredes del valle y cerrando la boca sur, con
+  // la cara de piedra hacia el centro. HELECHO al pie de las rocas. Sorteo propio: el resto del mapa no cambia de sitio.
+  {
+    const R = makeRng(8181), r2 = (a, b) => a + R.next() * (b - a), LD = [];
+    const put = (x, z, h, ry, file) => {
+      const r = halfSize(file, '*', h, ry);
+      if (!r || portalFront(x, z) || laneD(x, z) < r * 0.55 + 2.5 || pathDist(x, z, road).d < r + 4 || G(x, z) > 24) return false;
+      if (Math.hypot(x - AR.x, z - AR.z) < AR.r + r || Math.hypot(x - S.x, z - S.z) < 16 + r || Math.hypot(x - T.x, z - T.z) < 10 + r || !clearSpot(K, x, z, r * 0.6, 2)) return false;
+      // la base del modelo es irregular (la de LADERA2, en diagonal): se hunde según su forma para que no quede aire debajo
+      placeModel(K, M, file, '*', { x, z, h, ry, sink: h * (file === 'ladera2' ? 0.28 : 0.12), solidK: 0.72, topK: 0.92, tag: 'rock' });
+      LD.push({ x, z, r });
+      return true;
+    };
+    if (pieceInfo('ladera1', '*') && pieceInfo('ladera2', '*')) {
+      let n = 0;
+      for (const side of [-1, 1]) for (let z0 = -58; z0 <= 66; z0 += K.mobile ? 15 : 12) {
+        const file = n++ % 2 ? 'ladera2' : 'ladera1', h = r2(7.5, 12), ry = -side * Math.PI / 2 + r2(-0.25, 0.25);
+        for (let k = 0; k < 10; k++) { const z = z0 + r2(-5, 5); if (put(cx(z) + side * r2(22, 31), z, h, ry, file)) break; }
+      }
+      for (const [u, z, file] of [[-24, 94, 'ladera1'], [-9, 99, 'ladera2'], [8, 100, 'ladera1'], [23, 93, 'ladera2']]) put(cx(z) + u, z, r2(10, 14), Math.PI + r2(-0.2, 0.2), file);
+    }
+    if (pieceInfo('helecho', '*')) {
+      const fern = (x, z) => {
+        const h = r2(0.9, 1.9);
+        if (G(x, z) > 18 || laneD(x, z) < 4 || pathDist(x, z, road).d < 4.5 || portalFront(x, z) || !clearSpot(K, x, z, 0.5, 1.8)) return 0;
+        placeModel(K, M, 'helecho', '*', { x, z, h, ry: r2(0, Math.PI * 2), y: G(x, z) - 0.12, solid: false }); // a la altura de su tronco: en pendiente no se entierra
+        return 1;
+      };
+      let n = 0; const max = K.mobile ? 45 : 80;
+      // matas al pie de las laderas (del lado del valle) y alrededor de los peñascos
+      for (const L of LD) { const dir = L.x > cx(L.z) ? -1 : 1; for (let k = 0; k < 3 && n < max; k++) n += fern(L.x + dir * (L.r * 0.7 + r2(0.4, 2.2)), L.z + r2(-L.r, L.r)); }
+      for (let i = 0; i < 600 && n < max; i++) { const z = r2(-64, 78), x = cx(z) + (R.next() < 0.5 ? -1 : 1) * r2(8, 24); n += fern(x, z); }
+    }
+  }
 
   M.flush(scene);
   return makeDescriptor(K, scene, {
