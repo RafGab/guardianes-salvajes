@@ -64,7 +64,7 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
 
   /* ---------- terreno y estructuras ---------- */
   const ground = sc.paint();
-  const terrainMesh = buildTerrain(scene, ground.tex, { tint: !!sc.terrainTint, detail: sc.groundDetail });
+  const terrainMesh = buildTerrain(scene, ground.tex, { tint: !!sc.terrainTint, detail: sc.groundDetail, drop: sc.terrainDrop });
   // (Apocalia) el suelo visible es el propio modelo del mundo: el terreno solo da la física y el minimapa
   if (sc.hideTerrain && terrainMesh) terrainMesh.visible = false;
   W.groundCanvas = ground.canvas;

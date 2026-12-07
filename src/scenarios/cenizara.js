@@ -5,6 +5,7 @@ import { fantasyTreeBatch } from './arboles_fantasia.js';
 import { lavaMaterial } from './cenizara_rt.js';
 import { createCenizaraFX } from './cenizara_fx.js';
 import { decorLava } from './mundos_decor.js';
+import { createVolcano } from './volcan.js';
 
 /* ======================================================================
    NIVEL 3 · CENIZARA — el volcán de fuego y la ciudad arrasada
@@ -97,6 +98,20 @@ const riverZ = (x) => {
   return RIVER[RIVER.length - 1][1];
 };
 const terraceY = (z) => (z < W2 ? T3Y : z < W1 ? T2Y : T1Y);
+// modelo nuevo del volcán (si no ha cargado, se queda el cono de terreno de siempre)
+let VM = null;
+const CONE0 = { streams: CONE_STREAMS.slice(), flows: CONE_FLOWS.slice(), crater: VOLC.crater, floor: VOLC.floor, lake: VOLC.lake };
+function setupVolcano() {
+  VM = createVolcano({ x: VOLC.x, z: VOLC.z, y: T3Y - 1.6, h: 70 });
+  // con el modelo, la lava de la ladera es la suya: solo quedan las colas que enlazan su pie con los ríos de las terrazas
+  CONE_STREAMS.splice(0, CONE_STREAMS.length, ...(VM ? [[[-30, -91], [-40, -80]], [[32, -93], [40, -84]]] : CONE0.streams));
+  CONE_FLOWS.splice(0, CONE_FLOWS.length, ...(VM ? [] : CONE0.flows));
+  VOLC.crater = VM ? Math.min(13, Math.max(8, VM.rimR)) : CONE0.crater;
+  VOLC.floor = VM ? VM.floor : CONE0.floor;
+  VOLC.lake = VM ? VM.floor + 0.3 : CONE0.lake;
+}
+// ¿está (x, z) sobre las rocas del volcán?
+const onVolcano = (x, z) => !!VM && VM.heightAt(x, z) > T3Y + 0.8;
 const terraceSmooth = (z) => T1Y + (T2Y - T1Y) * smoothstep(W1 + 0.6, W1 - 0.6, z) + (T3Y - T2Y) * smoothstep(W2 + 0.6, W2 - 0.6, z);
 const volcR = (x, z) => Math.hypot(x - VOLC.x, z - VOLC.z);
 const coneH = (r) => T3Y + VOLC.H * Math.pow(Math.max(0, 1 - r / VOLC.R), 1.35);
@@ -114,7 +129,8 @@ function cenizaraTerrain(x, z) {
     if (lr < LAKE.island + 0.8) h = lerp(T2Y + 0.35, h, smoothstep(LAKE.island, LAKE.island + 0.8, lr));
     // el gran cono y su cráter
     const r = volcR(x, z);
-    if (r < VOLC.R) {
+    if (VM) h = Math.max(h, VM.heightAt(x, z));
+    else if (r < VOLC.R) {
       let c = coneH(r) + 1.6 * n2(x, z, 0.08) * (1 - r / VOLC.R) + 1.2 * Math.sin(Math.atan2(z - VOLC.z, x - VOLC.x) * 9) * smoothstep(VOLC.R, 20, r) * smoothstep(8, 18, r);
       if (r < VOLC.crater + 3) c = lerp(VOLC.floor, c, smoothstep(VOLC.crater - 3, VOLC.crater + 1, r));
       for (const s of CONE_STREAMS) { const d = pathDist(x, z, s).d; if (d < 3.6) c -= 0.7 * smoothstep(3.6, 1.6, d); }
@@ -183,7 +199,12 @@ function disc(r) {
 
 export function build(K, { scene }) {
   setStartSafe({ x: 0, z: 100 }, { x: 0, z: -66, y: T3Y, r: 8 });
+  setupVolcano();
   setTerrain(cenizaraTerrain);
+  if (VM) {
+    VM.model.traverse((o) => { if (o.isMesh) { o.castShadow = !K.mobile; o.receiveShadow = true; } });
+    scene.add(VM.model);
+  }
   const rng = K.rng;
   const S = CFG.SAFE, T = CFG.START;
   const rr = (a, b) => a + rng.next() * (b - a);
@@ -275,7 +296,7 @@ export function build(K, { scene }) {
     for (let t = 0; t <= 1.0001; t += 0.01) { const [x, z] = pathPoint(path, t); s.push({ x, z, y: G(x, z) + 0.12, half: 1.5 * (1 - smoothstep(0.55, 1, t)) + 0.2 }); }
     addLava(ribbon(s, 1.4));
   });
-  { const m = addLava(disc(VOLC.crater - 1.5), 0); m.position.set(VOLC.x, VOLC.lake, VOLC.z); }
+  if (!VM) { const m = addLava(disc(VOLC.crater - 1.5), 0); m.position.set(VOLC.x, VOLC.lake, VOLC.z); } // el modelo trae su propio cráter de lava
   { const m = addLava(disc(LAKE.r + 0.6), 0); m.position.set(LAKE.x, T2Y - 0.45, LAKE.z); }
   for (const c of CRATERS) { const m = addLava(disc(1.9), 0); m.position.set(c.x, T1Y - 0.7, c.z); }
   for (const [px, pz, pr] of PUDDLES) { const m = addLava(disc(pr + 0.2), 0); m.position.set(px, (px < UPPER_X ? T1Y : CITY_Y) - 0.18, pz); }
@@ -800,7 +821,7 @@ export function build(K, { scene }) {
     // rocas de lava con llamas: en las orillas del río, junto a los cráteres y en las faldas del volcán
     for (const [x, z, h, ry] of [[-20, riverZ(-20) + BANK + 3, 2.4, 0.5], [32, riverZ(32) + BANK + 3, 2.2, 2.1], [-88, riverZ(-88) + BANK + 3, 2.6, 4.0], [-28, -8.5, 2.0, 1.4], [32, 1.5, 2.2, 3.6], [-26, -92, 2.8, 0.2], [26, -94, 2.6, 5.0], [86, -30, 2.4, 2.8]]) {
       const p = spot(x, z, 2.6, 2.6, { pad: 0.4, road: 3 });
-      if (!p) continue;
+      if (!p || onVolcano(p[0], p[1])) continue;
       const g = G(p[0], p[1]);
       if (prop('rocas', h, p[0], g - 0.15, p[1], ry)) { K.solid(p[0] - h * 0.42, p[0] + h * 0.42, g - 1, g + h * 0.38, p[1] - h * 0.42, p[1] + h * 0.42, 'rock'); extra.lights.push([p[0], g + h * 0.7, p[1], 0xff6a20, 7, 10]); }
     }
@@ -853,7 +874,7 @@ export function build(K, { scene }) {
     const inCave = (x, z) => x > 0 && x < 30 && z > -46 && z < -28;
 
     // --- EL VOLCÁN: columnas de basalto, corona del cráter, agujas y grietas de magma ---
-    fx.volcano({
+    if (!VM) fx.volcano({
       V: VOLC, coneR: VOLC.R, avoid: (x, z, pad, rim = false) => {
         if (pathDist(x, z, TRAIL).d < 5 + pad) return true;
         if (Math.hypot(x - VOLC.x, z - (VOLC.z + VOLC.crater + 1.4)) < 7 + pad) return true; // sendero y secreto del borde del cráter
@@ -865,7 +886,7 @@ export function build(K, { scene }) {
     });
     // venas de magma que se ramifican desde las coladas por las laderas
     const flows = [...CONE_STREAMS, ...CONE_FLOWS];
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < (VM ? 0 : 26); i++) {
       const path = R.pick(flows), t = R.range(0.12, 0.85);
       let [x, z] = pathPoint(path, t);
       const [x2, z2] = pathPoint(path, Math.min(1, t + 0.02));
@@ -881,7 +902,7 @@ export function build(K, { scene }) {
     // grietas en la base del cono
     for (let i = 0; i < 18; i++) {
       const a = R.range(0, 6.283), r = VOLC.R + R.range(-5, 6), x = VOLC.x + Math.cos(a) * r, z = VOLC.z + Math.sin(a) * r;
-      if (!onTerrace(x, z) || nearSafe(x, z, 18) || !arenaFree(x, z, 3) || pathDist(x, z, TRAIL).d < 4 || lavaNear(x, z, 0.5) || roadD(x, z) < 3) continue;
+      if (onVolcano(x, z) || !onTerrace(x, z) || nearSafe(x, z, 18) || !arenaFree(x, z, 3) || pathDist(x, z, TRAIL).d < 4 || lavaNear(x, z, 0.5) || roadD(x, z) < 3) continue;
       fx.crackAt(x, z, R.range(5, 10), a + Math.PI / 2 + R.range(-0.5, 0.5));
     }
 
@@ -1031,7 +1052,7 @@ export function build(K, { scene }) {
     { id: 'cripta', name: 'Cripta del Templo de Lava', x0: extra.crypt.x0 + 0.3, x1: extra.crypt.x1 - 0.3, z0: extra.crypt.z0 + 0.3, z1: extra.crypt.z1 - 0.3, y0: T1Y - 1, y1: T1Y + 3 },
     { id: 'torre', name: 'Torre del Reloj', x0: TOWER.x - 3.2, x1: TOWER.x + 3.2, z0: TOWER.z - 3.2, z1: TOWER.z + 3.2, y0: K.extra.towerTop - 0.5, y1: K.extra.towerTop + 4 },
     { id: 'isla', name: 'Isla de Obsidiana', x0: LAKE.x - LAKE.island, x1: LAKE.x + LAKE.island, z0: LAKE.z - LAKE.island, z1: LAKE.z + LAKE.island, y0: T2Y - 0.5, y1: T2Y + 3 },
-    { id: 'crater', name: 'Borde del Cráter', x0: -6, x1: 6, z0: VOLC.z + VOLC.crater - 1, z1: VOLC.z + VOLC.crater + 5, y0: VOLC.floor - 2, y1: 80 },
+    { id: 'crater', name: 'Borde del Cráter', x0: -6, x1: 6, z0: VOLC.z + VOLC.crater - 1, z1: VOLC.z + VOLC.crater + 5, y0: VOLC.floor - 2, y1: VM ? VM.top + 6 : 80 },
   ];
   const caves = [{ x0: extra.crypt.x0, x1: extra.crypt.x1 + 0.6, z0: extra.crypt.z0, z1: extra.crypt.z1, y1: T1Y + 3.4, light: [-84, T1Y + 2.2, 42.8, 0xff7a2a] }];
   extra.lava = { riverPts: RIVER, riverHalf: RIVER_HALF, riverY: LAVA_Y, bank: BANK, streams: STREAMS, coneStreams: CONE_STREAMS, pools: lavaPools, W1, W2, T: [T1Y, T2Y, T3Y] };
@@ -1057,5 +1078,6 @@ export function build(K, { scene }) {
       cenizara: extra, tick: deco.tick,
     },
   });
+  if (VM) desc.terrainDrop = (x, z) => (onVolcano(x, z) ? 3.5 : 0); // el suelo dibujado queda escondido bajo el modelo
   return desc;
 }

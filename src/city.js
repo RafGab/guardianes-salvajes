@@ -679,7 +679,7 @@ export function bakeHeightMap(buildings) {
 /* ------------------------------------------------------------------ */
 /*  Malla de terreno                                                    */
 /* ------------------------------------------------------------------ */
-export function buildTerrain(scene, groundTex, { tint: useTint = true, detail = null } = {}) {
+export function buildTerrain(scene, groundTex, { tint: useTint = true, detail = null, drop = null } = {}) {
   const seg = 256;
   const geo = new THREE.PlaneGeometry(256, 256, seg, seg);
   geo.rotateX(-Math.PI / 2);
@@ -688,7 +688,7 @@ export function buildTerrain(scene, groundTex, { tint: useTint = true, detail = 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     const h = terrainH(x, z);
-    pos.setY(i, h);
+    pos.setY(i, h - (drop ? drop(x, z) : 0));
     const rock = useTint ? smoothstep(5, 15, h) * 0.7 : 0;
     const cheb = Math.max(Math.abs(x), Math.abs(z));
     const outside = useTint ? smoothstep(66, 80, cheb) : 0;
@@ -696,6 +696,7 @@ export function buildTerrain(scene, groundTex, { tint: useTint = true, detail = 
     col[i * 3] = lerp(tint, 0.66, rock);
     col[i * 3 + 1] = lerp(tint, 0.62, rock);
     col[i * 3 + 2] = lerp(tint, 0.56, rock);
+    if (drop && drop(x, z)) { col[i * 3] *= 0.3; col[i * 3 + 1] *= 0.2; col[i * 3 + 2] *= 0.16; } // lo que asoma entre las rocas del modelo, en sombra
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeVertexNormals();
