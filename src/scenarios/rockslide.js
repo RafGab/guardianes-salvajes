@@ -93,34 +93,18 @@ export function build(K, { scene }) {
   // plaza con fuente y la báscula de la mina
   { const pz = 22, px = cx(pz) + 6; K.cyl(px, G(px, pz), pz, 2.6, 0.8, 0x8a8a86, { solid: true, tag: 'fountain' }); for (let k = 0; k < 5; k++) K.cand('street', px + rr(-7, 7), G(px, pz), pz + rr(-6, 6), { zone: 'plaza del pueblo', type: 'ground' }); }
 
-  // ---- la entrada de la mina (ladera oeste) con raíles y vagonetas ----
+  // ---- explanada de la ladera oeste (antes la boca de la mina: la cueva, los raíles, las vagonetas y su valla se
+  // retiraron). Se conservan los mismos puntos de rescate, ahora en el suelo ----
   {
-    const mz = -24, mx = cx(mz) - 21, g = G(mx, mz), wood = 0x6a4a2e;
-    // boca de la mina: la cueva de CUEVA_ROCA (carpeta MUNDOS), con la entrada mirando a los raíles (este)
-    const cave = pieceInfo('cueva_roca', 'cueva') && placeModel(K, M, 'cueva_roca', 'cueva', { x: mx - 2.4, z: mz + 1.8, h: 7, ry: Math.PI / 2, sink: 0.3, solidK: 0.62, topK: 0.85, tag: 'rock' });
-    if (!cave) K.box(mx - 1.6, g, mz, 5, 5.5, 8, 0x4a4b52, { tag: 'rock' });
-    if (!cave) {
-      K.box(mx + 1.2, g, mz, 0.7, 4.2, 0.7, wood, { tag: 'post' }); K.box(mx + 1.2, g, mz + 3.6, 0.7, 4.2, 0.7, wood, { tag: 'post' });
-      K.box(mx + 1.2, g + 4.2, mz + 1.8, 0.8, 0.7, 4.6, wood, { solid: false });
-      K.box(mx + 0.95, g, mz + 1.8, 0.2, 3.9, 3.0, 0x0c0c0e, { solid: false });                  // boca oscura
-    }
-    for (const ox of [5.5, 11]) K.box(mx + ox, G(mx + ox, mz - 1.7), mz - 1.7, 4.2, 1.1, 0.18, wood, { tag: 'fence' }); // valla a lo largo de los raíles
-    for (let i = 0; i < 9; i++) { const x = mx + 2 + i * 1.6; K.box(x, G(x, mz + 1.8) + 0.05, mz + 1.8, 0.25, 0.12, 2.0, wood, { solid: false }); }
-    for (const dz of [0.6, 3.0]) K.box(mx + 9, G(mx + 9, mz + dz) + 0.18, mz + dz, 15, 0.1, 0.12, 0x4a4a4e, { solid: false });
-    for (const [ox, full] of [[4.5, true], [9.5, false]]) {
-      const x = mx + ox, gg = G(x, mz + 1.8);
-      K.box(x, gg + 0.3, mz + 1.8, 2.0, 1.1, 1.5, 0x5a3a26, { tag: 'crate' });
-      if (full) K.ico(x, gg + 1.45, mz + 1.8, 0.9, 0.45, 0.65, 0x3a3a40);
-      K.cand('roof', x, gg + 1.42, mz + 1.8, { zone: 'mina de Pedregal' });
-    }
+    const mz = -24, mx = cx(mz) - 21;
+    for (const ox of [4.5, 9.5]) K.cand('street', mx + ox, G(mx + ox, mz + 1.8), mz + 1.8, { zone: 'mina de Pedregal', type: 'ground' });
     for (let k = 0; k < 4; k++) K.cand('street', mx + rr(4, 12), G(mx + 6, mz), mz + rr(-3, 6), { zone: 'mina de Pedregal', type: 'ground' });
   }
 
-  // ---- boca de entrada del valle (detrás del inicio): ruinas, torres de roca y peñascos ----
+  // ---- boca de entrada del valle (detrás del inicio): torres de roca y peñascos (los arcos de piedra se retiraron) ----
   {
     for (const sd of [-1, 1]) {
       if (pieceInfo('rock_tower', '*')) placeModel(K, M, 'rock_tower', '*', { x: cx(88) + sd * 19, z: 88, h: 11, ry: sd * 0.7, sink: 0.5, solidK: 0.6, topK: 0.9, tag: 'rock' });
-      if (pieceInfo('stone_ruins', 'ruinas')) placeModel(K, M, 'stone_ruins', 'ruinas', { x: cx(76) + sd * 20, z: 74, h: 6.5, ry: -sd * Math.PI / 2, sink: 0.3, solidK: 0.6, topK: 0.6, tag: 'wall' });
       if (pieceInfo('rock', 'roca')) for (const [u, z, h] of [[14, 92, 4.2], [24, 80, 3], [29, 96, 5.5]]) placeModel(K, M, 'rock', 'roca', { x: cx(z) + sd * u, z, h, ry: rr(0, 6.28), sink: h * 0.18, solidK: 0.7, topK: 0.85, tag: 'rock' });
     }
   }
@@ -135,7 +119,35 @@ export function build(K, { scene }) {
     }
   }
 
-  // ---- STONE_RUINS, TORRE_ROCA y ROCK (carpeta MUNDOS) en las laderas, fuera del camino y del pueblo ----
+  // ---- LAS TORRES, abajo, en el fondo del valle donde caen las rocas (antes estaban en lo alto de las laderas): las dos
+  // ROCK_TOWER y la TORRE_ROCA, junto al final de los canales pero fuera de ellos y del camino. La torre mágica común a
+  // todos los mundos (fantasydecor.js) también baja: towerSpot ----
+  const towers = [];
+  const towerSpot = (r) => {
+    // primero junto a la boca de cada canal; si no cabe, en cualquier punto del fondo del valle (cada vez con menos margen)
+    for (const [gap, sep, cg] of [[3.5, 24, 2], [2.5, 18, 1], [1.5, 13, 0.5]]) {
+      for (let i = 0; i < 700; i++) {
+        const L = LANES[(i * 3 + towers.length * 2) % LANES.length], end = L[L.length - 1], side = end[0] > cx(end[1]) ? 1 : -1;
+        const z = i < 350 ? end[1] + rr(-12, 12) : rr(-52, 66), x = cx(z) + side * rr(9, 23);
+        if (G(x, z) > 14 || slope(x, z, r * 0.7) > 3.5 || laneD(x, z) < r * 0.8 + 1 || pathDist(x, z, road).d < r + gap || portalFront(x, z)) continue;
+        if (!free(x, z, r * 0.85) || nearCand(x, z, r + cg) || Math.hypot(x - AR.x, z - AR.z) < AR.r + r || towers.some((t) => Math.hypot(t.x - x, t.z - z) < sep)) continue;
+        towers.push({ x, z, r });
+        return [x, z];
+      }
+    }
+    return null;
+  };
+  for (const [file, piece, h, o] of [
+    ['rock_tower', '*', 21, { sink: 0.4, solidK: 0.55, topK: 0.9, tag: 'rock' }],
+    ['rock_tower', '*', 17, { sink: 0.4, solidK: 0.55, topK: 0.9, tag: 'rock' }],
+    ['torre_roca', 'torre', 13, { sink: 0.5, solidK: 0.72, topK: 0.95, tag: 'building' }],
+  ]) {
+    if (!pieceInfo(file, piece)) continue;
+    const p = towerSpot(halfSize(file, piece, h));
+    if (p) placeModel(K, M, file, piece, { x: p[0], z: p[1], h, ry: Math.atan2(cx(p[1]) - p[0], 0), ...o }); // mirando al camino
+  }
+  const magic = towerSpot(5);
+
   {
     const spotOn = (r, u0, u1, z0, z1, maxH = 14, maxSl = 3) => {
       for (let i = 0; i < 300; i++) {
@@ -145,10 +157,6 @@ export function build(K, { scene }) {
       }
       return null;
     };
-    // TORRE_ROCA: atalaya de piedra en un rellano de la ladera, visible desde todo el valle
-    if (pieceInfo('torre_roca', 'torre')) { const p = spotOn(5, 22, 32, 20, 60, 16, 4); if (p) placeModel(K, M, 'torre_roca', 'torre', { x: p[0], z: p[1], h: 15, ry: rr(0, 6.28), sink: 0.6, solidK: 0.72, topK: 0.95, tag: 'building' }); }
-    // STONE_RUINS: arcos de un templo antiguo en las laderas bajas
-    if (pieceInfo('stone_ruins', 'ruinas')) for (let k = 0; k < 3; k++) { const p = spotOn(4.5, 19, 28, -56, 62, 12, 3); if (p) placeModel(K, M, 'stone_ruins', 'ruinas', { x: p[0], z: p[1], h: 6, ry: rr(0, 6.28), sink: 0.3, solidK: 0.7, topK: 0.6, tag: 'wall' }); }
     // ROCK: grandes peñascos desprendidos de las paredes
     if (pieceInfo('rock', 'roca')) for (let k = 0; k < (K.mobile ? 6 : 11); k++) { const h = rr(2.4, 4.6), r = halfSize('rock', 'roca', h); const p = spotOn(r, 18, 40, -64, 70, 22, 5); if (p) placeModel(K, M, 'rock', 'roca', { x: p[0], z: p[1], h, ry: rr(0, 6.28), sink: h * 0.15, solidK: 0.72, topK: 0.85, tag: 'rock' }); }
   }
@@ -169,10 +177,17 @@ export function build(K, { scene }) {
     K.box(x, g - 0.5, z, 4.2, 3.4, 4.2, rng.pick(grays), { tag: 'rock' });
     K.cand('ledge', x, g + 2.92, z, { zone: 'repisas de la pared', needsTool: 'rope' });
   }
-  // ---- bloques caídos, pedregal, pinos y matorrales ----
+  // ---- bloques caídos, pedregal, helechos y matorrales ----
   for (const p of K.scatter(90, { x0: -100, x1: 100, z0: -90, z1: 90 }, { minDist: 6, accept: (x, z) => free(x, z, 2) && pathDist(x, z, road).d > 4 })) K.rock(p.x, p.z, rr(0.9, 3.2), rng.pick(grays));
   for (const L of LANES) for (let t = 0.1; t < 1; t += 0.12) { const [x, z] = pathPoint(L, t); K.rock(x + rr(-2.5, 2.5), z + rr(-2.5, 2.5), rr(0.4, 1.0), rng.pick([0x9a9ca4, 0x8a8c94]), { solidBox: false }); }
-  for (const p of K.scatter(55, { x0: -100, x1: 100, z0: -90, z1: 90 }, { minDist: 7, accept: (x, z, h) => free(x, z, 2) && laneD(x, z) > 6 && pathDist(x, z, road).d > 5 && h < 26 })) K.tree(rng.chance(0.65) ? 'pine' : 'shrub', p.x, p.z, rr(0.8, 1.2));
+  for (const p of K.scatter(55, { x0: -100, x1: 100, z0: -90, z1: 90 }, { minDist: 7, accept: (x, z, h) => free(x, z, 2) && laneD(x, z) > 6 && pathDist(x, z, road).d > 5 && h < 26 })) {
+    // donde había pinos, ahora matas de HELECHO (una grande y a veces otra pequeña al lado)
+    const fern = rng.chance(0.65), s = rr(0.8, 1.2);
+    if (!fern || !pieceInfo('helecho', '*')) { K.tree('shrub', p.x, p.z, s); continue; }
+    const h = 1.9 * s + rr(0, 0.9), ry = rr(0, 6.28);
+    placeModel(K, M, 'helecho', '*', { x: p.x, z: p.z, h, ry, y: G(p.x, p.z) - 0.15, solid: false });
+    if (rng.chance(0.55)) { const x = p.x + rr(-2.2, 2.2), z = p.z + rr(-2.2, 2.2); if (laneD(x, z) > 4) placeModel(K, M, 'helecho', '*', { x, z, h: h * rr(0.45, 0.65), ry: ry + rr(1, 4), y: G(x, z) - 0.12, solid: false }); }
+  }
   // ---- camino de evacuación (sur → norte) ----
   for (let i = 0; i < 30; i++) {
     const p = pathPoint(road, i / 30), x = p[0] + rr(-2.5, 2.5), z = p[1] + rr(-2.5, 2.5);
@@ -232,6 +247,6 @@ export function build(K, { scene }) {
   M.flush(scene);
   return makeDescriptor(K, scene, {
     id: 'rockslide', look, paint, refugeStyle: 'mine', mapView: { cx: 0, cz: 5, half: 105 }, windAmp: 0.8,
-    extra: { rockLanes: LANES, worldColor: ROCK, noSpawn: (x, z) => laneD(x, z) < 3 && Math.abs(x - cx(z)) > 12 },
+    extra: { rockLanes: LANES, worldColor: ROCK, towerSpot: magic ? { x: magic[0], z: magic[1], h: 12 } : null, noSpawn: (x, z) => laneD(x, z) < 3 && Math.abs(x - cx(z)) > 12 },
   });
 }

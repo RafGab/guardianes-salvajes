@@ -15,10 +15,10 @@ import { makeRng } from './utils.js';
    ====================================================================== */
 const THEMES = {
   // glow: color de la energía / cristal; glow2: segundo tono (variación entre cristales); stone: matiz de la piedra
-  campfire:  { glow: 0x2ee07a, glow2: 0x7dffb0, stone: 0x8a9a78, k: 0.55 }, // bosque: verde esmeralda
+  campfire:  { glow: 0xff5a14, glow2: 0xff9a26, stone: 0x8a7a68, k: 0.55 }, // campamento: naranja fuego
   sandstorm: { glow: 0xffb030, glow2: 0xffd878, stone: 0xc8a878, k: 0.5 },  // desierto: ámbar y oro
-  quake:     { glow: 0xff8a3a, glow2: 0xffc078, stone: 0x9a8270, k: 0.5 },  // pueblo de tierra: topacio
-  rockslide: { glow: 0x3ad8c8, glow2: 0x9af0e4, stone: 0x8a949e, k: 0.5 },  // valle minero: aguamarina sobre pizarra
+  quake:     { glow: 0x6ac41a, glow2: 0xa4e034, stone: 0x9a8270, k: 0.5 },  // Tierra: verde naturaleza
+  rockslide: { glow: 0x08b86a, glow2: 0x2ee49a, stone: 0x8a949e, k: 0.5 },  // valle minero: verde esmeralda sobre pizarra
   hurricane: { glow: 0x3a8cff, glow2: 0x9ac8ff, stone: 0x7c8ca4, k: 0.55 }, // tormenta costera: azul eléctrico
   flood:     { glow: 0x20d8e8, glow2: 0x8af4ff, stone: 0x7a96a0, k: 0.55 }, // ciudad del agua: turquesa
   fire:      { glow: 0xff4a1a, glow2: 0xffa030, stone: 0x5a4642, k: 0.65 }, // volcán: rojo, naranja y ámbar; roca de basalto
@@ -45,7 +45,7 @@ function tintMaterial(src, glow, stone, k, { iceMode = false } = {}) {
           float lum = dot(c, vec3(0.299, 0.587, 0.114));
           gMask = smoothstep(0.25, 0.55, sat) * smoothstep(0.04, 0.2, mx);
           vec3 stoneC = mix(vec3(lum), vec3(lum) * uStone * 1.6, 0.45);
-          vec3 glowC = uGlow * (0.35 + 1.5 * lum);
+          vec3 glowC = uGlow * (0.3 + 0.95 * lum); // sin quemar las facetas claras: el color del mundo no se lava a blanco
           ${iceMode ? 'glowC = mix(glowC, vec3(0.92, 0.97, 1.0) * (0.55 + lum), 0.45);' : ''}
           diffuseColor.rgb = mix(stoneC, glowC, gMask);
         }`)
@@ -116,8 +116,9 @@ export function placeFantasyDecor(K, sc, scenario, scene) {
   if (propModel('torre')) {
     // (Apocalia: sitio fijo y monumental, elegido sobre el suelo de la isla en tools/apocalia)
     const DS = sc.decorSpots;
-    const H = DS ? DS.towerH || 15 : 15, r = 0.42 * H;
-    const p = DS ? (DS.tower ? [DS.tower.x, DS.tower.z] : null) : spot(70, 104, r, 12) || spot(50, 108, r * 0.8, 10, 900, 0.7); // en laderas, la base se hunde un poco
+    const TS = sc.towerSpot; // mundos que dicen dónde va (Rockslide: abajo, en el fondo del valle)
+    const H = TS ? TS.h : DS ? DS.towerH || 15 : 15, r = 0.42 * H;
+    const p = TS ? [TS.x, TS.z] : DS ? (DS.tower ? [DS.tower.x, DS.tower.z] : null) : spot(70, 104, r, 12) || spot(50, 108, r * 0.8, 10, 900, 0.7); // en laderas, la base se hunde un poco
     if (p) {
       const [x, z] = p; let g = terrainH(x, z);
       for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; g = Math.min(g, terrainH(x + Math.cos(a) * r * 0.6, z + Math.sin(a) * r * 0.6)); }

@@ -505,6 +505,7 @@ function disposeScene(sc) {
 function releaseWorld(next) {
   if (!world) return;
   if (game) game.clearVictims();
+  if (game && game.weapons) game.weapons.detach();
   for (const h of HEROES) {
     const m = getHeroModel(h.id);
     if (m.root.parent) m.root.parent.remove(m.root);

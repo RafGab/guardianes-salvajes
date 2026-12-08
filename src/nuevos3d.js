@@ -49,7 +49,18 @@ export function installOverrides(K, scenario, scene) {
     const TB = useOak ? null : fantasyTreeBatch('seco'), OM = useOak ? modelBatch() : null;
     batches.push(useOak ? OM : TB);
     const R = makeRng(5252);
+    // los cactus de bloques pasan a ser MECHON_HIERBA (sin colisión); los CACTUS.glb de desert_fx.js se conservan
+    const tuft = has('mechon_hierba') ? modelBatch() : null;
+    if (tuft) batches.push(tuft);
+    const R2 = makeRng(6363);
     K.treeOverride = (kind, x, z, s) => {
+      if (kind === 'cactus' && tuft) {
+        for (let i = 0; i < (K.mobile ? 1 : 3); i++) {
+          const a = R2.next() * TAU, d = i ? 0.9 + R2.next() * 0.8 : 0, h = (i ? 0.7 : 1.35) * s * (0.85 + R2.next() * 0.3);
+          placeModel(K, tuft, 'mechon_hierba', '*', { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, h, ry: R2.next() * TAU, sink: 0.08, solid: false });
+        }
+        return true;
+      }
       if (kind !== 'dead') return false;
       const h = Math.max(4.2, Math.min(8.5, 6 * s * (0.85 + R.next() * 0.3))), g = terrainH(x, z), ry = R.next() * TAU;
       if (useOak) placeModel(K, OM, 'arbol_seco_roble', '*', { x, z, h: h * 1.2, ry, sink: 0.1, solid: false });
@@ -160,10 +171,9 @@ const PLANS = {
   // ROCKSLIDE: torres de roca, el TRONO de roca (punto de interés destacado en el centro del valle) y montículos de roca
   // repartidos por el mapa. Las casas del pueblo (CASA_ROCA_AZUL, CASA_ROCA, CASA_CALAVERA, CASA_MEDIEVAL) las coloca rockslide.js
   rockslide: {
-    need: ['rock_tower', 'trono_roca', 'rock_pile'],
+    need: ['trono_roca', 'rock_pile'],
     run({ put, rr, sc }) {
-      put('rock_tower', 34, { rMin: 40, solidK: 0.5, topK: 0.9, sink: 0.4, slope: 0.6 });
-      put('rock_tower', 26, { rMin: 40, solidK: 0.5, topK: 0.9, sink: 0.4, slope: 0.6 });
+      // (las dos torres de roca ya no van en lo alto: las coloca rockslide.js en el fondo del valle)
       const tp = { solidK: 0.7, topK: 0.9, sink: 0.15, slope: 0.9, minC: 3, facing: { x: 0, z: 62 } };
       // el trono, a un lado del camino del valle y mirando al camino (centro del pueblo): se prueban sitios a lo largo del eje
       let th = null;

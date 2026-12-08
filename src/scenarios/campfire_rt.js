@@ -1,3 +1,4 @@
+import { propModel } from '../props.js';
 import * as THREE from 'three';
 import { ui } from '../ui.js';
 import { Audio3D as audio } from '../audio.js';
@@ -111,10 +112,44 @@ export class CampFireRuntime {
       root.add(halo);
       this.group.add(root);
       this.items.push({ ...c, root, body, halo, taken: false, ph: Math.random() * TAU, pop: 0 });
+      if (c.kind === 'medal') this.throne(c);
     }
     // posición inicial de cada fruta (antes del primer fotograma)
     for (const it of this.items) if (it.fi !== undefined) this.batch.set(it.fi, it.x, it.y, it.z, it.rotY, 1, 0, it.ph, this.g.camera.quaternion);
     this.batch.commit();
+  }
+
+  // TRONO DE ROCA (TRONO_ROCA.glb) como pedestal de cada medalla: el asiento queda centrado bajo ella y por debajo, y el
+  // respaldo detrás (mira hacia el lado despejado). Es solo visual: no estorba para recoger la medalla.
+  throne(c) {
+    const m = propModel('trono_roca');
+    if (!m) return;
+    const g = this.g, P = g.player;
+    const floor = P.floorY(c.x, c.z, c.y - 0.4);
+    // medidas del modelo normalizado (altura 1): asiento a 0,44 de alto, 0,48 por delante del centro
+    const SEAT_H = 0.44, SEAT_X = -0.05, SEAT_Z = 0.48;
+    const s = Math.min(1.6, Math.max(0.6, (c.y - floor - 0.72) / SEAT_H));
+    const near = [];
+    // hacia dónde mira: la dirección con más camino libre delante
+    let yaw = 0, best = -1;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      let free = 0;
+      for (let d = 1; d <= 5; d++) {
+        const x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d;
+        g.world.solidsNear(x - 0.3, x + 0.3, z - 0.3, z + 0.3, near);
+        if (near.some((o) => o.x0 < x && o.x1 > x && o.z0 < z && o.z1 > z && o.y0 < floor + 1.4 && o.y1 > floor + 0.5)) break;
+        if (Math.abs(P.floorY(x, z, floor + 0.6) - floor) > 1) break;
+        free++;
+      }
+      if (free > best) { best = free; yaw = a; }
+    }
+    const cos = Math.cos(yaw), sin = Math.sin(yaw), ox = SEAT_X * s, oz = SEAT_Z * s;
+    m.scale.setScalar(s);
+    m.rotation.y = yaw;
+    m.position.set(c.x - (ox * cos + oz * sin), floor - 0.04, c.z - (-ox * sin + oz * cos));
+    m.name = 'trono_medalla';
+    this.group.add(m);
   }
 
   /* ---------- troncos flotantes ---------- */

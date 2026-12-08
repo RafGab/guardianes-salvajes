@@ -382,6 +382,14 @@ export class WeaponSystem {
   }
   endAttack() { this.lastEnd = this.t; }
   get(model, heroId) { return this.inst.get(model) || this.attach(model, heroId); }
+  // Al cambiar de mundo: quita las armas colgadas de los héroes (sus modelos continúan; si no, se apilaba una por mundo)
+  detach() {
+    for (const inst of this.inst.values()) {
+      for (const pt of inst.parts) { pt.holder.removeFromParent(); if (pt.back) pt.back.removeFromParent(); }
+      inst.model.armFx = null;
+    }
+    this.inst.clear(); this.cur = null;
+  }
 
   /* ---------------- estado ---------------- */
   get isOut() { return this.out; }

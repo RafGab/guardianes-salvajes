@@ -106,9 +106,9 @@ const TYPES = {
   },
   boat: {
     kind: 'boat',
-    label: 'lancha', icon: '🚤', model: 'lancha', len: 3.4, aligned: true,
+    label: 'lancha', icon: '🚤', model: 'lancha', len: 3.4, aligned: true, flip: true,   // flip: la proa en punta mira hacia donde avanza
     maxF: 18, maxR: 4.5, accel: 6.5, brake: 7, roll: 0.9, grip: 2.4, gripHB: 2.4, steer: 1.0,
-    seat: [0, 0.6, -0.1], draft: 0.32, minDepth: 0.55,
+    seat: [0, 0.6, -0.05], draft: 0.32, minDepth: 0.55,
     recline: 0.12, pose: { thigh: -1.05, shin: 1.35, spread: 0.32, arm: -1.05, fore: -0.35 },
     cam: { dist: 9, pitch: 0.27, aim: 1.1 },
   },

@@ -163,7 +163,7 @@ export function createCenizaraFX(C) {
   const radd = (geo, key, m, col) => rockBatch.add(geo, key, m, col);
   const W = (x, y, z, ry = 0, rx = 0, rz = 0) => mkFrame(add, M(x, y, z, rx, ry, rz));
   const WR = (x, y, z, ry = 0, rx = 0, rz = 0) => mkFrame(radd, M(x, y, z, rx, ry, rz));
-  const lists = { seco: [], fuego: [], crys: [], rocas: [] };
+  const lists = { seco: [], fuego: [], crys: [], rocas: [], fant: [] };
   const deferred = [];        // árboles: se construyen al final (si nada los ha tapado)
   const clears = [];          // huellas de los objetos nuevos (para no dejar candidatos dentro)
   const flame = (p, s) => extra.flames.push([p.x, p.y, p.z, s]);
@@ -600,14 +600,10 @@ export function createCenizaraFX(C) {
       const c = Math.cos(ry), sn = Math.sin(ry), x2 = x + c * L * 0.85, z2 = z - sn * L * 0.85;
       K.solid(Math.min(x, x2) - r0, Math.max(x, x2) + r0, g - 0.5, g + r0 * 1.6, Math.min(z, z2) - r0, Math.max(z, z2) + r0, 'log');
     } else if (T.t === 'partido') {
-      const hs = (1.6 + T.h * 1.8) * s, r0 = (0.3 + R.range(0, 0.12)) * s, F = W(x, g - 0.1, z, ry);
-      F.put(gTrunk, 0, hs / 2, 0, r0, hs, r0, PAL.char);
-      for (let i = 0; i < 5; i++) { const a = R.range(0, TAU); F.put(gCone, Math.cos(a) * r0 * 0.5, hs + 0.25, Math.sin(a) * r0 * 0.5, r0 * 0.3, R.range(0.3, 0.9), r0 * 0.3, PAL.char, { rx: R.range(-0.3, 0.3), rz: R.range(-0.3, 0.3) }); }
-      F.put(gIco, 0, hs + 0.05, 0, r0 * 0.75, 0.06, r0 * 0.75, PAL.ember, { key: 'glow' });
-      const F2 = W(x + 0.9 * Math.cos(ry + 0.6), g + r0 * 0.6, z - 0.9 * Math.sin(ry + 0.6), ry + 0.6, 0, 0.05);
-      fallen(F2, (3 + T.h * 2) * s, r0 * 0.6);
-      K.solid(x - r0, x + r0, g - 1, g + hs, z - r0, z + r0, 'tree');
-      if (R.chance(0.5)) flame({ x, y: g + hs, z }, 0.45);
+      // ARBOL_SECO_FANTASIA (carpeta MUNDOS) en lugar del tronco negro partido que se dibujaba por código
+      const h = (4.4 + T.h * 2) * s;
+      lists.fant.push({ x, y: g - 0.2, z, h, ry });
+      K.solid(x - 0.45, x + 0.45, g - 1, g + h * 0.55, z - 0.45, z + 0.45, 'tree');
     } else {
       const hs = (0.5 + T.h * 0.6) * s, r0 = (0.38 + R.range(0, 0.18)) * s, F = W(x, g - 0.05, z, ry);
       F.put(gTrunk, 0, hs / 2, 0, r0, hs, r0, PAL.char);
@@ -844,7 +840,7 @@ export function createCenizaraFX(C) {
       buildTree(T);
     }
     const mobile = K.mobile;
-    for (const [name, list, shadow] of [['arbolseco_lo', lists.seco, !mobile], ['arbolfuego_lo', lists.fuego, !mobile], ['cristal_lo', lists.crys, false], ['rocas_lo', lists.rocas, !mobile]]) {
+    for (const [name, list, shadow] of [['arbolseco_lo', lists.seco, !mobile], ['arbolfuego_lo', lists.fuego, !mobile], ['cristal_lo', lists.crys, false], ['rocas_lo', lists.rocas, !mobile], ['arbol_seco_fantasia', lists.fant, !mobile]]) {
       const m = (name === 'arbolseco_lo' && propInstances('arbol_seco_roble', list, { shadow })) || propInstances(name, list, { shadow });   // ARBOL_SECO_ROBLE sustituye a los árboles secos
       if (m) scene.add(m);
     }

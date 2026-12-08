@@ -185,25 +185,14 @@ export function build(K, { scene }) {
   beacon.add(rotor);
   scene.add(beacon);
 
-  /* ---- MANGLARES con las raíces al aire en las orillas del caño y la playa ---- */
-  const Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3(), P = new THREE.Vector3(), SC = new THREE.Vector3();
-  const seg = (ax, ay, az, bx, by, bz, r, color) => {
-    D.set(bx - ax, by - ay, bz - az); const L = D.length(); D.normalize();
-    Q.setFromUnitVectors(UP, D);
-    K.batch.add(unitCyl, 'flat', new THREE.Matrix4().compose(P.set(ax, ay, az), Q, SC.set(r, L, r)), color);
-  };
-  const mangrove = (x, z, s) => {
-    const g = terrainH(x, z), j = Math.max(g, 0.1) + 1.5 * s;      // las raíces nacen por encima del agua
-    const nR = 7;
-    for (let i = 0; i < nR; i++) {
-      const a = (i / nR) * Math.PI * 2 + rr(-0.3, 0.3), r1 = rr(0.9, 1.3) * s, r2 = rr(2.0, 2.8) * s;
-      const mx = x + Math.cos(a) * r1, mz = z + Math.sin(a) * r1, my = j + 0.35 * s;
-      const gx = x + Math.cos(a) * r2, gz = z + Math.sin(a) * r2;
-      seg(x, j, z, mx, my, mz, 0.11 * s, 0x5a4636);
-      seg(mx, my, mz, gx, terrainH(gx, gz) - 0.4, gz, 0.09 * s, 0x5a4636);
-    }
-    K.batch.add(unitCyl, 'flat', M4(x, j - 0.2, z, 0.26 * s, 2.6 * s, 0.26 * s, 0, rr(-0.08, 0.08), rr(-0.08, 0.08)), 0x4e3c2e);
-    for (let k = 0; k < 4; k++) K.batch.add(unitIco, 'flat', M4(x + rr(-1.4, 1.4) * s, j + 2.6 * s + rr(0, 1.0) * s, z + rr(-1.4, 1.4) * s, rr(1.6, 2.3) * s, rr(1.0, 1.4) * s, rr(1.6, 2.3) * s, rr(0, 3)), rng.pick([0x2f5a2c, 0x3a6a32, 0x2a4e2a]));
+  /* ---- PALMERA_AZUL y ARBOL_AZUL2 (carpeta MUNDOS) en las orillas del caño y la playa (sustituyen a los manglares) ---- */
+  const BM = modelBatch(), BR = makeRng(3939), br = (a, b) => a + BR.next() * (b - a);
+  let nBlue = 0;
+  const bluePalm = (x, z, s) => {
+    for (let i = 0; i < 55; i++) rng.next();       // mismas tiradas que gastaba cada manglar: el resto del mapa no se mueve
+    const g = terrainH(x, z), file = nBlue++ % 2 ? 'palmera_azul2' : 'palmera_azul', h = br(5.6, 7.4) * s;
+    if (g > 0.05 && !portalFront(x, z) && !onRunway(x, z, 3) && placeModel(K, BM, file, '*', { x, z, h, ry: br(0, Math.PI * 2), sink: 0.15, solid: false }))
+      K.solid(x - 0.4, x + 0.4, g - 1, g + h * 0.6, z - 0.4, z + 0.4, 'tree');
     blocked.push({ x, z, hw: 2.6 * s, hd: 2.6 * s });
   };
   const nMang = mob ? 18 : 40;
@@ -213,8 +202,10 @@ export function build(K, { scene }) {
     else { x = rr(64, 71); z = rr(-100, 100); }                                                          // franja de playa ante el estuario
     if (creekK(x) < 0.5 && i % 3 !== 2) continue;
     if (isBlocked(x, z, 1.5) || nearRoute(x, z, 3) || Math.abs(x) < 4.5) continue;   // el sendero principal (x ≈ 0) queda libre
-    mangrove(x, z, rr(0.85, 1.2)); k++;
+    bluePalm(x, z, rr(0.85, 1.2)); k++;
   }
+
+  BM.flush(scene);
 
   // ---- puentes de tablones sobre el caño y el estuario; muelle del puerto ----
   const MP = modelBatch();

@@ -277,7 +277,7 @@ export function makeWave() {
 }
 
 /* ======================================================================
-   MUNDO ARENA · HABOOB: templo y patio de mosaicos en ruinas, palmeras del oasis, la barca varada y el muro de arena
+   MUNDO ARENA · HABOOB: templo en ruinas, palmeras del oasis, la barca varada y el muro de arena
    ====================================================================== */
 export function decorArena(K, scene, { OASIS, clear }) {
   const group = new THREE.Group(); group.name = 'mundoArena';
@@ -302,13 +302,9 @@ export function decorArena(K, scene, { OASIS, clear }) {
     const m = piece(group, 'mundo_arena', 'templo', { x: tp[0], y: g - 1.1, z: tp[1], h: 6.5, ry: quarter() });
     if (m) fitSolid(K, m, 0.78, 0.55);
   }
-  // PATIO DE MOSAICOS con su fuente de piedra: ruinas al otro lado del desierto
-  const pp = spot(-100, -60, -100, -60, 8, 3.5, clear) || spot(60, 100, 20, 60, 8, 3.5, clear);
-  if (pp) {
-    const g = Math.min(...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => terrainH(pp[0] + a * 6, pp[1] + b * 6)));
-    const m = piece(group, 'mundo_arena', 'patio', { x: pp[0], y: g - 0.6, z: pp[1], h: 4.2, ry: quarter() });
-    if (m) fitSolid(K, m, 0.82, 0.6);
-  }
+  // El patio de mosaicos de la maqueta se retiró (se veía como un bloque de arena liso). Se conserva su tirada de azar
+  // para que el resto del decorado no cambie de sitio.
+  if (spot(-100, -60, -100, -60, 8, 3.5, clear) || spot(60, 100, 20, 60, 8, 3.5, clear)) quarter();
   // PALMERAS EN JARDINERA (maqueta): tres grupos en el borde del oasis (decorado, sin colisión, fuera de la pista)
   const palms = [];
   for (let k = 0; k < 400 && palms.length < 3; k++) {
@@ -406,7 +402,7 @@ export function decorLava(K, scene, { volc }) {
 }
 
 /* ======================================================================
-   MUNDO CAMP FIRE: cabañas de madera con tejado de piedra, la pagoda, el santuario y árboles de la maqueta
+   MUNDO CAMP FIRE: cabañas de madera con tejado de piedra, la pagoda, el santuario de la maqueta
    ====================================================================== */
 export function decorCampfire(K, scene, { clear }) {
   const group = new THREE.Group(); group.name = 'mundoCampfire';
@@ -430,15 +426,9 @@ export function decorCampfire(K, scene, { clear }) {
     const m = piece(group, 'mundo_campfire', name, { x: p[0], y: g - 0.35, z: p[1], h, ry: quarter() });
     if (m) fitSolid(K, m, 0.74, 0.92);
   }
-  // SANTUARIO de piedra (bajo, decorado: se pasa por encima) y ÁRBOLES de la maqueta con su tronco sólido como los demás
+  // SANTUARIO de piedra (bajo, decorado: se pasa por encima). El árbol de la maqueta se retiró: se veía borroso y con la copa rota
   const sp = spot(2, 0.8);
   if (sp) piece(group, 'mundo_campfire', 'santuario', { x: sp[0], y: terrainH(sp[0], sp[1]) - 0.15, z: sp[1], h: 1.1, ry: rr(0, TAU) });
-  for (let i = 0; i < 6; i++) {
-    const p = spot(2.2, 1.4);
-    if (!p) break;
-    const y = terrainH(p[0], p[1]);
-    const m = piece(group, 'mundo_campfire', 'arbol', { x: p[0], y: y - 0.3, z: p[1], h: rr(7, 9.5), ry: rr(0, TAU) });
-    if (m) K.solid(p[0] - 0.45, p[0] + 0.45, y - 1, y + 6, p[1] - 0.45, p[1] + 0.45, 'tree');
-  }
+  for (let i = 0; i < 6; i++) { if (!spot(2.2, 1.4)) break; rr(7, 9.5); rr(0, TAU); }   // hueco de aquellos árboles: el resto no cambia de sitio
   return { group };
 }
