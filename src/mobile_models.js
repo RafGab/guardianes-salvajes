@@ -1,0 +1,28 @@
+// Generado por tools/modelos_movil.mjs: modelos que tienen versión para móvil en public/models/m/
+export const MOBILE_MODELS = new Set([
+ "ambar.glb",
+ "apocalia/apocalia_mundo.glb",
+ "basilisco.glb",
+ "fenix.glb",
+ "halley.glb",
+ "jago.glb",
+ "kairo.glb",
+ "kraken.glb",
+ "kyra.glb",
+ "leviatan.glb",
+ "lira.glb",
+ "long.glb",
+ "medusa.glb",
+ "minotauro.glb",
+ "nilo.glb",
+ "props/arbol_otono.glb",
+ "props/casa_nieve.glb",
+ "props/jeti_rig.glb",
+ "props/mundos/casa_tierra.glb",
+ "props/mundos/catedral.glb",
+ "props/mundos/coral_agua.glb",
+ "props/mundos/mundo_agua.glb",
+ "props/mundos/mundo_arena.glb",
+ "props/mundos/mundo_campfire.glb",
+ "voya_leon.glb"
+]);

@@ -1,5 +1,5 @@
 import { CFG, setTerrain, terrainH, setStartSafe, makeDescriptor, placeSigns, paintRefugeAndStart } from './common.js';
-import { loadGLB } from '../glb.js';
+import { loadGLB, onEvict } from '../glb.js';
 import { modelUrl } from '../scale.js';
 import { registerWorldLoader } from '../props.js';
 import * as valley from './valley.js';
@@ -47,6 +47,7 @@ export async function preloadApocalia() {
   return DATA;
 }
 registerWorldLoader('extreme', preloadApocalia);
+onEvict((urls) => { if (urls.includes(URL.glb)) DATA = null; });
 
 // suelo: interpolación bilineal de las celdas de 0,5 m; en un desnivel (muro) se toma la celda más cercana
 function makeTerrain(D) {

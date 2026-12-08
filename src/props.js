@@ -93,6 +93,12 @@ for (const [lv, f] of Object.entries(FRUIT_BY_LEVEL)) {
 // el propio escenario al importarse
 const WORLD_LOADERS = {};
 export function registerWorldLoader(id, fn) { WORLD_LOADERS[id] = fn; }
+// ¿Es un modelo propio de OTRO mundo? (para soltarlo de la memoria al cambiar de mundo)
+export function isOtherWorldModel(url, id) {
+  const mine = new Set((WORLD_PROPS[id] || []).map((n) => modelUrl(LAZY[n])));
+  if (mine.has(url)) return false;
+  return Object.values(LAZY).some((f) => modelUrl(f) === url) || (url.includes('/apocalia/') && id !== 'extreme');
+}
 export function preloadWorldProps(id) {
   const extra = WORLD_LOADERS[id] ? [WORLD_LOADERS[id]().catch(() => null)] : [];
   return Promise.all([...(WORLD_PROPS[id] || []).map((n) => loadGLB(modelUrl(LAZY[n])).catch(() => null)), ...extra]);

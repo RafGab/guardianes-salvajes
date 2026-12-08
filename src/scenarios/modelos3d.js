@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { propPiece } from '../props.js';
+import { onEvict } from '../glb.js';
 import { terrainH } from '../terrain.js';
 
 /* ======================================================================
@@ -12,6 +13,7 @@ import { terrainH } from '../terrain.js';
    ====================================================================== */
 
 const infoCache = new Map();
+onEvict(() => infoCache.clear()); // las piezas guardadas apuntan a modelos que se acaban de descartar
 // medidas de la pieza normalizada: ancho (x) y fondo (z) a altura 1
 export function pieceInfo(file, piece) {
   const k = file + '/' + piece;

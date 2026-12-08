@@ -11,11 +11,47 @@ const promises = new Map();
 const loaded = new Map();
 const sources = new Map(); // url -> texturas del modelo tal como se cargó (para recuperarlas si el móvil pierde la memoria gráfica)
 
+// MÓVILES: pocos modelos a la vez. Cargar docenas en paralelo descomprime todas sus imágenes al mismo tiempo y ese
+// pico de memoria basta para que el iPhone cierre la página.
+const MAX_AT_ONCE = IS_TOUCH ? 3 : 64;
+let running = 0;
+const queue = [];
+async function limited(job) {
+  while (running >= MAX_AT_ONCE) await new Promise((r) => queue.push(r));
+  running++;
+  try { return await job(); } finally { running--; const next = queue.shift(); if (next) next(); }
+}
+
 export function loadGLB(url) {
   if (!promises.has(url)) {
-    promises.set(url, loader.loadAsync(url).then(async (g) => { if (IS_TOUCH) await shrinkTextures(g.scene, isScenery(url) ? MOBILE_PROP_TEX : MOBILE_TEX); sources.set(url, texturesOf(g.scene)); loaded.set(url, g); return g; }));
+    const p = limited(async () => {
+      const g = await loader.loadAsync(url);
+      g.parser = null; // el lector retiene el archivo entero y copias intermedias: no se vuelve a usar
+      if (IS_TOUCH) await shrinkTextures(g.scene, isScenery(url) ? MOBILE_PROP_TEX : MOBILE_TEX);
+      if (promises.get(url) === p) { sources.set(url, texturesOf(g.scene)); loaded.set(url, g); } // (si no se descartó mientras)
+      return g;
+    });
+    promises.set(url, p);
+    p.catch(() => { if (promises.get(url) === p) promises.delete(url); }); // un fallo de red se puede reintentar
   }
   return promises.get(url);
+}
+
+// DESCARTAR modelos que el mundo actual no usa: se sueltan su geometría y sus imágenes (si se vuelven a necesitar se
+// leen de nuevo, normalmente de la caché del navegador). Las cachés que guardan copias se apuntan con onEvict.
+const evictHooks = [];
+export function onEvict(fn) { evictHooks.push(fn); }
+export function evictGLB(keepUrl) {
+  const gone = [];
+  for (const [url, g] of [...loaded]) {
+    if (keepUrl(url)) continue;
+    g.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    for (const t of texturesOf(g.scene)) { t.dispose(); if (t.image && t.image.close) t.image.close(); }
+    loaded.delete(url); sources.delete(url); promises.delete(url);
+    gone.push(url);
+  }
+  if (gone.length) for (const fn of evictHooks) fn(gone);
+  return gone;
 }
 
 // MÓVILES: los 8 héroes, los jefes y los objetos llevan texturas de 2048 px (≈ 22 MB de memoria gráfica cada una).
@@ -30,6 +66,9 @@ const MOBILE_TEX = 1024;
 // objetos y piezas de los mundos (casas, rocas, árboles, castillos...): muchos a la vez en cada mundo y vistos de lejos,
 // así que en el móvil bajan a 512 px (los héroes y jefes siguen a 1024)
 const MOBILE_PROP_TEX = 512;
+// y sus mapas de relieve y brillo (no el color) a 256: a la distancia a la que se ven en un teléfono no se distinguen
+const MOBILE_PROP_AUX = 256;
+const AUX_MAPS = new Set(['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']);
 const isScenery = (url) => /\/props\//.test(url) && !/(jefe_|jeti|alien|monstruo|escorpion|soldado|ojo\.glb)/.test(url);
 async function resized(img, w, h) {
   if (typeof createImageBitmap === 'function') {
@@ -82,6 +121,9 @@ function freeAfterUpload(t) {
 }
 async function shrinkTextures(root, max) {
   const done = new Set(), jobs = [];
+  const aux = max === MOBILE_PROP_TEX ? MOBILE_PROP_AUX : max; // héroes y jefes: sin cambios
+  const color = new Set(); // texturas usadas como color en algún material: conservan el tamaño grande
+  root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) for (const k in m) { const t = m[k]; if (t && t.isTexture && !AUX_MAPS.has(k)) color.add(t); } });
   root.traverse((o) => {
     const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
     for (const m of mats) for (const k in m) {
@@ -90,8 +132,9 @@ async function shrinkTextures(root, max) {
       done.add(t);
       const img = t.image, w = img && img.width, h = img && img.height;
       if (!w || !h) continue;
-      if (Math.max(w, h) <= max) continue;
-      const s = max / Math.max(w, h);
+      const lim = color.has(t) ? max : aux;
+      if (Math.max(w, h) <= lim) continue;
+      const s = lim / Math.max(w, h);
       jobs.push(resized(img, Math.round(w * s), Math.round(h * s)).then((r) => {
         if (img.close) img.close(); // libera la imagen original (ImageBitmap)
         t.image = r;

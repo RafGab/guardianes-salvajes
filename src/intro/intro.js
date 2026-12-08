@@ -1247,6 +1247,32 @@ export class CinematicIntro {
     void card;
   }
 
+  // La intro tiene su PROPIO motor gráfico (imágenes, efectos y destinos de dibujo: ~180 MB). Al terminar se destruye
+  // entero; si se vuelve a ver, se crea de nuevo. Dejarlo vivo cerraba la página en el iPhone al entrar en los mundos.
+  destroy3D() {
+    if (!this.three || !this.r) return;
+    if (this.onResize) window.removeEventListener('resize', this.onResize);
+    const seen = new Set();
+    const drop = (x) => { if (x && x.dispose && !seen.has(x)) { seen.add(x); x.dispose(); } };
+    this.scene.traverse((o) => {
+      drop(o.geometry);
+      for (const m of o.material ? [].concat(o.material) : []) drop(m);
+    });
+    for (const n in this.tex) drop(this.tex[n]);
+    drop(this.scene.environment);
+    for (const pass of this.composer.passes) pass.dispose?.();
+    this.composer.dispose();
+    this.r.dispose();
+    this.r.forceContextLoss();
+    // un lienzo que perdió su contexto no se puede reutilizar: se pone otro igual en su sitio
+    const cv = this.cv.cloneNode(false);
+    cv.width = cv.height = 1;
+    this.cv.replaceWith(cv);
+    this.cv = cv;
+    this.r = this.composer = this.scene = this.cam = this.glow = this.solid = null;
+    this.tex = {}; this.cards = {}; this.three = false;
+  }
+
   finish(skipped) {
     if (!this.active) return;
     this.playing = false; this.active = false;
@@ -1256,7 +1282,7 @@ export class CinematicIntro {
     if (this.wakeAudio) { ['pointerdown', 'keydown', 'touchend'].forEach((n) => window.removeEventListener(n, this.wakeAudio)); this.wakeAudio = null; }
     try { localStorage.setItem('catac7_intro_seen', '1'); } catch (e) { /* */ }
     this.el.classList.add('out');
-    setTimeout(() => { this.el.classList.remove('show', 'playing', 'out'); this.skipBtn.classList.remove('show'); }, 900);
+    setTimeout(() => { if (this.active) return; this.el.classList.remove('show', 'playing', 'out'); this.skipBtn.classList.remove('show'); this.destroy3D(); }, 900);
     if (this.onDone) this.onDone(skipped);
   }
 }

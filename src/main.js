@@ -9,7 +9,9 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { HEROES, ELEMENTS, getHeroModel, preloadGLBHeroes, hasGLB } from './heroes.js';
 import { preloadVictimModels } from './npcs.js';
-import { preloadProps, preloadWorldProps } from './props.js';
+import { preloadProps, preloadWorldProps, isOtherWorldModel } from './props.js';
+import { purgeGPU } from './memory.js';
+import { BOSS_SCALE, modelUrl } from './scale.js';
 import { createWorld } from './world.js';
 import { CFG, terrainH } from './city.js';
 import { Player, ChaseCam } from './player.js';
@@ -25,7 +27,7 @@ import { CinematicIntro } from './intro/intro.js';
 import { Save } from './save.js';
 import { ITEMS } from './items.js';
 import { IS_TOUCH } from './platform.js';
-import { reloadTextures } from './glb.js';
+import { reloadTextures, evictGLB } from './glb.js';
 import { Formation } from './formation.js';
 import { HeroStage } from './herostage.js';
 import { TEAM } from './skills/config.js';
@@ -121,6 +123,9 @@ function resizeIfNeeded() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   if (composer) {
+    // cada pasada tiene sus propios destinos de dibujo: sin liberarlas, cada giro de pantalla o cambio de tamaño
+    // (en el iPhone, cada vez que aparece o se esconde la barra del navegador) dejaba memoria ocupada
+    for (const pass of composer.passes) pass.dispose?.();
     composer.dispose?.();
   }
   buildComposer(w, h);
@@ -176,7 +181,12 @@ function enterTitle() {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Muestra la introducción cinemática del nivel mientras se construye su escenario 3D
-async function loadLevel(level, minMs = 2600) {
+let loading = null; // una sola carga de mundo a la vez (un doble toque no construye dos escenarios)
+function loadLevel(level, minMs = 2600) {
+  if (!loading) loading = doLoadLevel(level, minMs).finally(() => { loading = null; });
+  return loading;
+}
+async function doLoadLevel(level, minMs) {
   const t0 = performance.now();
   input.enabled = false;
   input.releaseLock();
@@ -185,8 +195,10 @@ async function loadLevel(level, minMs = 2600) {
   ui.showLevelIntro(level);
   ui.levelIntroProgress(0.12, 'Preparando el escenario 3D…');
   await nextFrame();
+  const rebuild = !world || world.scenario !== level.scenario || world.needsRebuild;
+  if (rebuild) releaseWorld(level.scenario); // ANTES de cargar el mundo nuevo: nunca los dos a la vez en memoria
   await preloadWorldProps(level.scenario); // enemigos y árboles propios de este mundo
-  if (!world || world.scenario !== level.scenario || world.needsRebuild) {
+  if (rebuild) {
     ui.levelIntroProgress(0.3, `Construyendo: ${level.place}…`);
     await nextFrame();
     await buildGame(level.scenario);
@@ -237,6 +249,7 @@ function enterMissions() {
   });
 }
 async function pickMission(i) {
+  if (loading) return;
   audio.init();
   audio.click();
   currentLevel = LEVELS[i];
@@ -245,6 +258,7 @@ async function pickMission(i) {
   enterSelect();
 }
 async function startNextLevel() {
+  if (loading) return;
   const idx = LEVELS.findIndex((l) => l.id === currentLevel.id);
   if (idx < 0 || idx >= LEVELS.length - 1) return;
   currentLevel = LEVELS[idx + 1];
@@ -369,6 +383,7 @@ function frame(now) {
   if (!resizeIfNeeded() || !world) return;
   input.poll();
   if (intro.playing) return; // la intro cinematográfica ocupa la pantalla: el juego no se dibuja debajo
+  if (mode === 'loading') return; // la pantalla de carga lo tapa todo: dibujar volvería a subir el mundo que se está soltando
   // la pantalla de título (vídeo a pantalla completa) tapa la escena: no se dibuja la ciudad 3D debajo, así el vídeo va fluido
   if (mode === 'title' && $('title').classList.contains('show')) return;
   if (mode === 'worlds') {
@@ -485,14 +500,30 @@ function disposeScene(sc) {
   });
 }
 
-async function buildGame(scenario) {
+// Suelta el mundo anterior: su escena, TODO lo que estuviera subido a la tarjeta gráfica y los modelos que el mundo
+// siguiente no usa.
+function releaseWorld(next) {
+  if (!world) return;
   if (game) game.clearVictims();
   for (const h of HEROES) {
     const m = getHeroModel(h.id);
     if (m.root.parent) m.root.parent.remove(m.root);
   }
   leaveStage();
-  if (world) disposeScene(scene);
+  if (world.sun && world.sun.shadow.map) { world.sun.shadow.map.dispose(); world.sun.shadow.map = null; }
+  disposeScene(scene);
+  scene = new THREE.Scene();
+  if (renderPass) renderPass.scene = scene;
+  world.needsRebuild = true;
+  // los jefes de otros mundos también se sueltan (los héroes, personas y objetos comunes se quedan)
+  const bosses = new Set(Object.values(BOSS_SCALE).filter((s) => s.glb && !HEROES.some((h) => s.glb === h.id + '.glb')).map((s) => modelUrl(s.glb)));
+  evictGLB((url) => !bosses.has(url) && !isOtherWorldModel(url, next));
+  purgeGPU([envTex]);
+  renderer.renderLists.dispose();
+}
+
+async function buildGame(scenario) {
+  releaseWorld(scenario);
   scene = new THREE.Scene();
   if (renderPass) renderPass.scene = scene;
   buildEnvironment();

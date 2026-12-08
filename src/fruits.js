@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { cachedGLB } from './glb.js';
+import { cachedGLB, onEvict } from './glb.js';
 import { modelUrl } from './scale.js';
 
 /* ======================================================================
@@ -424,6 +424,7 @@ BUILD.pina = function () {
 
 /* ---------- caché: cada fruta se construye una sola vez ---------- */
 const CACHE = {};
+onEvict((urls) => { for (const id in CACHE) if (urls.some((u) => u.endsWith('/frutas/' + id + '.glb'))) delete CACHE[id]; });
 function proto(id) {
   if (!CACHE[id]) CACHE[id] = fromGLB(id) || BUILD[id]();
   return CACHE[id];

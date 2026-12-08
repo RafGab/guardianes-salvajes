@@ -7,6 +7,9 @@
 //
 // Nada de esto toca velocidad, daño, vida ni dificultad: eso vive en heroes.js / bosses.js / levels.js.
 
+import { IS_TOUCH } from './platform.js';
+import { MOBILE_MODELS } from './mobile_models.js';
+
 export const MODEL_DIR = '/models/';
 export const MANNEQUIN_H = 1.8;
 
@@ -69,4 +72,5 @@ export function bossCameraFor(heroH, bossH) {
 }
 
 export const heroScale = (id) => HERO_SCALE[id];
-export const modelUrl = (file) => (file ? MODEL_DIR + file : null);
+// en táctiles, los modelos con texturas muy grandes tienen una copia ya reducida (tools/modelos_movil.mjs)
+export const modelUrl = (file) => (file ? MODEL_DIR + (IS_TOUCH && MOBILE_MODELS.has(file) ? 'm/' : '') + file : null);
