@@ -172,13 +172,21 @@ const PLANS = {
   // repartidos por el mapa. Las casas del pueblo (CASA_ROCA_AZUL, CASA_ROCA, CASA_CALAVERA, CASA_MEDIEVAL) las coloca rockslide.js
   rockslide: {
     need: ['trono_roca', 'rock_pile'],
-    run({ put, rr, sc }) {
+    run({ K, sc, placed }) {
       // (las dos torres de roca ya no van en lo alto: las coloca rockslide.js en el fondo del valle)
-      const tp = { solidK: 0.7, topK: 0.9, sink: 0.15, slope: 0.9, minC: 3, facing: { x: 0, z: 62 } };
-      // el trono, a un lado del camino del valle y mirando al camino (centro del pueblo): se prueban sitios a lo largo del eje
-      let th = null;
-      for (const hh of [8, 6.5, 5.5]) { if (th) break; for (const z of [8, -6, 22, 36, -20, 50, -32, 0, 14, 28]) { for (const side of [1, -1]) { const x = 8 * Math.sin(z * 0.025) + side * 9; th = put('trono_roca', hh, { near: { x, z, r: 3 }, ...tp, minC: 1.5, facing: { x: 8 * Math.sin(z * 0.025), z } }); if (th) break; } if (th) break; } }
-      if (th) sc.pois = [...(sc.pois || []), { x: th.x, z: th.z, kind: 'trono' }];
+      // EL TRONO, a un lado del camino y mirando hacia él, en un sitio FIJO (igual en PC y en móvil), con la medalla
+      // secreta del mundo encima: se sube trepando por delante. El dibujo (teñido) lo pone campfire_rt.js
+      const x = -7.2, z = -7.1, h = 5.5, yaw = Math.PI / 2;
+      let lo = terrainH(x, z);
+      for (const [dx, dz] of [[3.5, 0], [-3.5, 0], [0, 3.5], [0, -3.5]]) lo = Math.min(lo, terrainH(x + dx, z + dz));
+      const y = lo - 0.15, seatY = y + 0.44 * h, seatX = x + 0.48 * h, seatZ = z + 0.05 * h;
+      K.solid(seatX - 1.8, seatX + 1.8, y - 1, seatY, seatZ - 1.8, seatZ + 1.8, 'mundo');       // asiento
+      K.solid(x - 3.6, seatX - 1.8, y - 1, y + 0.9 * h, z - 3.4, z + 3.4, 'mundo');              // respaldo
+      placed.push({ x, z, r: 6 });
+      // ningún punto de rescate pegado al trono
+      for (const list of new Set([sc.cands, K.cands])) if (list) for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].x - seatX, list[i].z - seatZ) < 4) list.splice(i, 1);
+      sc.medals = [{ x: seatX, y: seatY + 1.0, z: seatZ, kind: 'medal', secret: 'trono', throne: { x, y, z, h, yaw } }];
+      sc.rockClear = [{ x: x + 1.5, z, r: 8 }];  // las rocas que ruedan se rompen antes de quedarse junto al trono
       // (los montículos ROCK_PILE se colocan ahora al pie de los canales: rockslide.js)
     },
   },

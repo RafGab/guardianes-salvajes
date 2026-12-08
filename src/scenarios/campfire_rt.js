@@ -58,10 +58,33 @@ void main(){
   gl_FragColor = vec4(col, (0.62 + 0.3 * streak + foam * 0.3) * edge);
 }`;
 
+// color de la piedra del trono en cada mundo
+const THRONE_TINT = {
+  campfire: 0xff8a3a, sandstorm: 0xffc23a, quake: 0x6ac43a, rockslide: 0x9aa6b8, hurricane: 0x2f7cff,
+  flood: 0x20d0d8, fire: 0xd8321a, ice: 0xcfeaff, extreme: 0x9a4aff,
+};
+
+// copia del material del trono teñida con el color del mundo (conserva el relieve y el sombreado de su textura)
+function tintedStone(src, color, [gain, base] = [2.2, 0.06]) {
+  const mat = src.clone();
+  const uTint = { value: new THREE.Color(color) }, uGain = { value: new THREE.Vector2(gain, base) };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTint = uTint;
+    sh.uniforms.uGain = uGain;
+    sh.fragmentShader = 'uniform vec3 uTint;\nuniform vec2 uGain;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(diffuseColor.rgb, uTint * (lum * uGain.x + uGain.y), 0.8); }`);
+  };
+  mat.customProgramCacheKey = () => 'trono_tintado';
+  return mat;
+}
+
 export class CampFireRuntime {
   constructor(game, cfg, levelId) {
     this.g = game;
     this.cfg = cfg;
+    this.levelId = levelId;
+    this.throneMats = [];
+    this.solids = [];
     // fruta mágica de este mundo (sustituye a la antigua piña dorada)
     this.fruit = FRUIT_BY_LEVEL[levelId] || 'dragon_fruit';
     this.fInfo = FRUIT_INFO[this.fruit];
@@ -124,7 +147,17 @@ export class CampFireRuntime {
   throne(c) {
     const m = propModel('trono_roca');
     if (!m) return;
+    const color = THRONE_TINT[this.levelId];
+    if (color !== undefined) m.traverse((o) => { if (o.isMesh) { o.material = tintedStone(o.material, color, this.levelId === 'ice' ? [4.5, 0.3] : undefined); this.throneMats.push(o.material); } });
+    m.name = 'trono_medalla';
     const g = this.g, P = g.player;
+    if (c.throne) { // trono grande con sitio fijo (Roca): sus colisiones las pone el escenario
+      m.scale.setScalar(c.throne.h);
+      m.rotation.y = c.throne.yaw;
+      m.position.set(c.throne.x, c.throne.y, c.throne.z);
+      this.group.add(m);
+      return;
+    }
     const floor = P.floorY(c.x, c.z, c.y - 0.4);
     // medidas del modelo normalizado (altura 1): asiento a 0,44 de alto, 0,48 por delante del centro
     const SEAT_H = 0.44, SEAT_X = -0.05, SEAT_Z = 0.48;
@@ -148,8 +181,17 @@ export class CampFireRuntime {
     m.scale.setScalar(s);
     m.rotation.y = yaw;
     m.position.set(c.x - (ox * cos + oz * sin), floor - 0.04, c.z - (-ox * sin + oz * cos));
-    m.name = 'trono_medalla';
     this.group.add(m);
+    if (c.solid) { // asiento (se sube solo al caminar hacia él) y respaldo
+      this.addSolid(c.x, c.z, 0.45 * s, floor, floor + SEAT_H * s);
+      this.addSolid(c.x - sin * 0.75 * s, c.z - cos * 0.75 * s, 0.45 * s, floor, floor + 0.9 * s);
+    }
+  }
+
+  addSolid(x, z, r, floor, top) {
+    const s = { x0: x - r, x1: x + r, y0: floor - 1, y1: top, z0: z - r, z1: z + r, tag: 'rock', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
+    this.g.world.dynSolids.push(s);
+    this.solids.push(s);
   }
 
   /* ---------- troncos flotantes ---------- */
@@ -340,7 +382,8 @@ export class CampFireRuntime {
 
   dispose() {
     const W = this.g.world;
-    for (const L of this.logs) { const i = W.dynSolids.indexOf(L.solid); if (i >= 0) W.dynSolids.splice(i, 1); }
+    for (const s of [...this.logs.map((L) => L.solid), ...this.solids]) { const i = W.dynSolids.indexOf(s); if (i >= 0) W.dynSolids.splice(i, 1); }
+    for (const m of this.throneMats) m.dispose();
     if (this.group.parent) this.group.parent.remove(this.group);
     if (this.seeOn && !this.g.boss) SEE.uSeeOn.value = 0;
     if (this.el) this.el.style.display = 'none';

@@ -49,6 +49,9 @@ export class RockslideHazard {
 
   urgentAt() { return false; }
 
+  // zonas que las rocas no pueden ocupar (el trono de la medalla)
+  inClear(x, z) { return ((this.ctx.sc && this.ctx.sc.rockClear) || []).some((c) => Math.hypot(x - c.x, z - c.z) < c.r); }
+
   gauge() {
     if (this.active) return { label: 'ROCAS', pct: this.shake, text: '¡DESPRENDIMIENTO!', danger: true, color: '#9a9ca8' };
     const next = this.waves.find((w) => !this.started.has(w.t));
@@ -162,6 +165,7 @@ export class RockslideHazard {
         b.run += b.v * dt;
         const [xe, ze] = L[L.length - 1];
         x = xe - b.dirz * b.off + b.dirx * b.run; z = ze + b.dirx * b.off + b.dirz * b.run;
+        if (this.inClear(x, z)) { b.x = x; b.z = z; this.breakRock(b); continue; }
         if (b.v <= 0.05) {
           b.rest = true; b.age = 0;
           const gy = terrainH(x, z);
@@ -175,6 +179,7 @@ export class RockslideHazard {
         }
       }
       b.x = x; b.z = z;
+      if (this.inClear(x, z)) { this.breakRock(b); continue; }
       if (ctx.game.vehicles.shieldHit(x, b.y, z, b.size)) { this.breakRock(b); continue; } // se estrella contra el escudo
       // botes por el terreno irregular
       const gy = terrainH(x, z) + b.size * 0.8;

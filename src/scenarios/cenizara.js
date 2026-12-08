@@ -468,7 +468,6 @@ export function build(K, { scene }) {
     rubble(TOWER.x + 8, TOWER.z, 10, 1.6, g);
     K.buildings.push({ x: TOWER.x, z: TOWER.z, w: TOWER.w, d: TOWER.w, h: TOWER.h, roofY: top + 0.35, kind: 'Torre del Reloj', solid: null });
     K.cand('ledge', TOWER.x + 1, top + 0.37, TOWER.z, { zone: 'Torre del Reloj', needsTool: 'rope' });
-    coll.push({ x: TOWER.x + 1.2, y: top + 1.6, z: TOWER.z + 1.2, kind: 'medal', secret: 'torre' });
     cone(TOWER.x - 1.5, top + 0.35, TOWER.z - 1.5); cone(TOWER.x - 1.5, top + 0.35, TOWER.z + 1.5);
     extra.ropes.push({ name: 'Torre del Reloj', bottom: [TOWER.x - 3.9, g, TOWER.z], top: [TOWER.x - 1.0, top + 0.35, TOWER.z], edge: [TOWER.x - 2.7, top + 0.35, TOWER.z], anchor: [TOWER.x - 3.1, top + 0.5, TOWER.z] });
     K.extra.towerTop = top;
@@ -560,7 +559,7 @@ export function build(K, { scene }) {
     K.box((C.x0 + C.x1) / 2, cy + C.h, (C.z0 + C.z1) / 2, C.x1 - C.x0 + 0.8, 0.5, C.z1 - C.z0 + 0.8, 0x5a5248, { tag: 'cave' });
     K.prism((C.x0 + C.x1) / 2, cy + C.h + 0.5, (C.z0 + C.z1) / 2, C.x1 - C.x0 + 0.8, 1.2, C.z1 - C.z0 + 0.8, 0x4a4238, Math.PI / 2);
     K.box(-85.6, cy, 42.8, 1.4, 0.7, 1.4, 0x8a7e72, { tag: 'altar' });
-    coll.push({ x: -85.6, y: cy + 1.6, z: 42.8, kind: 'medal', secret: 'cripta' });
+    // (una sola medalla secreta por mundo: en Lava es la del borde del cráter)
     for (const z of [41, 44.6]) cone(-83, cy, z);
     for (let i = 0; i < 5; i++) K.ico(rr(-86.5, -81.5), cy + rr(0.2, 1.6), rng.chance(0.5) ? 40.3 : 45.3, 0.2, rr(0.4, 0.8), 0.2, 0xff6a1a, { key: 'glow' });
     extra.obstacles.push({ kind: 'planks', x: -79.9, z: 42.8, y: cy, ry: Math.PI / 2, size: 0.95 });
@@ -676,7 +675,6 @@ export function build(K, { scene }) {
     // Isla de Obsidiana en el centro del lago: se llega con dos plataformas que cruzan la lava
     K.cyl(LAKE.x, T2Y - 2, LAKE.z, LAKE.island, 2.4, 0x1e1a1a, { solid: true, tag: 'island' });
     crystals(LAKE.x - 0.6, LAKE.z - 0.8, 3, 0.5, T2Y + 0.4);
-    coll.push({ x: LAKE.x + 0.4, y: T2Y + 1.9, z: LAKE.z + 0.4, kind: 'medal', secret: 'isla' });
     extra.platforms.push({ x: LAKE.x - 4.4, z: LAKE.z, y: T2Y - 0.05, w: 2.4, d: 2.4, axis: 'x', amp: 1.25, sp: 0.7, ph: 0, kind: 'raft' });
     extra.platforms.push({ x: LAKE.x + 4.4, z: LAKE.z, y: T2Y - 0.05, w: 2.4, d: 2.4, axis: 'x', amp: 1.25, sp: 0.7, ph: Math.PI, kind: 'raft' });
     cone(LAKE.x - 4.4, T2Y + 0.3, LAKE.z); cone(LAKE.x + 4.4, T2Y + 0.3, LAKE.z);

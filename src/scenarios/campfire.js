@@ -183,7 +183,7 @@ export function build(K, { scene }) {
   for (let i = 0; i < 6; i++) { const x = CAVE.x0 + 1 + i * 2, z = CAVE.z0 + 1.2; K.cyl(x, CAVE.floor, z, 0.08, 0.35, 0xf0e0c0); K.ico(x, CAVE.floor + 0.42, z, 0.28, 0.14, 0.28, 0xff7a4a, { key: 'glow' }); }
   // tesoro del fondo: un pequeño altar de piedra con la medalla
   K.box(CAVE.x0 + 1.8, CAVE.floor, 24, 1.6, 0.6, 1.6, 0x9a8e82, { tag: 'altar' });
-  coll.push({ x: CAVE.x0 + 1.8, y: CAVE.floor + 1.5, z: 24, kind: 'medal', secret: 'cascada' });
+  coll.push({ x: CAVE.x0 + 1.8, y: CAVE.floor + 2.0, z: 24, kind: 'medal', secret: 'cascada' });
   for (const [x, z] of [[-91, 21], [-94, 27], [-97, 21]]) pine(x, CAVE.floor, z);
   K.cand('clearing', -92, CAVE.floor, 25, { zone: 'cueva de la cascada', type: 'ground' });
   // piedras en la poza que llevan detrás del agua
@@ -410,7 +410,7 @@ export function build(K, { scene }) {
   }
   for (const s of [-0.6, 0.6]) K.box((TUN.x0 + TUN.x1) / 2, TUN.floor, TUN.z + s, TUN.x1 - TUN.x0 - 8, 0.08, 0.1, 0x6a6a6a, { solid: false });
   K.box(64, TUN.floor, TUN.z - 1, 1.6, 1.0, 2.4, 0x5a5a5a, { tag: 'cart' }); // vagoneta
-  coll.push({ x: 64, y: TUN.floor + 2.0, z: TUN.z - 1, kind: 'medal', secret: 'tunel' });
+  // (una sola medalla secreta por mundo: la de la cueva tras la cascada)
   for (const x of [57, 61, 68, 72]) pine(x, TUN.floor, TUN.z + 1);
   K.cand('street', 69, TUN.floor, TUN.z - 0.8, { zone: 'túnel del minero', type: 'ground' });
   // arbustos que esconden la entrada oeste
@@ -502,7 +502,6 @@ export function build(K, { scene }) {
     for (const [ox, oz, w, d] of [[0, -2.75, 5.6, 0.1], [0, 2.75, 5.6, 0.1], [2.75, 0, 0.1, 5.6]]) K.box(SEQ.x + ox, top + 0.85, SEQ.z + oz, w, 0.1, d, 0x6a4a2a, { solid: false });
     K.box(SEQ.x + 2.2, top, SEQ.z + 2.2, 0.1, 3.2, 0.1, 0xdddddd, { solid: false });
     K.box(SEQ.x + 2.75, top + 2.6, SEQ.z + 2.2, 1.1, 0.7, 0.05, 0xd8452a, { solid: false });
-    coll.push({ x: SEQ.x + 2.3, y: top + 1.0, z: SEQ.z - 0.4, kind: 'medal', secret: 'secuoya' });
     pine(SEQ.x, top, SEQ.z - 2.4); pine(SEQ.x, top, SEQ.z + 2.4);
     K.extra.seqTop = top;
   }
