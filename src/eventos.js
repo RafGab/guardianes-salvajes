@@ -26,6 +26,20 @@ function mkRing(col, r) {
   g.userData.setCol = (c) => { disc.material.color.setHex(c); ring.material.color.setHex(c); };
   return g;
 }
+// destello de pantalla (relámpago): capa blanca-azulada sin interacción que se apaga con curva; no toca controles ni cámara
+let _flashEl = null;
+function screenFlash(color = '#dff4ff', peak = 0.55, ms = 380) {
+  if (typeof document === 'undefined') return;
+  if (!_flashEl) { _flashEl = document.createElement('div'); _flashEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;mix-blend-mode:screen'; document.body.appendChild(_flashEl); }
+  const el = _flashEl; el.style.background = `radial-gradient(ellipse at 50% 40%, ${color} 0%, ${color}99 45%, transparent 100%)`;
+  const t0 = performance.now();
+  const step = () => { const k = (performance.now() - t0) / ms; if (k >= 1) { el.style.opacity = 0; return; } const f = k < 0.12 ? k / 0.12 : Math.pow(1 - (k - 0.12) / 0.88, 2.2); el.style.opacity = (peak * f * (0.8 + 0.2 * Math.sin(k * 60))).toFixed(3); requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+// onda de choque: anillo que se abre y se desvanece sobre el suelo
+function mkShock(col) {
+  const m = mkRing(col, 1); m.userData.t = 0; return m;
+}
 function freeObj(o) {
   o.traverse((m) => { if (m.geometry && !m.userData.shared) m.geometry.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); });
   if (o.parent) o.parent.remove(o);
@@ -95,6 +109,7 @@ class Base {
 /* ---------------------------------------------------------------------- */
 /*  HURACÁN · RAYO PERSEGUIDOR                                            */
 /* ---------------------------------------------------------------------- */
+const BOLT_GEO = new THREE.CylinderGeometry(1, 1, 1, 4); BOLT_GEO.userData.shared = true;
 const boltMat = () => new THREE.MeshBasicMaterial({ color: 0xeaffff, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
 class RayoPerseguidor extends Base {
   constructor(ctx) { super(ctx, { first: [16, 24], gap: [24, 38] }); }
@@ -114,24 +129,35 @@ class RayoPerseguidor extends Base {
     return { v, t: 0, S: S.map((s) => ({ ...s, ph: 'wait', t: 0 })), zones: [] };
   }
   mkBolt(x, z, big) {
-    const g = new THREE.Group(), gy = this.ground(x, z); let px = x, pz = z, y = gy;
-    const m = boltMat(), m2 = new THREE.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending });
-    const n = 7, h = 34 / n;
-    for (let i = 0; i < n; i++) {
-      const nx = x + (i === n - 1 ? 0 : rnd(-1.4, 1.4)), nz = z + (i === n - 1 ? 0 : rnd(-1.4, 1.4)), ny = y + h;
-      const a = new THREE.Vector3(px, y, pz), b = new THREE.Vector3(nx, ny, nz), len = a.distanceTo(b);
-      const seg = new THREE.Mesh(new THREE.CylinderGeometry(big ? 0.22 : 0.15, big ? 0.22 : 0.15, len, 5), m); seg.position.copy(a).lerp(b, 0.5);
-      seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-      const gl = new THREE.Mesh(new THREE.CylinderGeometry(big ? 0.8 : 0.55, big ? 0.8 : 0.55, len, 6), m2); gl.position.copy(seg.position); gl.quaternion.copy(seg.quaternion);
-      g.add(seg, gl); px = nx; pz = nz; y = ny;
+    // rayo con camino quebrado (más desvío arriba que abajo), ramas finas que se bifurcan y brillo exterior; cada rayo es distinto
+    const g = new THREE.Group(), gy = this.ground(x, z), top = gy + 36;
+    const core = boltMat(), glow = new THREE.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), U = new THREE.Vector3(0, 1, 0);
+    const seg = (a, b, w) => {
+      const len = a.distanceTo(b);
+      const s = new THREE.Mesh(BOLT_GEO, core); s.userData.shared = true; s.position.copy(a).lerp(b, 0.5); s.scale.set(w, len, w); s.quaternion.setFromUnitVectors(U, B.copy(b).sub(a).normalize());
+      const o = new THREE.Mesh(BOLT_GEO, glow); o.userData.shared = true; o.position.copy(s.position); o.scale.set(w * 4.2, len, w * 4.2); o.quaternion.copy(s.quaternion);
+      g.add(s, o);
+    };
+    const path = [], n = 11;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, j = i === n ? 0 : (1 - t) * 3.2 + 0.3;
+      path.push(new THREE.Vector3(x + (i === n ? 0 : rnd(-j, j)), top - t * (top - gy), z + (i === n ? 0 : rnd(-j, j))));
     }
-    g.userData.mats = [m, m2];
+    for (let i = 0; i < n; i++) seg(path[i], path[i + 1], big ? 0.16 : 0.11);
+    for (let b = 0; b < 3; b++) { // ramas
+      let p = path[2 + Math.floor(Math.random() * 6)].clone(), dx = rnd(-1, 1), dz = rnd(-1, 1);
+      for (let k = 0; k < 4; k++) { const q = p.clone().add(new THREE.Vector3(dx * rnd(1.2, 2.4), -rnd(1.6, 3.2), dz * rnd(1.2, 2.4))); seg(p, q, 0.05); p = q; if (Math.random() < 0.3) break; }
+    }
+    g.userData.mats = [core, glow];
     return g;
   }
   tick(e, dt) {
     e.t += dt; const P = this.P, ctx = this.ctx;
     let live = false;
     for (const s of e.S) {
+      if (s.shock) { s.shockT += dt; const k = s.shockT / 0.7; if (k >= 1) { freeObj(s.shock); s.shock = null; } else { const e2 = 1 - Math.pow(1 - k, 3); s.shock.scale.set(s.r * (0.6 + 2.6 * e2), 1, s.r * (0.6 + 2.6 * e2)); s.shock.userData.setOp(1 - k); } }
+      if (s.shock) live = true;
       if (s.ph === 'done') continue;
       live = true;
       if (s.ph === 'wait') {
@@ -150,7 +176,7 @@ class RayoPerseguidor extends Base {
         if (Math.random() < 0.35) ctx.fx.sparkle(s.x + rnd(-s.r, s.r) * 0.8, this.ground(s.x, s.z) + 0.2, s.z + rnd(-s.r, s.r) * 0.8, 0x9fe8ff, 1.5);
         if (s.t >= s.fix) this.strike(e, s);
       } else if (s.ph === 'bolt') {
-        s.bolt.userData.mats[0].opacity = Math.max(0, 1 - s.t * 4); s.bolt.userData.mats[1].opacity = Math.max(0, 0.45 - s.t * 1.8);
+        const fl = 0.65 + 0.35 * Math.sin(s.t * 110); s.bolt.userData.mats[0].opacity = Math.max(0, 1 - s.t * 3.6) * fl; s.bolt.userData.mats[1].opacity = Math.max(0, 0.5 - s.t * 1.8) * fl; if (!s.re && s.t > 0.11) { s.re = true; screenFlash('#e8f8ff', 0.3, 220); ctx.fx.sparkle(s.x, this.ground(s.x, s.z) + 0.4, s.z, 0xbff4ff, 5); }
         if (s.t > 0.28) { freeObj(s.bolt); s.bolt = null; s.ph = s.zone ? 'zone' : 'done'; s.t = 0; if (!s.zone) freeObj(s.ring); }
       } else if (s.ph === 'zone') {
         // zona electrificada: cosquilleo de chispas y daño continuo (el escudo la anula)
@@ -168,13 +194,16 @@ class RayoPerseguidor extends Base {
     s.ph = 'bolt'; s.t = 0;
     s.bolt = this.mkBolt(s.x, s.z, s.big); this.group.add(s.bolt);
     ctx.chase.shake(0.22); this.snd('boom'); this.snd('blast');
+    screenFlash(s.big ? '#ffffff' : '#cfeeff', s.big ? 0.6 : 0.4, s.big ? 460 : 320);
+    s.shock = mkShock(0xcff6ff); s.shock.position.set(s.x, gy + 0.15, s.z); this.group.add(s.shock); s.shockT = 0;
+    for (let i = 0; i < 6; i++) ctx.fx.smokePuff(s.x + rnd(-1, 1), gy + rnd(0.2, 3), s.z + rnd(-1, 1), 0.9, 0x6a7080);
     for (let i = 0; i < 14; i++) ctx.fx.sparkle(s.x + rnd(-1, 1), gy + 0.3, s.z + rnd(-1, 1), 0xbff4ff, 4);
     for (let i = 0; i < 5; i++) ctx.fx.dustPuff(s.x + rnd(-s.r, s.r) * 0.6, gy + 0.2, s.z + rnd(-s.r, s.r) * 0.6, 1.1);
     // el que está en el aire (salto) se libra; el escudo lo para del todo
     if (this.air() < 1.1) this.strikeAt(s.x, s.z, s.r, 13, '⚡ ¡Un rayo te alcanza!', 'Salta, esquiva o usa el escudo cuando se cierre el círculo');
     s.ring.userData.setCol(0xffffff); s.ring.userData.setOp(1);
   }
-  kill(e) { for (const s of e.S) { if (s.ring) freeObj(s.ring); if (s.bolt) freeObj(s.bolt); s.ring = s.bolt = null; s.ph = 'done'; } }
+  kill(e) { for (const s of e.S) { if (s.ring) freeObj(s.ring); if (s.bolt) freeObj(s.bolt); if (s.shock) freeObj(s.shock); s.ring = s.bolt = s.shock = null; s.ph = 'done'; } }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -235,6 +264,9 @@ class LlamasVolcanicas extends Base {
         if (Math.random() < 0.4) ctx.fx.ember(f.x + rnd(-0.6, 0.6), gy + 0.1, f.z + rnd(-0.6, 0.6), 0.8);
         if (f.t >= f.warn) {
           f.fl = mkFlame(f.h, f.r); f.fl.position.set(f.x, gy - 0.1, f.z); this.group.add(f.fl); f.ph = 'live'; f.t = 0; f.hit = false;
+          f.glow = mkRing(0xff7a1a, 1); this.group.add(f.glow);
+          for (let q = 0; q < 12; q++) ctx.fx.ember(f.x + rnd(-1, 1), gy + 0.2, f.z + rnd(-1, 1), 1.3);
+          for (let q = 0; q < 4; q++) ctx.fx.dustPuff(f.x + rnd(-1, 1), gy + 0.2, f.z + rnd(-1, 1), 1.1);
           this.snd('eruption'); ctx.chase.shake(0.12);
         }
       } else if (f.ph === 'live') {
@@ -244,8 +276,12 @@ class LlamasVolcanicas extends Base {
         f.fl.scale.set(f.r * (1 + 0.08 * Math.sin(f.t * 17)) * fade, f.h / 2 * grow * fl * fade + 0.01, f.r * (1 + 0.08 * Math.cos(f.t * 19)) * fade);
         f.fl.position.set(f.x, gy2 - 0.1, f.z); f.fl.rotation.y += dt * 2;
         f.crack.position.set(f.x, gy2 + 0.1, f.z);
+        // volumen: la malla da la forma definida y las partículas en capas dan profundidad (base densa, punta suelta, humo, brasas)
+        const live2 = fade > 0.3 ? Math.min(1, f.t / 0.3) : 0;
+        for (let q = 0; q < 2; q++) if (Math.random() < 0.8 * live2) ctx.fx.flame(f.x + rnd(-f.r, f.r) * 0.5, gy2 + rnd(0, f.h * 0.75), f.z + rnd(-f.r, f.r) * 0.5, 0.8 * (f.h / 3.4 + 0.5) * fade, f.r * 0.5);
         if (Math.random() < 0.5) ctx.fx.ember(f.x, gy2 + rnd(0.5, f.h * 0.8), f.z, 0.9);
-        if (Math.random() < 0.18) ctx.fx.smokePuff(f.x, gy2 + f.h * 0.85, f.z, 0.8, 0x3a2a22);
+        if (Math.random() < 0.22) ctx.fx.smokePuff(f.x, gy2 + f.h * 0.9, f.z, 0.9, 0x3a2a22);
+        if (f.glow) { f.glow.position.set(f.x, gy2 + 0.15, f.z); const gk = (0.8 + 0.2 * Math.sin(f.t * 17 + f.x)) * fade; f.glow.userData.setOp(gk); f.glow.scale.set(f.hr * 1.5, 1, f.hr * 1.5); }
         f.ringM.userData.setOp(0.5);
         // ¿toca el fuego? (hay que estar en la zona y por debajo de la altura de la llama: saltar la llama pequeña lo evita)
         if (!f.hit && f.t > 0.15 && this.air() < f.h * 0.5 && Math.hypot(P.x - f.x, P.z - f.z) < f.hr) {
@@ -253,7 +289,7 @@ class LlamasVolcanicas extends Base {
           const r = this.strikeAt(f.x, f.z, f.hr, 9, '🔥 ¡Te quemas!', 'Salta, aléjate o usa el escudo cuando brillen las grietas');
           if (r === 'hit') e.burn = 2.2;
         }
-        if (f.t >= f.live) { freeObj(f.fl); freeObj(f.crack); f.ph = 'done'; }
+        if (f.t >= f.live) { freeObj(f.fl); freeObj(f.crack); if (f.glow) freeObj(f.glow); f.glow = null; f.ph = 'done'; for (let q = 0; q < 3; q++) ctx.fx.smokePuff(f.x, this.ground(f.x, f.z) + 1 + q * 0.8, f.z, 1.2, 0x2a2420); }
       }
     }
     // animación de quemadura: el héroe humea y prende unos segundos (el escudo la apaga)
@@ -264,7 +300,7 @@ class LlamasVolcanicas extends Base {
     }
     return !live && !(e.burn > 0);
   }
-  kill(e) { for (const f of e.F) { if (f.fl) freeObj(f.fl); if (f.crack) freeObj(f.crack); f.fl = f.crack = null; f.ph = 'done'; } }
+  kill(e) { for (const f of e.F) { if (f.fl) freeObj(f.fl); if (f.crack) freeObj(f.crack); if (f.glow) freeObj(f.glow); f.fl = f.crack = f.glow = null; f.ph = 'done'; } }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -318,7 +354,10 @@ class PequenasOlas extends Base {
       const gy = this.ground(w.x, w.z), rise = Math.min(1, w.dist / 2.5) * (w.dist > w.len - 3 ? Math.max(0, (w.len - w.dist) / 3) : 1);
       w.m.position.set(w.x, gy + 0.05, w.z); w.m.rotation.y = Math.atan2(w.dirx, w.dirz) - Math.PI / 2; w.m.scale.set(1, Math.max(0.02, rise), 1);
       w.m.userData.foam.position.y = 0.62 + 0.04 * Math.sin(w.dist * 4);
-      if (Math.random() < 0.3) ctx.fx.dustPuff(w.x, gy + 0.3, w.z, 0.5);
+      // cresta viva: rocío y espuma a lo ancho de la ola, burbujas que se quedan atrás y estela de agua
+      for (let q = 0; q < 3; q++) { const o = rnd(-w.w / 2, w.w / 2); ctx.fx.spray(w.x - w.dirz * o, gy + 0.9 * rise, w.z + w.dirx * o, w.dirx * 1.5, rnd(1.5, 3.2) * rise, w.dirz * 1.5, 0.8); }
+      if (Math.random() < 0.5) { const o = rnd(-w.w / 2, w.w / 2); ctx.fx.mist(w.x - w.dirz * o - w.dirx * 1.2, gy + 0.3, w.z + w.dirx * o - w.dirz * 1.2, 0xe8f8ff, 0.7); }
+      w.m.scale.y = Math.max(0.02, rise) * (1 + 0.06 * Math.sin(w.dist * 3.1));
       // alcance: distancia a la línea de la ola y dentro de su anchura; saltar la ola la salva; el escudo la desvía
       const rx = P.x - w.x, rz = P.z - w.z, along = rx * w.dirx + rz * w.dirz, lat = Math.abs(-rx * w.dirz + rz * w.dirx);
       if (!w.hit && Math.abs(along) < 0.9 && lat < w.w / 2 && this.air() < 0.95) {
@@ -378,7 +417,7 @@ class PlantasRodadoras extends Base {
       w.m.position.set(w.x, gy + w.size * 0.95 + hop, w.z);
       const sp = Math.hypot(w.vx, w.vz) / (w.size * 1.2);
       w.m.rotation.x += (w.vz / (Math.hypot(w.vx, w.vz) || 1)) * sp * dt; w.m.rotation.z -= (w.vx / (Math.hypot(w.vx, w.vz) || 1)) * sp * dt; w.m.rotation.y += dt * 0.7;
-      if (Math.random() < 0.15) ctx.fx.dustPuff(w.x, gy + 0.2, w.z, 0.5);
+      if (Math.random() < 0.35) ctx.fx.dustPuff(w.x - w.vx * 0.05, gy + 0.2, w.z - w.vz * 0.05, 0.4 + w.size * 0.5);
       // golpe: empuja un poco (el escudo lo desvía; saltándola se pasa por encima)
       const d = Math.hypot(P.x - w.x, P.z - w.z);
       if (!w.hit && d < w.size * 1.05 + ctx.player.R * 0.7 && this.air() < w.size * 1.5) {
@@ -456,6 +495,7 @@ class CaidaTroncos extends Base {
   land(l) {
     const ctx = this.ctx; l.ph = 'ground'; l.t = 0; l.mesh.position.y = l.gy + 0.4; l.mesh.rotation.z = 0;
     ctx.chase.shake(0.2); this.snd('boom');
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283; ctx.fx.dustPuff(l.x + Math.cos(a) * 1.4, l.gy + 0.2, l.z + Math.sin(a) * 1.4, 1.3); ctx.fx.rock(l.x + Math.cos(a) * 0.8, l.gy + 0.3, l.z + Math.sin(a) * 0.8); }
     for (let i = 0; i < 8; i++) ctx.fx.dustPuff(l.x + rnd(-1.5, 1.5), l.gy + 0.2, l.z + rnd(-1.5, 1.5), 1.2);
     for (let i = 0; i < 9; i++) ctx.fx.ember(l.x + rnd(-1, 1), l.gy + 0.3, l.z + rnd(-1, 1), 1.2);
     if (this.air() < 1.6) this.strikeAt(l.x, l.z, 1.9, 10, '🪵 ¡Te cae un tronco!', 'Mira la sombra: apártate o usa el escudo');
@@ -500,7 +540,9 @@ class BolaNieve extends Base {
     const sc = e.ball.scale.x;
     e.ball.position.set(e.x, this.ground(e.x, e.z) + sc * 0.95, e.z);
     e.ball.rotation.x += e.dirz * spd / sc * dt; e.ball.rotation.z -= e.dirx * spd / sc * dt;
-    if (Math.random() < 0.5) ctx.fx.dustPuff(e.x - e.dirx * sc, gy + 0.4, e.z - e.dirz * sc, 1.6);
+    for (let q = 0; q < 2; q++) { const o = rnd(-sc, sc); ctx.fx.mist(e.x - e.dirx * sc * 0.9 - e.dirz * o, gy + rnd(0.3, sc * 0.7), e.z - e.dirz * sc * 0.9 + e.dirx * o, 0xeef8ff, 1.6); }
+    if (Math.random() < 0.6) ctx.fx.iceShard(e.x + e.dirz * rnd(-sc, sc), gy + 0.5, e.z - e.dirx * rnd(-sc, sc), 1.2);
+    if (Math.random() < 0.35) ctx.fx.dustPuff(e.x - e.dirx * sc, gy + 0.4, e.z - e.dirz * sc, 1.8);
     ctx.chase.shake(Math.min(0.06, 0.5 / (1 + Math.hypot(P.x - e.x, P.z - e.z))));
     if (!e.hit && e.ph === 'chase' && Math.hypot(P.x - e.x, P.z - e.z) < e.R + 0.6 && this.air() < e.R * 1.2) {
       e.hit = true; e.ph = 'pass'; e.t = 0;
@@ -552,7 +594,8 @@ class GrietaSismica extends Base {
         const rim = new THREE.Mesh(CRACK_GEO, new THREE.MeshBasicMaterial({ color: 0x6a4a2a })); rim.userData.shared = true; rim.scale.set(w + 0.5, 1, 2.1); rim.position.y = -0.02; g.add(rim);
         g.position.set(e.hx, gy + 0.07, e.hz); g.rotation.y = Math.atan2(e.dx, e.dz) + Math.PI / 2; g.userData.w = w;
         this.group.add(g); e.segs.push({ g, x: e.hx, z: e.hz, w });
-        ctx.fx.dustPuff(e.hx, gy + 0.3, e.hz, 1.3);
+        ctx.fx.dustPuff(e.hx, gy + 0.3, e.hz, 1.6); ctx.fx.dustPuff(e.hx + rnd(-1, 1), gy + 0.9, e.hz + rnd(-1, 1), 1.9);
+        for (let q = 0; q < 3; q++) ctx.fx.rock(e.hx + rnd(-0.8, 0.8), gy + 0.2, e.hz + rnd(-0.8, 0.8));
       }
       ctx.chase.shake(0.05);
       // ¿pisa la grieta? (por el aire se salta; el escudo protege del todo)
