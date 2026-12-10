@@ -192,7 +192,7 @@ export class SandstormHazard {
     this.spawnT -= dt;
     if (this.spawnT <= 0 && WIND.k > 0) {
       this.spawnT = rnd(4, 8) / hz;
-      if (this.weeds.length < 8) {
+      if (this.weeds.length < 0) { // (las plantas rodadoras ahora son el evento de eventos.js)
         const dirx = Math.cos(ang), dirz = Math.sin(ang);
         const x = player.pos.x - dirx * 36 + rnd(-16, 16), z = player.pos.z - dirz * 36 + rnd(-16, 16);
         const m = new THREE.Mesh(this.tumbleGeo, this.tumbleMat);

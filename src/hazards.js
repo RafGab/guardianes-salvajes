@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WIND } from './wind.js';
 import { CrushHazard } from './crush.js';
+import { createEventos } from './eventos.js';
 import { CFG, terrainH } from './terrain.js';
 import { clamp, damp, smoothstep, makeRng, TAU } from './utils.js';
 import { HurricaneHazard, SandstormHazard } from './hazards2.js';
@@ -764,10 +765,13 @@ class ExtremeHazard {
 export function createHazards(scenario, ctx) {
   const h = makeHazards(scenario, ctx);
   const crush = new CrushHazard(ctx, scenario);
+  // evento ocasional propio del mundo (rayos, llamas, olas, rodadoras, troncos, bola de nieve, grieta): src/eventos.js
+  const ev = createEventos(scenario, ctx);
   const up = h.update.bind(h), rs = h.reset.bind(h), ds = h.dispose ? h.dispose.bind(h) : null;
-  h.update = (dt, t) => { up(dt, t); crush.update(dt, t); };
-  h.reset = () => { rs(); crush.reset(); };
-  h.dispose = () => { if (ds) ds(); crush.dispose(); };
+  h.update = (dt, t) => { up(dt, t); crush.update(dt, t); if (ev) ev.update(dt); };
+  h.reset = () => { rs(); crush.reset(); if (ev) ev.reset(); };
+  h.dispose = () => { if (ds) ds(); crush.dispose(); if (ev) ev.dispose(); };
+  h.evento = ev;
   h.crush = crush;
   return h;
 }

@@ -148,9 +148,12 @@ export function createDesertFX(scene, K, { OASIS, TRACK, RIVERS, free, pathDist,
   // chimeneas de hada (pilares erosionados con sombrero) y arcos dentro del desierto, lejos de las rutas
   const hoodoo = (x, z, s) => {
     const g = terrainH(x, z) - 0.3; let y = g;
-    for (let i = 0; i < 3; i++) { const h = rr(1.4, 2.4) * s, r = (0.9 - i * 0.18) * s; rockParts.push(part(rockG[i % 3], strata[i % strata.length], M(x, y, z, r, h, r, 0, rr(0, 6.28)))); y += h * 0.95; }
-    rockParts.push(part(rockG[0], 0x7a4a30, M(x, y, z, 1.1 * s, 0.6 * s, 1.0 * s, rr(-0.1, 0.1), rr(0, 6.28))));
-    K.solid(x - 0.9 * s, x + 0.9 * s, g - 1, y + 0.6 * s, z - 0.9 * s, z + 0.9 * s, 'rock');
+    // (las chimeneas de hada —pilares naranjas con sombrero— se retiraron a petición: se hacen las mismas tiradas de azar
+    // sin dibujar ni colocar nada, para que el resto del desierto no cambie)
+    const HOODOO = false;
+    for (let i = 0; i < 3; i++) { const h = rr(1.4, 2.4) * s, r = (0.9 - i * 0.18) * s; const m = M(x, y, z, r, h, r, 0, rr(0, 6.28)); if (HOODOO) rockParts.push(part(rockG[i % 3], strata[i % strata.length], m)); y += h * 0.95; }
+    const mt = M(x, y, z, 1.1 * s, 0.6 * s, 1.0 * s, rr(-0.1, 0.1), rr(0, 6.28));
+    if (HOODOO) { rockParts.push(part(rockG[0], 0x7a4a30, mt)); K.solid(x - 0.9 * s, x + 0.9 * s, g - 1, y + 0.6 * s, z - 0.9 * s, z + 0.9 * s, 'rock'); }
   };
   let hoodoos = 0;
   for (const p of K.scatter(30, { x0: -96, x1: 96, z0: -96, z1: 96 }, { minDist: 16, accept: (x, z) => clearOf(x, z, 4) && Math.hypot(x, z) > 38 })) { if (hoodoos++ > (mobile ? 10 : 18)) break; hoodoo(p.x, p.z, rr(0.8, 1.4)); if (rng.next() < 0.5) hoodoo(p.x + rr(-3, 3), p.z + rr(-3, 3), rr(0.5, 0.8)); }

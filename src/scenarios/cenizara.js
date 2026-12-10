@@ -252,9 +252,9 @@ export function build(K, { scene }) {
   const rock = (x, z, s, c) => { if (nearNew(x, z, 8)) { for (let i = 0; i < 4; i++) rng.next(); return; } K.rock(x, z, s, c); };
   // ejecuta un trozo del diseño anterior sin dibujar nada (para consumir los mismos números aleatorios)
   const dry = (fn) => {
-    const keep = { box: K.box, ico: K.ico, house: K.house, prism: K.prism, cyl: K.cyl, cone: K.cone, solid: K.solid };
+    const keep = { box: K.box, ico: K.ico, house: K.house, prism: K.prism, cyl: K.cyl, cone: K.cone, solid: K.solid, rock: K.rock };
     const fl = extra.flames; let cap = null;
-    K.box = K.ico = K.prism = K.cyl = K.cone = K.solid = () => null;
+    K.box = K.ico = K.prism = K.cyl = K.cone = K.solid = K.rock = () => null;
     K.house = (o) => { cap = o; return {}; };
     extra.flames = [];
     try { fn(); } finally { Object.assign(K, keep); extra.flames = fl; }
@@ -357,12 +357,14 @@ export function build(K, { scene }) {
   };
   const ashPile = (x, z, s = 1, y = null) => K.ico(x, (y ?? G(x, z)) + 0.1, z, 1.6 * s, 0.45 * s, 1.3 * s, rng.chance(0.5) ? ash : ashD, { ry: rr(0, 3) });
   // roca volcánica caída (bomba) con grietas incandescentes
-  const bomb = (x, y, z, s = 1.6, solid = true) => {
+  // (las rocas negras sueltas se retiraron a petición: la función se ejecuta «en seco» para no mover el resto del mapa)
+  const bombDraw = (x, y, z, s = 1.6, solid = true) => {
     K.ico(x, y, z, s, s * 0.85, s, 0x241e1c, { ry: rr(0, 3) });
     for (let i = 0; i < 5; i++) { const a = rr(0, 6.3); K.box(x + Math.cos(a) * s * 0.75, y + rr(-0.3, 0.5) * s, z + Math.sin(a) * s * 0.75, s * rr(0.6, 1.1), 0.08, 0.1, vein, { key: 'glow', solid: false, ry: a + 1.57 }); }
     if (solid) K.solid(x - s * 0.8, x + s * 0.8, y - s, y + s * 0.8, z - s * 0.8, z + s * 0.8, 'rock');
     extra.flames.push([x, y + s * 0.6, z, 0.6]);
   };
+  const bomb = (...a) => ghost(() => bombDraw(...a));
   // grieta de magma en el suelo (zigzag de luz)
   const crack = (x, z, len = 6, ry = 0, y = null) => {
     let cx = x, cz = z, a = ry;
@@ -424,6 +426,8 @@ export function build(K, { scene }) {
     const cx = x, cz = z + fz * 5.2;
     cand('street', cx, G(cx, cz), cz, { zone: 'calles de Cenizara', type: 'street' });
   };
+  // ejecuta un trozo del diseño sin dibujar nada ni registrar puntos, edificios, cuerdas ni colisiones (consume los mismos números aleatorios)
+  const ghost = (fn) => { const kc = K.cand, kb = K.buildings, n0 = coll.length, ropes = extra.ropes; K.cand = () => null; K.buildings = []; extra.ropes = []; try { dry(fn); } finally { K.cand = kc; K.buildings = kb; extra.ropes = ropes; coll.length = n0; } };
   const lots = [];
   for (const zs of CROSS) for (const side of [1, -1]) for (const x of [-46, -16, 16, 46, 76]) lots.push({ x, z: zs + side * 6.8, face: side > 0 ? Math.PI : 0 });
   const kinds = ['shell', 'collapsed', 'tall', 'ash'];
@@ -435,6 +439,7 @@ export function build(K, { scene }) {
     if (sp === 'tower') continue; // la Torre del Reloj se construye aparte
     if (sp === 'linkA' || sp === 'linkB') {
       // dos edificios de tejado plano unidos por una pasarela de tablones sobre la calle
+      ghost(() => {
       const g = G(L.x, L.z), h = 6.2;
       K.box(L.x, g, L.z, 10, h, 6.6, rng.pick(wallCols), { tag: 'building' });
       K.box(L.x, g + h, L.z, 10.4, 0.25, 7, 0x4a4442, { tag: 'roof' });
@@ -448,10 +453,12 @@ export function build(K, { scene }) {
         K.box(L.x - 6.2, g, L.z - 0.8, 1.8, 4.3, 1.8, 0x5a3a24, { tag: 'crate' });
         cone(L.x - 6.2, g + 4.3, L.z - 0.8);
       }
+      });
       continue;
     }
     if (sp === 'station') {
-      // parque de bomberos derrumbado
+      // parque de bomberos derrumbado (retirado: era un bloque de cajas)
+      ghost(() => {
       const g = G(L.x, L.z);
       K.box(L.x - 3, g, L.z + 1, 6, 5.2, 6.6, 0x8a3a2a, { tag: 'building' });
       K.box(L.x + 3, g, L.z + 2.4, 4, 2.2, 3.8, 0x7a3428, { tag: 'building' });
@@ -460,13 +467,14 @@ export function build(K, { scene }) {
       K.buildings.push({ x: L.x - 3, z: L.z + 1, w: 6, d: 6.6, h: 5.2, roofY: g + 5.2, kind: 'parque de bomberos', solid: null });
       cand('roof', L.x - 3, g + 5.22, L.z + 1, { zone: 'parque de bomberos' });
       extra.flames.push([L.x + 3, g + 2.4, L.z + 2.4, 1.2]);
+      });
       continue;
     }
     ruinGone(L.x, L.z, L.face, rng.pick(kinds), 'casas en ruinas');
   }
   // LA TORRE DEL RELOJ (derrumbada a medias): se sube con la cuerda; arriba, la medalla
   const TOWER = { x: 46, z: 33.2, w: 6, h: 14 };
-  {
+  ghost(() => { // (retirada a petición: era un bloque de cajas; se conserva solo la tirada de azar)
     const g = G(TOWER.x, TOWER.z), top = g + TOWER.h;
     K.box(TOWER.x, g, TOWER.z, TOWER.w, TOWER.h, TOWER.w, 0x7a6a5a, { tag: 'building' });
     K.box(TOWER.x, top, TOWER.z, TOWER.w + 0.6, 0.35, TOWER.w + 0.6, 0x5a4a3e, { tag: 'deck' });
@@ -481,14 +489,14 @@ export function build(K, { scene }) {
     cone(TOWER.x - 1.5, top + 0.35, TOWER.z - 1.5); cone(TOWER.x - 1.5, top + 0.35, TOWER.z + 1.5);
     extra.ropes.push({ name: 'Torre del Reloj', bottom: [TOWER.x - 3.9, g, TOWER.z], top: [TOWER.x - 1.0, top + 0.35, TOWER.z], edge: [TOWER.x - 2.7, top + 0.35, TOWER.z], anchor: [TOWER.x - 3.1, top + 0.5, TOWER.z] });
     K.extra.towerTop = top;
-  }
+  });
   // pasarela de tablones entre los dos edificios unidos (cruza la calle z = 40)
-  {
+  ghost(() => { // la pasarela entre los edificios retirados
     const y = G(-16, 40) + 6.45;
     for (let z = 36.2; z <= 43.8; z += 0.9) K.box(-16 + rr(-0.15, 0.15), y - 0.2, z, 2.4, 0.2, 0.8, rng.pick([0x8a6440, 0x7a5636, 0x6a4a2e]), { tag: 'plank' });
     for (const s of [-1.3, 1.3]) K.box(-16 + s, y, 40, 0.12, 0.9, 7.6, 0x5a3a24, { tag: 'rail' });
     for (const z of [37.5, 40, 42.5]) cone(-16, y, z);
-  }
+  });
   // camión de bomberos: en la calle, junto al parque y a una casa que aún arde (cuenta la historia del incendio)
   {
     const x = 18, z = 60.4, ry = 0.14, g = G(x, z), H = 3.4;
@@ -642,20 +650,20 @@ export function build(K, { scene }) {
   };
   const tree = (x, z, h = 7) => { if (prop('arbolava', h, x, G(x, z) - 0.1, z, rr(0, 6.3))) K.solid(x - 0.5, x + 0.5, G(x, z) - 1, G(x, z) + 4, z - 0.5, z + 0.5, 'tree'); };
   for (const c of CRATERS) {
-    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28, x = c.x + Math.cos(a) * 3.6, z = c.z + Math.sin(a) * 3.6; K.ico(x, G(x, z) + 0.3, z, rr(0.7, 1.2), rr(0.6, 1), rr(0.7, 1.2), 0x2a2220); }
+    ghost(() => { for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28, x = c.x + Math.cos(a) * 3.6, z = c.z + Math.sin(a) * 3.6; K.ico(x, G(x, z) + 0.3, z, rr(0.7, 1.2), rr(0.6, 1), rr(0.7, 1.2), 0x2a2220); } });
     extra.fumaroles.push([c.x, T1Y - 0.4, c.z, 0x4a4442]);
     extra.lights.push([c.x, T1Y + 1.5, c.z, 0xff5a10, 10, 14]);
     coneG(c.x + 4.6, c.z); coneG(c.x - 4.6, c.z);
   }
   // torre de vigilancia derrumbada
-  {
+  ghost(() => { // torre de vigilancia (retirada a petición: cilindro naranja)
     const x = 16, z = -8, g = G(x, z);
     K.cyl(x, g - 0.2, z, 2.2, 4.6, 0x6a6258, { solid: true, tag: 'tower' });
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; K.box(x + Math.cos(a) * 1.9, g + 4.4, z + Math.sin(a) * 1.9, 1, rr(0.3, 1.6), 1, 0x6a6258, { solid: false, ry: a }); }
     for (let i = 0; i < 3; i++) K.box(x + 4 + i * 2.4, g, z + 2 + i * 0.6, 2.2, 2.0, 2.4, 0x6a6258, { tag: 'rubble', ry: 0.3 + i * 0.2 });
     cone(x, g + 4.4, z);
     cand('ledge', x, g + 4.42, z, { zone: 'torre caída' });
-  }
+  });
   // paso estrecho entre rocas cerrado por un tronco quemado: detrás, un escondite con piñas
   {
     const x = 44, z = -9;
@@ -669,7 +677,7 @@ export function build(K, { scene }) {
   for (const [x, z] of [[-48, -6], [-20, 2], [8, -2], [26, 4], [52, 0], [-8, -10], [36, -11]]) if (!lavaNear(x, z, 1) && free(x, z, 3, 3)) crystals(x, z, 4, rr(0.8, 1.1));
   for (const [x, z] of [[-36, 2], [-50, -10], [22, -12], [48, 4], [-14, 4], [6, -12]]) if (!lavaNear(x, z, 1) && free(x, z, 2, 2)) tree(x, z, rr(6, 8));
   for (const p of K.scatter(40, { x0: -108, x1: 108, z0: -13, z1: 6 }, { minDist: 5, accept: (x, z) => onTerrace(x, z) && !lavaNear(x, z, 1) && roadD(x, z) > 4 && free(x, z, 2, 2) && z > -13 })) {
-    if (rng.chance(0.5)) deadTree(p.x, p.z, rr(0.8, 1.2)); else rock(p.x, p.z, rr(0.8, 1.8), 0x2a2422);
+    if (rng.chance(0.5)) deadTree(p.x, p.z, rr(0.8, 1.2)); else ghost(() => rock(p.x, p.z, rr(0.8, 1.8), 0x2a2422));
   }
   for (let i = 0; i < 14; i++) { const x = rr(-100, 100), z = rr(-12, 3); if (onTerrace(x, z) && !lavaNear(x, z, 1) && free(x, z, 2, 2)) { cand(i % 3 ? 'street' : 'clearing', x, G(x, z), z, { zone: 'terraza de las cenizas', type: i % 3 ? 'ground' : 'clearing' }); if (i % 2) coneG(x + 1.4, z); } }
   for (const [x, z] of [[-60, -8], [-30, -12], [0, -6], [40, 2], [70, -6], [90, -2], [-80, -4]]) crack(x, z, rr(6, 10), rr(0, 6));
@@ -733,7 +741,8 @@ export function build(K, { scene }) {
     // (los dos soldados orcos que vigilaban la entrada se retiraron)
   }
   // EL ARCO DE LOS ORCOS: al pie de la rampa B (terraza 2), anuncia la subida a la cueva del jefe que guardan los orcos
-  fx.orcArch({ cx: 12, cz: -19.6, ry: 0, y0: T2Y });
+  // (el arco de roca negra con las dos torres rojas se retiró a petición: la subida a la cueva queda como siempre)
+  // fx.orcArch({ cx: 12, cz: -19.6, ry: 0, y0: T2Y });
   // el portal de rescate: anillo de obsidiana y cristales de magma alrededor (solo al norte y a los lados:
   // la arena del jefe queda despejada)
   for (let i = 0; i < 9; i++) {
@@ -765,7 +774,7 @@ export function build(K, { scene }) {
   }
   for (let i = 0; i < 16; i++) { const x = rr(-96, 96), z = rr(-90, -34); if (onTerrace(x, z) && volcR(x, z) > VOLC.R + 2 && !lavaNear(x, z, 1) && arenaFree(x, z, 1) && !nearSafe(x, z, 12) && free(x, z, 2, 2)) { cand(i % 3 ? 'street' : 'clearing', x, G(x, z), z, { zone: 'terraza del portal', type: i % 3 ? 'ground' : 'clearing' }); if (i % 2) coneG(x, z); } }
   for (const p of K.scatter(26, { x0: -100, x1: 100, z0: -96, z1: -32 }, { minDist: 7, accept: (x, z) => volcR(x, z) > VOLC.R && !lavaNear(x, z, 1) && arenaFree(x, z, 2) && !nearSafe(x, z, 16) && roadD(x, z) > 5 && free(x, z, 2, 2) })) {
-    if (rng.chance(0.5)) deadTree(p.x, p.z, rr(0.9, 1.3)); else rock(p.x, p.z, rr(1, 2.2), 0x241e1c);
+    if (rng.chance(0.5)) deadTree(p.x, p.z, rr(0.9, 1.3)); else ghost(() => rock(p.x, p.z, rr(1, 2.2), 0x241e1c));
   }
   extra.geysers.push({ x: -50, z: -76, y: G(-50, -76), launch: 12 }, { x: 62, z: -70, y: G(62, -70), launch: 12 });
   // sendero al cráter (cerrado por tablones al principio) y el secreto del borde del cráter
@@ -1056,7 +1065,6 @@ export function build(K, { scene }) {
 
   const secrets = [
     { id: 'cripta', name: 'Cripta del Templo de Lava', x0: extra.crypt.x0 + 0.3, x1: extra.crypt.x1 - 0.3, z0: extra.crypt.z0 + 0.3, z1: extra.crypt.z1 - 0.3, y0: T1Y - 1, y1: T1Y + 3 },
-    { id: 'torre', name: 'Torre del Reloj', x0: TOWER.x - 3.2, x1: TOWER.x + 3.2, z0: TOWER.z - 3.2, z1: TOWER.z + 3.2, y0: K.extra.towerTop - 0.5, y1: K.extra.towerTop + 4 },
     { id: 'isla', name: 'Isla de Obsidiana', x0: LAKE.x - LAKE.island, x1: LAKE.x + LAKE.island, z0: LAKE.z - LAKE.island, z1: LAKE.z + LAKE.island, y0: T2Y - 0.5, y1: T2Y + 3 },
     { id: 'crater', name: 'Borde del Cráter', x0: -6, x1: 6, z0: VOLC.z + VOLC.crater - 1, z1: VOLC.z + VOLC.crater + 5, y0: VOLC.floor - 2, y1: VM ? VM.top + 6 : 80 },
   ];

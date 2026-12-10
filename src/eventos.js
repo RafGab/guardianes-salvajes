@@ -1,0 +1,596 @@
+import * as THREE from 'three';
+import { terrainH, CFG } from './terrain.js';
+import { HEALTH } from './skills/config.js';
+
+/* ======================================================================
+   EVENTOS OCASIONALES DE CADA MUNDO (se AÑADEN a los peligros de siempre; no tocan el mapa ni sus elementos)
+   · hurricane  «Rayo perseguidor»      · fire     «Llamas volcánicas»      · flood  «Pequeñas olas»
+   · sandstorm  «Plantas rodadoras»     · campfire «Caída de troncos»       · ice    «Bola de nieve gigante»
+   · quake      «Grieta sísmica»
+   Reglas comunes: aparecen de vez en cuando (con calma entre eventos), avisan antes (señal visual y sonido), el escudo
+   protege siempre, saltar o apartarse también, la dificultad sube poco a poco y NUNCA bloquean caminos, portales ni
+   a las personas que se rescatan (nada de esto es sólido ni alcanza a los rescatados).
+   ====================================================================== */
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+// anillo luminoso plano (aviso en el suelo)
+function mkRing(col, r) {
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 36), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, depthWrite: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 44), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+  disc.rotation.x = ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03;
+  g.add(disc, ring); g.scale.set(r, 1, r); g.renderOrder = 4;
+  g.userData.setOp = (k) => { disc.material.opacity = 0.22 * k; ring.material.opacity = 0.95 * k; };
+  g.userData.setCol = (c) => { disc.material.color.setHex(c); ring.material.color.setHex(c); };
+  return g;
+}
+function freeObj(o) {
+  o.traverse((m) => { if (m.geometry && !m.userData.shared) m.geometry.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); });
+  if (o.parent) o.parent.remove(o);
+}
+
+class Base {
+  constructor(ctx, cfg) {
+    this.ctx = ctx; this.cfg = cfg;
+    this.group = new THREE.Group(); ctx.scene.add(this.group);
+    this.hdg = { x: 0, z: 1 }; this.prev = null;
+    this.reset();
+  }
+  reset() {
+    for (const e of this.evs || []) this.kill(e);
+    this.evs = []; this.t = 0; this.said = new Set();
+    this.next = rnd(this.cfg.first[0], this.cfg.first[1]);
+  }
+  get prog() { return clamp(this.t / 300, 0, 1) * clamp(((this.ctx.hz || 1) - 0.6) / 0.8 + 0.5, 0.5, 1.3); }
+  say(id, title, sub, always) {
+    if (!always && this.said.has(id)) return;
+    this.said.add(id);
+    if (this.ctx.ui && this.ctx.ui.banner) this.ctx.ui.banner('find', title, sub);
+  }
+  snd(name) { const a = this.ctx.audio; if (a && a[name]) { try { a[name](); } catch (e) { /* sin audio */ } } }
+  ground(x, z) { return terrainH(x, z); }
+  get P() { return this.ctx.player.pos; }
+  air() { return this.P.y - this.ground(this.P.x, this.P.z); } // altura sobre el suelo (para saltar los obstáculos)
+  inSafe(x, z, m = 4) { const S = CFG.SAFE; return !!S && Math.hypot(x - S.x, z - S.z) < S.r + m; }
+  nearVictim(x, z, r) {
+    for (const v of this.ctx.game.victims || []) { const p = v.root && v.root.position; if (p && Math.hypot(p.x - x, p.z - z) < r) return true; }
+    return false;
+  }
+  okSpot(x, z, victimR = 4) { return !this.inSafe(x, z) && !this.nearVictim(x, z, victimR) && Math.abs(this.ground(x, z) - this.P.y) < 5; }
+  // el héroe: ¿le alcanza algo en (x,z) con radio r? Devuelve 'shield' | 'hit' | null (una sola vez por quien lo llame)
+  strikeAt(x, z, r, dmg, label, sub) {
+    const g = this.ctx.game, P = this.P;
+    if (this.inSafe(P.x, P.z, 0)) return null; // dentro del refugio nunca hay peligro
+    if (Math.hypot(P.x - x, P.z - z) > r + this.ctx.player.R * 0.6) return null;
+    if (g.shielded) { g.shieldBlock({ x, z }); return 'shield'; }
+    return g.hurtHero(dmg, { from: { x, z }, label, sub }) ? 'hit' : null;
+  }
+  push(dx, dz, k = 7) { const l = Math.hypot(dx, dz) || 1; this.ctx.player.vx = (dx / l) * k; this.ctx.player.vz = (dz / l) * k; }
+  update(dt) {
+    const { ctx } = this, g = ctx.game;
+    if (!g || g.state !== 'playing' || g.boss || g.ended) return;
+    this.t += dt;
+    // rumbo del héroe (hacia dónde corre; si está quieto, hacia donde mira)
+    const P = this.P;
+    if (this.prev) {
+      const dx = P.x - this.prev.x, dz = P.z - this.prev.z, l = Math.hypot(dx, dz);
+      if (l > 0.02 && l < 3) { this.hdg.x += (dx / l - this.hdg.x) * Math.min(1, dt * 3); this.hdg.z += (dz / l - this.hdg.z) * Math.min(1, dt * 3); const n = Math.hypot(this.hdg.x, this.hdg.z) || 1; this.hdg.x /= n; this.hdg.z /= n; }
+    } else if (ctx.player.facing !== undefined) { this.hdg.x = Math.sin(ctx.player.facing); this.hdg.z = Math.cos(ctx.player.facing); }
+    this.prev = { x: P.x, z: P.z };
+    for (let i = this.evs.length - 1; i >= 0; i--) if (this.tick(this.evs[i], dt)) { this.kill(this.evs[i]); this.evs.splice(i, 1); }
+    if (!this.evs.length && !this.inSafe(P.x, P.z, 0)) { // nunca se prepara un evento con el héroe dentro del refugio
+      this.next -= dt;
+      if (this.next <= 0) {
+        const e = this.launch();
+        this.next = rnd(this.cfg.gap[0], this.cfg.gap[1]) / (1 + 0.45 * this.prog);
+        if (e) this.evs.push(e);
+      }
+    }
+  }
+  dispose() { for (const e of this.evs || []) this.kill(e); this.evs = []; this.ctx.scene.remove(this.group); freeObj(this.group); }
+}
+
+/* ---------------------------------------------------------------------- */
+/*  HURACÁN · RAYO PERSEGUIDOR                                            */
+/* ---------------------------------------------------------------------- */
+const boltMat = () => new THREE.MeshBasicMaterial({ color: 0xeaffff, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
+class RayoPerseguidor extends Base {
+  constructor(ctx) { super(ctx, { first: [16, 24], gap: [24, 38] }); }
+  launch() {
+    const p = this.prog;
+    const v = pick(p < 0.25 ? ['single', 'single', 'shield'] : p < 0.55 ? ['single', 'triple', 'shield', 'line'] : ['single', 'triple', 'shield', 'line', 'triple']);
+    const fx = 1 - 0.28 * p, S = [];
+    if (v === 'single') S.push({ d: 0, track: 2.0, fix: 1.1 * fx, r: 2.1 });
+    if (v === 'triple') for (let i = 0; i < 3; i++) S.push({ d: i * 1.35, track: 1.0, fix: 0.95 * fx, r: 1.9 });
+    if (v === 'shield') S.push({ d: 0, track: 1.4, fix: 1.7, r: 3.6, big: true });
+    if (v === 'line') {
+      const H = this.hdg, P = this.P, side = rnd(-1, 1);
+      for (let i = 0; i < 5; i++) { const dist = 6 + i * 4.2; S.push({ d: i * 0.5, track: 0, fix: 1.1 * fx, r: 2.3, x: P.x + H.x * dist - H.z * side * 2, z: P.z + H.z * dist + H.x * side * 2, zone: 5.5 }); }
+    }
+    this.say('rayo', '⚡ ¡Rayo perseguidor!', v === 'shield' ? 'Activa el escudo justo cuando caiga' : 'Salta, esquiva o usa el escudo antes de que caiga', true);
+    this.snd('wind');
+    return { v, t: 0, S: S.map((s) => ({ ...s, ph: 'wait', t: 0 })), zones: [] };
+  }
+  mkBolt(x, z, big) {
+    const g = new THREE.Group(), gy = this.ground(x, z); let px = x, pz = z, y = gy;
+    const m = boltMat(), m2 = new THREE.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending });
+    const n = 7, h = 34 / n;
+    for (let i = 0; i < n; i++) {
+      const nx = x + (i === n - 1 ? 0 : rnd(-1.4, 1.4)), nz = z + (i === n - 1 ? 0 : rnd(-1.4, 1.4)), ny = y + h;
+      const a = new THREE.Vector3(px, y, pz), b = new THREE.Vector3(nx, ny, nz), len = a.distanceTo(b);
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(big ? 0.22 : 0.15, big ? 0.22 : 0.15, len, 5), m); seg.position.copy(a).lerp(b, 0.5);
+      seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      const gl = new THREE.Mesh(new THREE.CylinderGeometry(big ? 0.8 : 0.55, big ? 0.8 : 0.55, len, 6), m2); gl.position.copy(seg.position); gl.quaternion.copy(seg.quaternion);
+      g.add(seg, gl); px = nx; pz = nz; y = ny;
+    }
+    g.userData.mats = [m, m2];
+    return g;
+  }
+  tick(e, dt) {
+    e.t += dt; const P = this.P, ctx = this.ctx;
+    let live = false;
+    for (const s of e.S) {
+      if (s.ph === 'done') continue;
+      live = true;
+      if (s.ph === 'wait') {
+        if (e.t < s.d) continue;
+        if (s.x === undefined) { s.x = P.x; s.z = P.z; }
+        s.ring = mkRing(0x7fe8ff, s.r); this.group.add(s.ring); s.ph = 'track'; s.t = 0; this.snd('shimmer');
+      }
+      s.t += dt;
+      const gy = this.ground(s.x, s.z);
+      if (s.ph === 'track') {
+        if (s.t < s.track) { s.x += (P.x - s.x) * Math.min(1, dt * 3.2); s.z += (P.z - s.z) * Math.min(1, dt * 3.2); } else { s.ph = 'fixed'; s.t = 0; s.ring.userData.setCol(0xffe45a); this.snd('crack'); }
+      }
+      if (s.ph === 'fixed') {
+        const k = s.t / s.fix;
+        s.ring.userData.setOp(0.55 + 0.45 * Math.sin(s.t * (14 + 22 * k)));
+        if (Math.random() < 0.35) ctx.fx.sparkle(s.x + rnd(-s.r, s.r) * 0.8, this.ground(s.x, s.z) + 0.2, s.z + rnd(-s.r, s.r) * 0.8, 0x9fe8ff, 1.5);
+        if (s.t >= s.fix) this.strike(e, s);
+      } else if (s.ph === 'bolt') {
+        s.bolt.userData.mats[0].opacity = Math.max(0, 1 - s.t * 4); s.bolt.userData.mats[1].opacity = Math.max(0, 0.45 - s.t * 1.8);
+        if (s.t > 0.28) { freeObj(s.bolt); s.bolt = null; s.ph = s.zone ? 'zone' : 'done'; s.t = 0; if (!s.zone) freeObj(s.ring); }
+      } else if (s.ph === 'zone') {
+        // zona electrificada: cosquilleo de chispas y daño continuo (el escudo la anula)
+        s.ring.userData.setOp(0.5 + 0.4 * Math.sin(s.t * 20)); s.ring.userData.setCol(0xb48cff);
+        if (Math.random() < 0.5) ctx.fx.sparkle(s.x + rnd(-s.r, s.r) * 0.8, this.ground(s.x, s.z) + 0.3, s.z + rnd(-s.r, s.r) * 0.8, 0xb9a0ff, 2);
+        if (!ctx.game.shielded && Math.hypot(P.x - s.x, P.z - s.z) < s.r * 0.9 && this.air() < 0.7) ctx.game.hurtHero(5.5 * dt, { dot: true });
+        if (s.t > s.zone) { freeObj(s.ring); s.ph = 'done'; }
+      }
+      if (s.ring && s.ph !== 'done') s.ring.position.set(s.x, gy + 0.12, s.z);
+    }
+    return !live;
+  }
+  strike(e, s) {
+    const ctx = this.ctx, gy = this.ground(s.x, s.z);
+    s.ph = 'bolt'; s.t = 0;
+    s.bolt = this.mkBolt(s.x, s.z, s.big); this.group.add(s.bolt);
+    ctx.chase.shake(0.22); this.snd('boom'); this.snd('blast');
+    for (let i = 0; i < 14; i++) ctx.fx.sparkle(s.x + rnd(-1, 1), gy + 0.3, s.z + rnd(-1, 1), 0xbff4ff, 4);
+    for (let i = 0; i < 5; i++) ctx.fx.dustPuff(s.x + rnd(-s.r, s.r) * 0.6, gy + 0.2, s.z + rnd(-s.r, s.r) * 0.6, 1.1);
+    // el que está en el aire (salto) se libra; el escudo lo para del todo
+    if (this.air() < 1.1) this.strikeAt(s.x, s.z, s.r, 13, '⚡ ¡Un rayo te alcanza!', 'Salta, esquiva o usa el escudo cuando se cierre el círculo');
+    s.ring.userData.setCol(0xffffff); s.ring.userData.setOp(1);
+  }
+  kill(e) { for (const s of e.S) { if (s.ring) freeObj(s.ring); if (s.bolt) freeObj(s.bolt); s.ring = s.bolt = null; s.ph = 'done'; } }
+}
+
+/* ---------------------------------------------------------------------- */
+/*  LAVA · LLAMAS VOLCÁNICAS (llamas con formas definidas, estilo plataformas) */
+/* ---------------------------------------------------------------------- */
+// llama en forma de gota (3 capas: roja, naranja, amarilla); es un único objeto ligero sin luces
+const FLAME_PROFILE = [[0, 0], [0.55, 0.05], [0.8, 0.28], [0.78, 0.55], [0.55, 0.95], [0.3, 1.35], [0.1, 1.75], [0, 2.0]].map(([r, y]) => new THREE.Vector2(r, y));
+const FLAME_GEO = new THREE.LatheGeometry(FLAME_PROFILE, 10); FLAME_GEO.userData.shared = true;
+function mkFlame(h, r) {
+  const g = new THREE.Group();
+  [[0xe8321a, 1, 1], [0xff8f1a, 0.72, 0.8], [0xffe14a, 0.42, 0.55]].forEach(([c, s, hh], i) => {
+    const m = new THREE.Mesh(FLAME_GEO, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.96 - i * 0.04 }));
+    m.userData.shared = true; m.scale.set(s, hh, s); m.position.y = i * 0.02; g.add(m);
+  });
+  g.userData.h = h; g.userData.r = r; g.scale.set(r, h / 2, r);
+  return g;
+}
+class LlamasVolcanicas extends Base {
+  constructor(ctx) { super(ctx, { first: [14, 22], gap: [20, 32] }); }
+  spot(dist, side = 0) { const H = this.hdg, P = this.P; return [P.x + H.x * dist - H.z * side, P.z + H.z * dist + H.x * side]; }
+  launch() {
+    const p = this.prog, H = this.hdg, P = this.P;
+    const v = pick(p < 0.25 ? ['single', 'single', 'column'] : p < 0.55 ? ['single', 'sequence', 'column', 'wave'] : ['sequence', 'column', 'wave', 'sequence']);
+    const F = [];
+    const add = (x, z, o) => { if (this.okSpot(x, z, 3)) F.push({ x, z, ph: 'wait', t: 0, warn: 1.5, live: 1.7, h: 3.4, r: 0.85, hr: 1.1, ...o }); };
+    if (v === 'single') { const [x, z] = this.spot(rnd(5, 8), rnd(-3, 3)); add(x, z, {}); }
+    if (v === 'sequence') for (let i = 0; i < 5; i++) { const [x, z] = this.spot(5 + i * 3.1, Math.sin(i * 1.3) * 3); add(x, z, { d: i * 0.4, warn: 1.25, live: 1.4 }); }
+    if (v === 'column') { const [x, z] = this.spot(rnd(7, 10), rnd(-2, 2)); add(x, z, { warn: 2.0, live: 2.4, h: 6.2, r: 1.7, hr: 2.0 }); }
+    if (v === 'wave') {
+      // una fila de llamas pequeñas que cruza el recorrido de lado a lado (hay que saltarla o protegerse)
+      const sx = Math.random() < 0.5 ? 1 : -1, px = -H.z * sx, pz = H.x * sx, cx = P.x + H.x * 11, cz = P.z + H.z * 11;
+      for (let i = 0; i < 5; i++) { const lane = (i - 2) * 1.5; add(cx - px * 9 + H.x * lane, cz - pz * 9 + H.z * lane, { dirx: px, dirz: pz, warn: 1.6, live: 3.2, h: 2.2, r: 0.7, hr: 0.9 }); }
+    }
+    if (!F.length) return null;
+    this.say('llamas', '🔥 ¡Llamas volcánicas!', 'Las grietas brillan: salta, aléjate o usa el escudo', true);
+    this.snd('rumble');
+    return { v, t: 0, F };
+  }
+  tick(e, dt) {
+    e.t += dt; const ctx = this.ctx, P = this.P; let live = false;
+    for (const f of e.F) {
+      if (f.ph === 'done') continue;
+      live = true;
+      if (f.ph === 'wait') {
+        if (e.t < (f.d || 0)) continue;
+        f.crack = new THREE.Group();
+        for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.16), new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.95 })); const a = (i / 4) * Math.PI + rnd(-0.2, 0.2); b.rotation.y = a; b.position.set(Math.cos(a) * 0.2, 0.05, Math.sin(a) * 0.2); f.crack.add(b); }
+        f.ringM = mkRing(0xff5a1a, f.hr); f.crack.add(f.ringM);
+        this.group.add(f.crack); f.ph = 'warn'; f.t = 0; this.snd('hiss');
+      }
+      f.t += dt;
+      const gy = this.ground(f.x, f.z);
+      if (f.crack) f.crack.position.set(f.x, gy + 0.1, f.z);
+      if (f.ph === 'warn') {
+        const k = f.t / f.warn, pulse = 0.6 + 0.4 * Math.sin(f.t * (10 + 20 * k));
+        f.crack.children.forEach((c) => { if (c.material && c.material.color) c.material.color.setHex(pulse > 0.8 ? 0xffd23a : 0xff5a1a); });
+        f.ringM.userData.setOp(pulse);
+        if (Math.random() < 0.4) ctx.fx.ember(f.x + rnd(-0.6, 0.6), gy + 0.1, f.z + rnd(-0.6, 0.6), 0.8);
+        if (f.t >= f.warn) {
+          f.fl = mkFlame(f.h, f.r); f.fl.position.set(f.x, gy - 0.1, f.z); this.group.add(f.fl); f.ph = 'live'; f.t = 0; f.hit = false;
+          this.snd('eruption'); ctx.chase.shake(0.12);
+        }
+      } else if (f.ph === 'live') {
+        if (f.dirx !== undefined) { f.x += f.dirx * 5.2 * dt; f.z += f.dirz * 5.2 * dt; }
+        const gy2 = this.ground(f.x, f.z);
+        const grow = Math.min(1, f.t / 0.22), fade = f.t > f.live - 0.35 ? Math.max(0, (f.live - f.t) / 0.35) : 1, fl = 1 + 0.12 * Math.sin(f.t * 22 + f.x);
+        f.fl.scale.set(f.r * (1 + 0.08 * Math.sin(f.t * 17)) * fade, f.h / 2 * grow * fl * fade + 0.01, f.r * (1 + 0.08 * Math.cos(f.t * 19)) * fade);
+        f.fl.position.set(f.x, gy2 - 0.1, f.z); f.fl.rotation.y += dt * 2;
+        f.crack.position.set(f.x, gy2 + 0.1, f.z);
+        if (Math.random() < 0.5) ctx.fx.ember(f.x, gy2 + rnd(0.5, f.h * 0.8), f.z, 0.9);
+        if (Math.random() < 0.18) ctx.fx.smokePuff(f.x, gy2 + f.h * 0.85, f.z, 0.8, 0x3a2a22);
+        f.ringM.userData.setOp(0.5);
+        // ¿toca el fuego? (hay que estar en la zona y por debajo de la altura de la llama: saltar la llama pequeña lo evita)
+        if (!f.hit && f.t > 0.15 && this.air() < f.h * 0.5 && Math.hypot(P.x - f.x, P.z - f.z) < f.hr) {
+          f.hit = true;
+          const r = this.strikeAt(f.x, f.z, f.hr, 9, '🔥 ¡Te quemas!', 'Salta, aléjate o usa el escudo cuando brillen las grietas');
+          if (r === 'hit') e.burn = 2.2;
+        }
+        if (f.t >= f.live) { freeObj(f.fl); freeObj(f.crack); f.ph = 'done'; }
+      }
+    }
+    // animación de quemadura: el héroe humea y prende unos segundos (el escudo la apaga)
+    if (e.burn > 0) {
+      e.burn -= dt;
+      if (ctx.game.shielded) e.burn = 0;
+      else { ctx.fx.flame(P.x, P.y + 0.6, P.z, 0.6, 0.3); if (Math.random() < 0.4) ctx.fx.ember(P.x, P.y + 0.8, P.z, 0.8); ctx.game.hurtHero(2.2 * dt, { dot: true }); }
+    }
+    return !live && !(e.burn > 0);
+  }
+  kill(e) { for (const f of e.F) { if (f.fl) freeObj(f.fl); if (f.crack) freeObj(f.crack); f.fl = f.crack = null; f.ph = 'done'; } }
+}
+
+/* ---------------------------------------------------------------------- */
+/*  INUNDACIÓN · PEQUEÑAS OLAS                                            */
+/* ---------------------------------------------------------------------- */
+const WAVE_GEO = (() => { const g = new THREE.CylinderGeometry(0.62, 0.62, 1, 14, 1, false, 0, Math.PI); g.rotateZ(Math.PI / 2); g.rotateY(Math.PI / 2); g.userData.shared = true; return g; })();
+const FOAM_GEO = (() => { const g = new THREE.SphereGeometry(0.28, 7, 5); g.userData.shared = true; return g; })();
+function mkWave(width) {
+  const g = new THREE.Group(); g.userData.w = width;
+  const body = new THREE.Mesh(WAVE_GEO, new THREE.MeshStandardMaterial({ color: 0x1fc8e6, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.88, emissive: 0x0a5a78, emissiveIntensity: 0.4 }));
+  body.userData.shared = true; body.scale.set(1.2, 1.1, width); g.add(body);
+  const foam = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, width * 0.98), new THREE.MeshBasicMaterial({ color: 0xf4ffff })); foam.position.set(0.1, 0.62, 0); g.add(foam);
+  for (let i = 0; i < 9; i++) { const b = new THREE.Mesh(FOAM_GEO, foam.material); b.userData.shared = true; b.position.set(rnd(-0.1, 0.4), rnd(0.45, 0.75), (i / 8 - 0.5) * width * 0.92); b.scale.setScalar(rnd(0.6, 1.2)); g.add(b); }
+  g.userData.foam = foam;
+  return g;
+}
+class PequenasOlas extends Base {
+  constructor(ctx) { super(ctx, { first: [14, 22], gap: [18, 30] }); }
+  launch() {
+    const p = this.prog, H = this.hdg, P = this.P;
+    const v = pick(p < 0.3 ? ['single', 'single', 'lateral'] : ['single', 'double', 'push', 'lateral', 'double']);
+    const W = [];
+    const mk = (d, dirx, dirz, cx, cz, o) => W.push({ d, dirx, dirz, cx, cz, w: 7.5 + rnd(0, 2.5), speed: 5.8 + 1.2 * p, ph: 'wait', t: 0, dist: 0, len: 30, ...o });
+    const side = Math.random() < 0.5 ? 1 : -1;
+    if (v === 'single' || v === 'double') for (let i = 0; i < (v === 'double' ? 2 : 1); i++) mk(i * 2.6, -H.x, -H.z, P.x + H.x * 18, P.z + H.z * 18, {});
+    if (v === 'push') mk(0, -H.x, -H.z, P.x + H.x * 17, P.z + H.z * 17, { helpful: true });
+    if (v === 'lateral') mk(0, -H.z * side, H.x * side, P.x + H.x * 6 + H.z * side * 15, P.z + H.z * 6 - H.x * side * 15, { len: 30 });
+    this.say('olas', '🌊 ¡Pequeña ola!', 'Salta la ola, esquívala o usa el escudo', false);
+    this.snd('wave');
+    return { v, t: 0, W };
+  }
+  tick(e, dt) {
+    e.t += dt; const P = this.P, ctx = this.ctx; let live = false;
+    for (const w of e.W) {
+      if (w.ph === 'done') continue;
+      live = true;
+      if (w.ph === 'wait') {
+        if (e.t < w.d) continue;
+        w.m = mkWave(w.w); w.m.visible = false; this.group.add(w.m);
+        w.rip = mkRing(0x9ff4ff, 1.6); this.group.add(w.rip); w.rip.position.set(w.cx, this.ground(w.cx, w.cz) + 0.12, w.cz);
+        w.ph = 'warn'; w.t = 0; w.x = w.cx; w.z = w.cz; this.snd('hiss');
+      }
+      w.t += dt;
+      if (w.ph === 'warn') {
+        w.rip.userData.setOp(0.5 + 0.5 * Math.sin(w.t * 12)); w.rip.scale.set(w.w * 0.5 * (0.6 + 0.4 * (w.t / 1.1)), 1, w.w * 0.5 * (0.6 + 0.4 * (w.t / 1.1)));
+        if (Math.random() < 0.5) ctx.fx.dustPuff(w.x + rnd(-w.w / 2, w.w / 2) * w.dirz, this.ground(w.x, w.z) + 0.2, w.z + rnd(-w.w / 2, w.w / 2) * w.dirx, 0.6);
+        if (w.t > 1.1) { w.ph = 'go'; w.t = 0; w.m.visible = true; freeObj(w.rip); w.rip = null; }
+        continue;
+      }
+      w.dist += w.speed * dt; w.x += w.dirx * w.speed * dt; w.z += w.dirz * w.speed * dt;
+      const gy = this.ground(w.x, w.z), rise = Math.min(1, w.dist / 2.5) * (w.dist > w.len - 3 ? Math.max(0, (w.len - w.dist) / 3) : 1);
+      w.m.position.set(w.x, gy + 0.05, w.z); w.m.rotation.y = Math.atan2(w.dirx, w.dirz) - Math.PI / 2; w.m.scale.set(1, Math.max(0.02, rise), 1);
+      w.m.userData.foam.position.y = 0.62 + 0.04 * Math.sin(w.dist * 4);
+      if (Math.random() < 0.3) ctx.fx.dustPuff(w.x, gy + 0.3, w.z, 0.5);
+      // alcance: distancia a la línea de la ola y dentro de su anchura; saltar la ola la salva; el escudo la desvía
+      const rx = P.x - w.x, rz = P.z - w.z, along = rx * w.dirx + rz * w.dirz, lat = Math.abs(-rx * w.dirz + rz * w.dirx);
+      if (!w.hit && Math.abs(along) < 0.9 && lat < w.w / 2 && this.air() < 0.95) {
+        w.hit = true;
+        if (ctx.game.shielded) ctx.game.shieldBlock({ x: w.x, z: w.z });
+        else { this.push(w.dirx, w.dirz, w.helpful ? 9 : 6.5); if (!w.helpful) ctx.game.hurtHero(3, { from: { x: w.x, z: w.z }, label: '🌊 ¡Te empuja una ola!', sub: 'Salta la ola o usa el escudo' }); ctx.fx.dustPuff(P.x, P.y + 0.4, P.z, 1.2); }
+      }
+      if (w.dist >= w.len) { freeObj(w.m); w.m = null; w.ph = 'done'; }
+    }
+    return !live;
+  }
+  kill(e) { for (const w of e.W) { if (w.m) freeObj(w.m); if (w.rip) freeObj(w.rip); w.m = w.rip = null; w.ph = 'done'; } }
+}
+
+/* ---------------------------------------------------------------------- */
+/*  DESIERTO · PLANTAS RODADORAS                                          */
+/* ---------------------------------------------------------------------- */
+const TW_GEO = (() => { const g = new THREE.TorusGeometry(1, 0.05, 5, 18); g.userData.shared = true; return g; })();
+function mkTumble(size) {
+  const g = new THREE.Group(), cols = [0x8a6a3a, 0xb89a62, 0x6e5230];
+  for (let i = 0; i < 7; i++) {
+    const m = new THREE.Mesh(TW_GEO, new THREE.MeshStandardMaterial({ color: cols[i % 3], roughness: 1, flatShading: true }));
+    m.userData.shared = true; m.rotation.set(rnd(0, 3.14), rnd(0, 3.14), rnd(0, 3.14)); const s = rnd(0.7, 1); m.scale.setScalar(s); g.add(m);
+  }
+  g.scale.setScalar(size); g.userData.size = size;
+  return g;
+}
+class PlantasRodadoras extends Base {
+  constructor(ctx) { super(ctx, { first: [10, 16], gap: [14, 24] }); }
+  launch() {
+    const p = this.prog, H = this.hdg, P = this.P, side = Math.random() < 0.5 ? 1 : -1;
+    const pairs = Math.random() < 0.3 + 0.3 * p ? 2 : 1, items = [];
+    for (let i = 0; i < pairs; i++) {
+      const size = pick([0.45, 0.8, 1.25]) * (i ? 0.85 : 1), ahead = rnd(2, 12) + i * 4;
+      const sx = P.x + H.x * ahead - H.z * side * 24, sz = P.z + H.z * ahead + H.x * side * 24;
+      items.push({ size, x: sx, z: sz, vx: H.z * side * rnd(6, 8.5), vz: -H.x * side * rnd(6, 8.5), ph: 'wait', t: 0, d: i * 0.8, life: 0 });
+    }
+    this.snd('wind');
+    return { items, t: 0 };
+  }
+  tick(e, dt) {
+    e.t += dt; const P = this.P, ctx = this.ctx; let live = false;
+    for (const w of e.items) {
+      if (w.ph === 'done') continue;
+      live = true;
+      if (w.ph === 'wait') {
+        if (e.t < w.d) continue;
+        // aviso: ráfaga de viento y polvo en el lado por el que entra
+        w.t += dt;
+        if (Math.random() < 0.6) ctx.fx.dustPuff(w.x + rnd(-2, 2), this.ground(w.x, w.z) + 0.4, w.z + rnd(-2, 2), 1.1);
+        if (w.t > 1.3 && !w.m) { w.m = mkTumble(w.size); this.group.add(w.m); w.ph = 'roll'; w.t = 0; }
+        continue;
+      }
+      w.life += dt; w.t += dt;
+      w.x += w.vx * dt; w.z += w.vz * dt;
+      const gy = this.ground(w.x, w.z), hop = Math.abs(Math.sin(w.life * 3.4 + w.size * 5)) * 0.28 * (1 + w.size);
+      w.m.position.set(w.x, gy + w.size * 0.95 + hop, w.z);
+      const sp = Math.hypot(w.vx, w.vz) / (w.size * 1.2);
+      w.m.rotation.x += (w.vz / (Math.hypot(w.vx, w.vz) || 1)) * sp * dt; w.m.rotation.z -= (w.vx / (Math.hypot(w.vx, w.vz) || 1)) * sp * dt; w.m.rotation.y += dt * 0.7;
+      if (Math.random() < 0.15) ctx.fx.dustPuff(w.x, gy + 0.2, w.z, 0.5);
+      // golpe: empuja un poco (el escudo lo desvía; saltándola se pasa por encima)
+      const d = Math.hypot(P.x - w.x, P.z - w.z);
+      if (!w.hit && d < w.size * 1.05 + ctx.player.R * 0.7 && this.air() < w.size * 1.5) {
+        w.hit = true;
+        if (ctx.game.shielded) { ctx.game.shieldBlock({ x: w.x, z: w.z }); w.vx *= -0.5; w.vz *= -0.5; }
+        else { this.push(w.vx, w.vz, 6 + w.size * 2); ctx.game.hurtHero(2 + w.size * 1.5, { from: { x: w.x, z: w.z }, label: '🌿 ¡Una planta rodadora te empuja!', sub: 'Sáltala, esquívala o usa el escudo' }); }
+      }
+      if (w.life > 14 || Math.hypot(P.x - w.x, P.z - w.z) > 48) { freeObj(w.m); w.m = null; w.ph = 'done'; }
+    }
+    return !live;
+  }
+  kill(e) { for (const w of e.items) { if (w.m) freeObj(w.m); w.m = null; w.ph = 'done'; } }
+}
+
+/* ---------------------------------------------------------------------- */
+/*  CAMP FIRE · CAÍDA DE TRONCOS QUEMADOS                                 */
+/* ---------------------------------------------------------------------- */
+const LOG_GEO = (() => { const g = new THREE.CylinderGeometry(0.34, 0.4, 3, 9); g.rotateZ(Math.PI / 2); g.userData.shared = true; return g; })();
+function mkLog() {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(LOG_GEO, new THREE.MeshStandardMaterial({ color: 0x2b1b12, roughness: 1, flatShading: true, emissive: 0x401006, emissiveIntensity: 0.6 })); m.userData.shared = true; g.add(m);
+  for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.16), new THREE.MeshBasicMaterial({ color: 0xff6a1a })); b.position.set(rnd(-1.1, 1.1), 0.36, rnd(-0.12, 0.12)); b.rotation.y = rnd(-0.5, 0.5); g.add(b); }
+  return g;
+}
+class CaidaTroncos extends Base {
+  constructor(ctx) { super(ctx, { first: [12, 18], gap: [16, 26] }); }
+  launch() {
+    const p = this.prog, P = this.P, H = this.hdg;
+    const v = pick(p < 0.25 ? ['single', 'single', 'double'] : ['single', 'double', 'spread']);
+    const n = v === 'single' ? 1 : v === 'double' ? 2 : 3, L = [];
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 12; k++) {
+        const a = rnd(0, 6.28), r = k === 0 && i === 0 ? rnd(0.5, 2) : rnd(3, 9), x = P.x + H.x * (i * 2.5 + 2) + Math.cos(a) * r, z = P.z + H.z * (i * 2.5 + 2) + Math.sin(a) * r;
+        // nunca encima de las personas a rescatar, del refugio ni de otro tronco
+        if (!this.okSpot(x, z, 4.5) || L.some((o) => Math.hypot(o.x - x, o.z - z) < 3)) continue;
+        L.push({ x, z, d: i * 1.1, ph: 'wait', t: 0, rot: rnd(0, 3.14) }); break;
+      }
+    }
+    if (!L.length) return null;
+    this.say('troncos', '🪵 ¡Caen troncos!', 'Mira las sombras del suelo: apártate, salta o usa el escudo', false);
+    this.snd('crack');
+    return { v, L, t: 0 };
+  }
+  tick(e, dt) {
+    e.t += dt; const ctx = this.ctx; let live = false;
+    for (const l of e.L) {
+      if (l.ph === 'done') continue;
+      live = true;
+      if (l.ph === 'wait') {
+        if (e.t < l.d) continue;
+        l.gy = this.ground(l.x, l.z);
+        l.ring = mkRing(0xff4a2a, 1.7); this.group.add(l.ring); l.ring.position.set(l.x, l.gy + 0.12, l.z);
+        l.mesh = mkLog(); l.mesh.visible = false; l.mesh.position.set(l.x, l.gy + 16, l.z); l.mesh.rotation.y = l.rot; this.group.add(l.mesh);
+        l.ph = 'warn'; l.t = 0; l.vy = 0; this.snd('snap');
+      }
+      l.t += dt;
+      if (l.ph === 'warn') {
+        const k = Math.min(1, l.t / 1.5);
+        l.ring.userData.setOp(0.55 + 0.45 * Math.sin(l.t * (8 + 18 * k))); l.ring.scale.set(1.7 * (1.25 - 0.3 * k), 1, 1.7 * (1.25 - 0.3 * k));
+        if (l.t > 1.0 && !l.mesh.visible) { l.mesh.visible = true; this.snd('wind'); }
+        if (l.mesh.visible) {
+          l.vy -= 32 * dt; l.mesh.position.y += l.vy * dt; l.mesh.rotation.z += dt * 2.5;
+          if (Math.random() < 0.7) { ctx.fx.flame(l.mesh.position.x, l.mesh.position.y, l.mesh.position.z, 0.5, 0.3); ctx.fx.smokePuff(l.mesh.position.x, l.mesh.position.y + 0.4, l.mesh.position.z, 0.6, 0x2a2420); }
+          if (l.mesh.position.y <= l.gy + 0.5) this.land(l);
+        }
+      } else if (l.ph === 'ground') {
+        l.ring.userData.setOp(Math.max(0, 0.5 - l.t));
+        if (l.t > 2.6) l.mesh.position.y -= dt * 0.7; // se hunde y desaparece (no es sólido: nunca estorba)
+        if (Math.random() < 0.15) ctx.fx.ember(l.x, l.gy + 0.4, l.z, 0.8);
+        if (l.t > 4.2) { freeObj(l.mesh); freeObj(l.ring); l.ph = 'done'; }
+      }
+    }
+    return !live;
+  }
+  land(l) {
+    const ctx = this.ctx; l.ph = 'ground'; l.t = 0; l.mesh.position.y = l.gy + 0.4; l.mesh.rotation.z = 0;
+    ctx.chase.shake(0.2); this.snd('boom');
+    for (let i = 0; i < 8; i++) ctx.fx.dustPuff(l.x + rnd(-1.5, 1.5), l.gy + 0.2, l.z + rnd(-1.5, 1.5), 1.2);
+    for (let i = 0; i < 9; i++) ctx.fx.ember(l.x + rnd(-1, 1), l.gy + 0.3, l.z + rnd(-1, 1), 1.2);
+    if (this.air() < 1.6) this.strikeAt(l.x, l.z, 1.9, 10, '🪵 ¡Te cae un tronco!', 'Mira la sombra: apártate o usa el escudo');
+  }
+  kill(e) { for (const l of e.L) { if (l.mesh) freeObj(l.mesh); if (l.ring) freeObj(l.ring); l.mesh = l.ring = null; l.ph = 'done'; } }
+}
+
+/* ---------------------------------------------------------------------- */
+/*  NIEVE · BOLA DE NIEVE GIGANTE (una sola, siempre desde atrás)          */
+/* ---------------------------------------------------------------------- */
+const SNOWBALL_GEO = (() => { const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + 0.06 * Math.sin(v.x * 5 + v.y * 4) * Math.cos(v.z * 6); p.setXYZ(i, v.x * k, v.y * k, v.z * k); } g.computeVertexNormals(); g.userData.shared = true; return g; })();
+class BolaNieve extends Base {
+  constructor(ctx) { super(ctx, { first: [30, 45], gap: [55, 80] }); }
+  launch() {
+    const P = this.P, ball = new THREE.Mesh(SNOWBALL_GEO, new THREE.MeshStandardMaterial({ color: 0xf2f9ff, roughness: 0.85, emissive: 0x2a3a50, emissiveIntensity: 0.35 }));
+    ball.userData.shared = true; ball.visible = false; this.group.add(ball);
+    this.say('bola', '❄️ ¡Algo enorme se acerca por detrás!', 'Corre hacia delante o protégete con el escudo', true);
+    this.snd('wind'); this.snd('avalanche');
+    return { ball, t: 0, ph: 'warn', R: 3.1, x: 0, z: 0, hit: false, dirx: 0, dirz: 1 };
+  }
+  tick(e, dt) {
+    e.t += dt; const P = this.P, ctx = this.ctx;
+    if (e.ph === 'warn') {
+      if (Math.random() < 0.5) ctx.fx.dustPuff(P.x - this.hdg.x * 20 + rnd(-4, 4), this.ground(P.x, P.z) + 1, P.z - this.hdg.z * 20 + rnd(-4, 4), 1.4);
+      if (e.t > 2.6) { // aparece muy atrás
+        e.ph = 'chase'; e.t = 0; e.ball.visible = true; e.x = P.x - this.hdg.x * 42; e.z = P.z - this.hdg.z * 42; e.ball.scale.setScalar(e.R); this.snd('roll');
+      }
+      return false;
+    }
+    const gy = this.ground(e.x, e.z);
+    if (e.ph === 'chase') {
+      const dx = P.x - e.x, dz = P.z - e.z, l = Math.hypot(dx, dz) || 1;
+      e.dirx += (dx / l - e.dirx) * Math.min(1, dt * 2.4); e.dirz += (dz / l - e.dirz) * Math.min(1, dt * 2.4);
+      const n = Math.hypot(e.dirx, e.dirz) || 1; e.dirx /= n; e.dirz /= n;
+      if (e.t > 16) { e.ph = 'pass'; e.t = 0; }
+    } else if (e.ph === 'pass') { // el evento termina: la bola sigue rodando y desaparece
+      e.ball.scale.setScalar(Math.max(0.01, e.R * (1 - e.t / 3)));
+      if (e.t > 3) return true;
+    }
+    const spd = e.ph === 'pass' ? 8 : 8.2;
+    e.x += e.dirx * spd * dt; e.z += e.dirz * spd * dt;
+    const sc = e.ball.scale.x;
+    e.ball.position.set(e.x, this.ground(e.x, e.z) + sc * 0.95, e.z);
+    e.ball.rotation.x += e.dirz * spd / sc * dt; e.ball.rotation.z -= e.dirx * spd / sc * dt;
+    if (Math.random() < 0.5) ctx.fx.dustPuff(e.x - e.dirx * sc, gy + 0.4, e.z - e.dirz * sc, 1.6);
+    ctx.chase.shake(Math.min(0.06, 0.5 / (1 + Math.hypot(P.x - e.x, P.z - e.z))));
+    if (!e.hit && e.ph === 'chase' && Math.hypot(P.x - e.x, P.z - e.z) < e.R + 0.6 && this.air() < e.R * 1.2) {
+      e.hit = true; e.ph = 'pass'; e.t = 0;
+      if (ctx.game.shielded) ctx.game.shieldBlock({ x: e.x, z: e.z });
+      else { this.push(e.dirx, e.dirz, 9); ctx.game.hurtHero(12, { from: { x: e.x, z: e.z }, label: '❄️ ¡La bola de nieve te alcanza!', sub: 'Corre hacia delante o usa el escudo' }); }
+    }
+    return false;
+  }
+  kill(e) { if (e.ball) freeObj(e.ball); e.ball = null; }
+}
+
+/* ---------------------------------------------------------------------- */
+/*  TIERRA · GRIETA SÍSMICA QUE PERSIGUE (el temblor es solo ambiental)    */
+/* ---------------------------------------------------------------------- */
+const CRACK_GEO = (() => { const g = new THREE.BoxGeometry(1, 0.06, 1); g.userData.shared = true; return g; })();
+class GrietaSismica extends Base {
+  constructor(ctx) { super(ctx, { first: [18, 28], gap: [32, 48] }); }
+  launch() {
+    const P = this.P, H = this.hdg, sx = P.x - H.x * 17, sz = P.z - H.z * 17;
+    if (this.inSafe(sx, sz, 2)) return null;
+    this.say('grieta', '🌋 ¡Se abre una grieta detrás de ti!', 'Sigue corriendo o protégete con el escudo', true);
+    this.snd('rumble');
+    return { ph: 'warn', t: 0, segs: [], hx: sx, hz: sz, dx: H.x, dz: H.z, hit: 0, dust: false, small: [] };
+  }
+  tick(e, dt) {
+    e.t += dt; const P = this.P, ctx = this.ctx;
+    if (e.ph === 'warn') {
+      // pequeñas grietas detrás del héroe avisan (temblor MUY leve, solo ambiental: nunca bloquea los controles)
+      if (e.small.length < 7 && Math.random() < dt * 5) {
+        const a = rnd(0, 6.28), r = rnd(5, 12), x = P.x - this.hdg.x * 10 + Math.cos(a) * r, z = P.z - this.hdg.z * 10 + Math.sin(a) * r;
+        const m = new THREE.Mesh(CRACK_GEO, new THREE.MeshBasicMaterial({ color: 0x1a0f08 })); m.userData.shared = true; m.scale.set(rnd(1.4, 3), 1, rnd(0.12, 0.25)); m.rotation.y = rnd(0, 3.14); m.position.set(x, this.ground(x, z) + 0.06, z);
+        this.group.add(m); e.small.push(m);
+      }
+      ctx.chase.shake(0.03 + 0.02 * Math.sin(e.t * 25));
+      if (e.t > 2.4) { e.ph = 'run'; e.t = 0; this.snd('crack'); }
+      return false;
+    }
+    if (e.ph === 'run') {
+      // la cabeza de la grieta avanza hacia el héroe girando poco a poco; deja la grieta abierta tras de sí
+      const tx = P.x - e.hx, tz = P.z - e.hz, l = Math.hypot(tx, tz) || 1, turn = Math.min(1, dt * 0.9);
+      e.dx += (tx / l - e.dx) * turn; e.dz += (tz / l - e.dz) * turn; const n = Math.hypot(e.dx, e.dz) || 1; e.dx /= n; e.dz /= n;
+      const spd = 6.2 + 0.8 * this.prog;
+      e.acc = (e.acc || 0) + spd * dt;
+      while (e.acc >= 1.5) {
+        e.acc -= 1.5;
+        e.hx += e.dx * 1.5 + (-e.dz) * Math.sin(e.segs.length * 0.9) * 0.35; e.hz += e.dz * 1.5 + e.dx * Math.sin(e.segs.length * 0.9) * 0.35;
+        const w = rnd(1.4, 2.1), gy = this.ground(e.hx, e.hz), g = new THREE.Group();
+        const dark = new THREE.Mesh(CRACK_GEO, new THREE.MeshBasicMaterial({ color: 0x120a06 })); dark.userData.shared = true; dark.scale.set(w, 1, 1.7); g.add(dark);
+        const rim = new THREE.Mesh(CRACK_GEO, new THREE.MeshBasicMaterial({ color: 0x6a4a2a })); rim.userData.shared = true; rim.scale.set(w + 0.5, 1, 2.1); rim.position.y = -0.02; g.add(rim);
+        g.position.set(e.hx, gy + 0.07, e.hz); g.rotation.y = Math.atan2(e.dx, e.dz) + Math.PI / 2; g.userData.w = w;
+        this.group.add(g); e.segs.push({ g, x: e.hx, z: e.hz, w });
+        ctx.fx.dustPuff(e.hx, gy + 0.3, e.hz, 1.3);
+      }
+      ctx.chase.shake(0.05);
+      // ¿pisa la grieta? (por el aire se salta; el escudo protege del todo)
+      if (e.t > 0.3 && this.air() < 0.8) {
+        for (const s of e.segs) {
+          if (Math.hypot(P.x - s.x, P.z - s.z) < s.w * 0.5 + ctx.player.R * 0.5) {
+            if (ctx.game.shielded) ctx.game.shieldBlock({ x: s.x, z: s.z });
+            else if (e.hit <= 0) { e.hit = 1.2; ctx.game.hurtHero(9, { from: { x: s.x, z: s.z }, label: '🌋 ¡La grieta te alcanza!', sub: 'Corre sin parar o usa el escudo' }); }
+            break;
+          }
+        }
+      }
+      e.hit -= dt;
+      if (e.t > 9) { e.ph = 'end'; e.t = 0; for (const s of e.segs.filter((_, i) => i % 3 === 0)) for (let k = 0; k < 2; k++) ctx.fx.dustPuff(s.x, this.ground(s.x, s.z) + 0.5, s.z, 2); this.snd('land'); }
+      return false;
+    }
+    // final: nube de polvo y la grieta se cierra poco a poco
+    const k = Math.max(0, 1 - e.t / 2.5);
+    for (const s of e.segs) { s.g.scale.set(1, 1, Math.max(0.02, k)); s.g.position.y = this.ground(s.x, s.z) + 0.07; }
+    for (const m of e.small) m.scale.x *= 0.98;
+    if (e.t < 1 && Math.random() < 0.6 && e.segs.length) { const s = e.segs[Math.floor(Math.random() * e.segs.length)]; ctx.fx.dustPuff(s.x, this.ground(s.x, s.z) + 0.6, s.z, 2); }
+    return e.t > 2.5;
+  }
+  kill(e) { for (const s of e.segs) freeObj(s.g); for (const m of e.small) freeObj(m); e.segs = []; e.small = []; }
+}
+
+export function createEventos(scenario, ctx) {
+  switch (scenario) {
+    case 'hurricane': return new RayoPerseguidor(ctx);
+    case 'fire': return new LlamasVolcanicas(ctx);
+    case 'flood': return new PequenasOlas(ctx);
+    case 'sandstorm': return new PlantasRodadoras(ctx);
+    case 'campfire': return new CaidaTroncos(ctx);
+    case 'ice': return new BolaNieve(ctx);
+    case 'quake': return new GrietaSismica(ctx);
+    default: return null;
+  }
+}
+// peso para pruebas: acceso a las clases por nombre
+export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, GrietaSismica };
+void HEALTH;

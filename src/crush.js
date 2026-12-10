@@ -28,6 +28,7 @@ export class CrushHazard {
   constructor(ctx, scenario) {
     this.ctx = ctx;
     this.theme = THEMES[scenario] || THEMES.rockslide;
+    this.off = scenario === 'campfire'; // Camp Fire tiene su propia caída de troncos (eventos.js)
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
     this.geo = {
@@ -81,7 +82,7 @@ export class CrushHazard {
   }
   update(dt) {
     const { ctx } = this, g = ctx.game;
-    if (!g || g.state !== 'playing' || g.boss) return;
+    if (this.off || !g || g.state !== 'playing' || g.boss) return;
     const hz = ctx.hz || 1;
     this.next -= dt;
     if (this.next <= 0) { this.next = rnd(11, 18) / Math.max(0.8, Math.min(1.6, hz)); this.spawn(); }
