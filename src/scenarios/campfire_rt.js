@@ -77,7 +77,7 @@ const RING_TINT = {
   ice: 0x8fdcff,         // Hielo: azul glaciar
   // extreme (Apocalia): sin tinte, púrpura cósmico original
 };
-const RING_D = 1.5; // diámetro del anillo (m)
+const RING_D = 1.9; // diámetro del anillo (m)
 
 // copia del material del trono teñida con el color del mundo (conserva el relieve y el sombreado de su textura)
 function tintedStone(src, color, [gain, base] = [2.2, 0.06]) {
@@ -223,6 +223,17 @@ export class CampFireRuntime {
     m.position.set(c.x, seatTop - 0.02, c.z);   // la base del modelo está en y = 0
     m.name = 'anillo_medalla';
     this.group.add(m);
+    // LUZ DE NEÓN: el propio material brilla con el color del mundo, un aro de luz aditivo lo rodea, un halo en el suelo
+    // y una única luz puntual del mismo color (una por mundo) lo hacen destacar sin quemar la escena
+    const neonC = new THREE.Color(color !== undefined ? color : 0xb06aff);
+    m.traverse((o) => { if (o.isMesh && o.material) { o.material.emissive = neonC.clone(); o.material.emissiveMap = o.material.map || null; o.material.emissiveIntensity = 0.85; } });
+    const mk = (geo, op) => { const mat = new THREE.MeshBasicMaterial({ color: neonC, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }); this.throneMats.push(mat); return new THREE.Mesh(geo, mat); };
+    const halo = mk(new THREE.TorusGeometry(RING_D * 0.5, 0.045, 8, 48), 0.95); halo.rotation.x = Math.PI / 2; halo.position.set(c.x, seatTop + k * 0.5, c.z);
+    const wide = mk(new THREE.TorusGeometry(RING_D * 0.5, 0.2, 8, 48), 0.22); wide.rotation.x = Math.PI / 2; wide.position.copy(halo.position);
+    const floor = mk(new THREE.CircleGeometry(RING_D * 1.5, 40), 0.2); floor.rotation.x = -Math.PI / 2; floor.position.set(c.x, seatTop + 0.03, c.z);
+    const light = new THREE.PointLight(neonC, 3.2, 11, 1.6); light.position.set(c.x, seatTop + k * 0.9, c.z);
+    for (const o of [halo, wide, floor, light]) { this.group.add(o); }
+    (this.neon = this.neon || []).push({ halo, wide, floor, light, mats: [], ph: Math.random() * 6 });
     return k;
   }
 
@@ -304,6 +315,7 @@ export class CampFireRuntime {
     const g = this.g, p = g.player.pos;
     this.t += dt;
     const t = this.t;
+    for (const n of this.neon || []) { const pu = 0.82 + 0.18 * Math.sin(t * 2.4 + n.ph); n.halo.material.opacity = 0.95 * pu; n.wide.material.opacity = 0.22 * pu; n.floor.material.opacity = 0.2 * pu; n.light.intensity = 3.2 * pu; }
     // frutas mágicas y medallas: giran, flotan y se recogen al tocarlas
     const B = this.batch, camQ = g.camera.quaternion;
     for (const it of this.items) {
@@ -421,6 +433,7 @@ export class CampFireRuntime {
   dispose() {
     const W = this.g.world;
     for (const s of [...this.logs.map((L) => L.solid), ...this.solids]) { const i = W.dynSolids.indexOf(s); if (i >= 0) W.dynSolids.splice(i, 1); }
+    for (const n of this.neon || []) { n.halo.geometry.dispose(); n.wide.geometry.dispose(); n.floor.geometry.dispose(); }
     for (const m of this.throneMats) m.dispose();
     if (this.group.parent) this.group.parent.remove(this.group);
     if (this.seeOn && !this.g.boss) SEE.uSeeOn.value = 0;

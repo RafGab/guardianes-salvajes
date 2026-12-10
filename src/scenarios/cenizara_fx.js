@@ -78,7 +78,7 @@ function lavaRockGeo(seed) {
 const LAVA_ROCKS = [21, 22, 23, 24, 25, 26].map((s) => lavaRockGeo(s));
 const LAVA_TONES = [0x262a31, 0x2e323a, 0x1f2228, 0x34363c];
 // material de la roca volcánica: negro azulado, satinado, con grietas de magma que brillan (Voronoi 3D)
-function lavaRockMaterial() {
+function lavaRockMaterial(glowK = 1) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.18, flatShading: true });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uT = FXT;
@@ -102,10 +102,10 @@ function lavaRockMaterial() {
         float halo = (1.0 - smoothstep(0.0, 0.22, e1)) * 0.22;      // el calor tiñe un poco la roca junto a la grieta
         float pulse = 0.85 + 0.15 * sin(uT * 1.7 + vRP.x * 0.7 + vRP.z * 0.5);
         diffuseColor.rgb *= 1.0 - crack * 0.7;
-        totalEmissiveRadiance += (mix(vec3(0.95, 0.22, 0.0), vec3(1.0, 0.62, 0.08), core) * crack * 1.55 + vec3(0.5, 0.08, 0.0) * halo) * pulse;
+        totalEmissiveRadiance += (mix(vec3(0.95, 0.22, 0.0), vec3(1.0, 0.62, 0.08), core) * crack * ${(1.55 * glowK).toFixed(3)} + vec3(0.5, 0.08, 0.0) * halo * ${glowK.toFixed(3)}) * pulse;
       }`);
   };
-  m.customProgramCacheKey = () => 'lava-rock';
+  m.customProgramCacheKey = () => 'lava-rock' + glowK;
   return m;
 }
 const CRAGS = [11, 12, 13, 14, 15].map((s) => lumpy(s, 1, 0.42));
@@ -773,8 +773,9 @@ export function createCenizaraFX(C) {
      Bloques de roca negra azulada, facetados y algo brillantes, partidos en placas por una red de grietas por las
      que asoma el magma (naranja con el centro amarillo). Las grietas las dibuja el material (diagrama de Voronoi
      en 3D sobre la superficie), así cada roca tiene su propio dibujo de grietas. */
+  let archKey = 'lava'; // las rocas del arco usan la misma roca agrietada pero con el brillo de las grietas apagado (sin neón)
   const lavaRockAt = (x, y, z, sx, sy, sz, ry = R2.range(0, TAU), tilt = 0.12) => {
-    WR(x, y, z, ry, R2.range(-tilt, tilt), R2.range(-tilt, tilt)).put(LAVA_ROCKS[R2.int(0, LAVA_ROCKS.length - 1)], 0, 0, 0, sx, sy, sz, R2.pick(LAVA_TONES), { key: 'lava' });
+    WR(x, y, z, ry, R2.range(-tilt, tilt), R2.range(-tilt, tilt)).put(LAVA_ROCKS[R2.int(0, LAVA_ROCKS.length - 1)], 0, 0, 0, sx, sy, sz, R2.pick(LAVA_TONES), { key: archKey });
   };
   // formación: 'boulder' (un bloque grande), 'cluster' (varios bloques) o 'spire' (bloque alto)
   const lavaFormation = (x, z, s = 1, kind = 'boulder') => {
@@ -800,7 +801,8 @@ export function createCenizaraFX(C) {
      Dos torres de celosía rojas (postes, travesaños, cruces en X, almenas, tejado a cuatro aguas y pináculo) y entre
      ellas un gran arco de roca volcánica agrietada. cx, cz: centro del vano; ry: orientación (el paso va a lo largo
      de z local); y0: suelo. Se pasa por debajo. */
-  const orcArch = ({ cx, cz, ry = 0, y0, span = 13.6 }) => {
+  const orcArch = (o) => { archKey = 'lavaarch'; try { orcArchBuild(o); } finally { archKey = 'lava'; } };
+  const orcArchBuild = ({ cx, cz, ry = 0, y0, span = 13.6 }) => {
     const F = W(cx, y0, cz, ry), red = 0xa8321e, redD = 0x7a2414, redL = 0xc84a2a, hw = span / 2;
     for (const s of [-1, 1]) {
       const tx = s * hw, T = F.sub(tx, 0, 0, 0), w = 2.4, H = 12;
@@ -833,7 +835,6 @@ export function createCenizaraFX(C) {
     for (let i = 0; i < 9; i++) { const t = i / 8, p = F.pt(-hw + 1.6 + t * (span - 3.2), 0, R2.range(-0.5, 0.5)); lavaRockAt(p.x, y0 + 8.9 + Math.sin(t * Math.PI) * 1.3 + R2.range(-0.3, 0.3), p.z, R2.range(1.2, 1.7), R2.range(1.0, 1.4), R2.range(1.1, 1.5), undefined, 0.3); }
     for (let i = 0; i < 4; i++) { const p = F.pt(R2.range(-hw + 3, hw - 3), 0, R2.range(-0.3, 0.3)); lavaRockAt(p.x, y0 + 11.0 + R2.range(0, 0.8), p.z, R2.range(0.8, 1.2), R2.range(0.9, 1.6), R2.range(0.8, 1.1), undefined, 0.4); }
     { const a = F.pt(-hw + 2, 0, -1.6), b = F.pt(hw - 2, 0, 1.6); K.solid(Math.min(a.x, b.x), Math.max(a.x, b.x), y0 + 7.6, y0 + 12.5, Math.min(a.z, b.z), Math.max(a.z, b.z), 'rock'); }
-    light(F.pt(0, 7.5, 0), 0xff5a14, 14, 16);
     clearRect(F, -hw - 1.6, hw + 1.6, -2.4, 2.4);
   };
 
@@ -855,9 +856,10 @@ export function createCenizaraFX(C) {
       rock: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.22, flatShading: true }),
       vrock: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.0, flatShading: true }),
       lava: lavaRockMaterial(),
+      lavaarch: lavaRockMaterial(0.28),
       glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
     };
-    rockBatch.build(scene, mats, { glow: { cast: false, receive: false }, rock: { cast: !mobile }, vrock: { cast: !mobile }, lava: { cast: !mobile } });
+    rockBatch.build(scene, mats, { glow: { cast: false, receive: false }, rock: { cast: !mobile }, vrock: { cast: !mobile }, lava: { cast: !mobile }, lavaarch: { cast: !mobile } });
     // candidatos y coleccionables que quedaban dentro de los objetos nuevos se descartan
     const inClear = (x, z) => clears.some((c) => x > c.x0 - 0.3 && x < c.x1 + 0.3 && z > c.z0 - 0.3 && z < c.z1 + 0.3);
     for (let i = K.cands.length - 1; i >= 0; i--) { const c = K.cands[i]; if ((c.type === 'street' || c.type === 'clearing') && inClear(c.x, c.z)) K.cands.splice(i, 1); }

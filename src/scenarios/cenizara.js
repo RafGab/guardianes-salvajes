@@ -741,8 +741,8 @@ export function build(K, { scene }) {
     // (los dos soldados orcos que vigilaban la entrada se retiraron)
   }
   // EL ARCO DE LOS ORCOS: al pie de la rampa B (terraza 2), anuncia la subida a la cueva del jefe que guardan los orcos
-  // (el arco de roca negra con las dos torres rojas se retiró a petición: la subida a la cueva queda como siempre)
-  // fx.orcArch({ cx: 12, cz: -19.6, ry: 0, y0: T2Y });
+  // (arco de roca agrietada con sus dos torres rojas: se conserva; solo se apagó su luz de neón)
+  fx.orcArch({ cx: 12, cz: -19.6, ry: 0, y0: T2Y });
   // el portal de rescate: anillo de obsidiana y cristales de magma alrededor (solo al norte y a los lados:
   // la arena del jefe queda despejada)
   for (let i = 0; i < 9; i++) {

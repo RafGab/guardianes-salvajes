@@ -162,12 +162,13 @@ const PLANS = {
       for (let i = 0; i < 16; i++) put(i % 2 ? 'arbol_blue' : 'arbol_blanco', rr(8, 12), { rMin: 14, solidK: 0.12, topK: 0.6, sink: 0.2, minC: 2, slope: 0.4, tag: 'tree' });
     },
   },
-  // VOLCANO FURY (Lava): tres casas más (CASA_MUNDO_LAVA / CASAS_MUNDO_LAVA) en solares libres; las del pueblo las coloca
+  // VOLCANO FURY (Lava): siete casas más (CASA_MUNDO_LAVA / CASAS_MUNDO_LAVA) en solares libres; las del pueblo las coloca
   // cenizara_fx.js. Los árboles secos son ARBOL_SECO_ROBLE (ver cenizara.js)
   fire: {
     need: ['casa_mundo_lava', 'casas_mundo_lava'],
     run({ put }) {
-      for (let i = 0; i < 3; i++) put(i % 2 ? 'casas_mundo_lava' : 'casa_mundo_lava', i % 2 ? 9 : 7.5, { rMin: 24, solidK: 0.8, topK: 0.9, sink: 0.15, slope: 0.35 });
+      // siete casas más, mezclando los dos modelos y en coronas distintas del mapa (no juntas): solo en solares libres
+      [24, 52, 34, 62, 28, 44, 70].forEach((rMin, i) => put(i % 2 ? 'casas_mundo_lava' : 'casa_mundo_lava', i % 2 ? 9 : 7.5, { rMin, solidK: 0.8, topK: 0.9, sink: 0.15, slope: 0.35 }));
     },
   },
   // ROCKSLIDE: torres de roca, el TRONO de roca (punto de interés destacado en el centro del valle) y montículos de roca

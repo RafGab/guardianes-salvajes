@@ -90,6 +90,8 @@ const WORLD_PROPS = { ice: ['pino_nieve1', 'pino_nieve2', 'jeti', 'jefe_jeti', '
   rockslide: ['jefe_orco', 'casa_roca_azul', 'casa_roca_nueva', 'casa_medieval', 'rock_pile', 'ladera1', 'ladera2', 'helecho', 'casa_roca', 'torre_roca', 'rock', 'rock_tower', 'casa_calavera', 'casa_ruinas'], quake: ['puente_roca', 'jefe_orco', 'casa_tierra', 'casas', 'edificios', 'coche_futurista_cuerpo', 'moto_cuerpo', 'rueda', 'hidrante', 'bus', 'noria', 'catedral', 'casa_gotica', 'edificio2', 'arbol_blanco', 'arbol_blue'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo', 'nave_space'] };
 // el portal de rescate (PORTAL_FANTASIA) se usa en todos los mundos
 // FRUTAS (FRUITS.glb separado en una fruta por archivo): cada mundo descarga solo la suya (ver fruits.js)
+// los obstáculos de rescate (ramas, troncos, tablones) usan ARBOL_CAIDO y ARBOLES_CAIDOS en todos los mundos
+for (const list of Object.values(WORLD_PROPS)) for (const n of ['arbol_caido', 'troncos_caidos']) if (!list.includes(n)) list.push(n);
 for (const [lv, f] of Object.entries(FRUIT_BY_LEVEL)) {
   if (f === 'pina' || !WORLD_PROPS[lv]) continue;
   LAZY['fruta_' + f] = 'props/frutas/' + f + '.glb';

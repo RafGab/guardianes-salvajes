@@ -14,6 +14,7 @@ import { generateRescues, computeReach } from './spawn.js';
 import { toonMat, cartoonLook } from './toon.js';
 import { createBackdrop } from './backdrop.js';
 import { createFoliage } from './foliage.js';
+import { propPiece } from './props.js';
 
 export function createWorld(scene, renderer, { quality = 'high', scenario = 'flood' } = {}) {
   const def = SCENARIOS[scenario] || SCENARIOS.flood;
@@ -269,13 +270,38 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
   const leafM = new THREE.MeshStandardMaterial({ color: 0x4a7a34, roughness: 0.9, flatShading: true });
   const plankM = new THREE.MeshStandardMaterial({ color: 0x9a7048, roughness: 0.9 });
   const coverCols = { sand: 0xd8b878, ash: 0x55504c, snow: 0xeef4fa, tarp: 0x2e86c1, dust: 0xb09a80 };
+  // Obstáculos con los MODELOS ORIGINALES de MUNDOS: ARBOL_CAIDO (ramas) y ARBOLES_CAIDOS (troncos y tablones). Cada pieza se
+  // escala a la longitud del obstáculo de siempre, apoyada en el suelo; si el modelo no está cargado se dibuja el de antes.
+  const obsPiece = (name, piece, len, tilt = 0) => {
+    const o = propPiece(name, piece);
+    if (!o) return null;
+    const wrap = new THREE.Group();
+    o.rotation.y = tilt;
+    wrap.add(o);
+    o.updateMatrixWorld(true);
+    let b = new THREE.Box3().setFromObject(o);
+    const k = len / Math.max(1e-3, b.max.x - b.min.x, b.max.z - b.min.z);
+    o.scale.multiplyScalar(k);
+    o.updateMatrixWorld(true);
+    b = new THREE.Box3().setFromObject(o);
+    o.position.y -= b.min.y + 0.06; // se hunde un poco: queda apoyado en el terreno
+    o.position.x -= (b.max.x + b.min.x) / 2; o.position.z -= (b.max.z + b.min.z) / 2;
+    o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    return { wrap, w: b.max.x - b.min.x, d: b.max.z - b.min.z, h: Math.min(1.5, b.max.y - b.min.y) };
+  };
   W.addObstacle = ({ kind = 'branch', x, z, y, breakBy = 'axe', ry = 0, size = 1 }) => {
     const gy = y ?? terrainH(x, z);
     const g = new THREE.Group();
     g.position.set(x, gy, z);
     g.rotation.y = ry;
     let w = 2.6 * size, h = 1.3 * size, d = 1.6 * size;
-    if (kind === 'branch') {
+    const mdl = kind === 'branch' ? obsPiece('arbol_caido', 'arbol', 3.0 * size)
+      : kind === 'trunk' ? obsPiece('troncos_caidos', 'tronco_b', 4.2 * size)
+      : kind === 'planks' ? obsPiece('troncos_caidos', 'tronco_pila', 3.0 * size) : null;
+    if (mdl) {
+      g.add(mdl.wrap);
+      w = Math.max(1.6, mdl.w); d = Math.max(1.0, mdl.d); h = Math.max(0.7, mdl.h);
+    } else if (kind === 'branch') {
       for (let i = 0; i < 3; i++) {
         const c = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 2.6 * size, 6), woodM);
         c.position.set(0, 0.5 + i * 0.28, 0);
