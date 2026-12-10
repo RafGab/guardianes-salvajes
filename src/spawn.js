@@ -113,7 +113,7 @@ function clamp01(v, N) {
 /* ------------------------------------------------------------------ */
 /*  Selección aleatoria de puntos de rescate                           */
 /* ------------------------------------------------------------------ */
-const PEOPLE = ['hombre', 'mujer', 'nino', 'anciano', 'abuela', 'bombero'];
+const PEOPLE = ['hombre', 'mujer', 'nino', 'anciano', 'abuela', 'bombero', 'nina_rizos', 'nino_rojo', 'nina_cyber'];
 const ANIMALS = ['perro', 'gato', 'ciervo'];
 const NEW_ANIMALS = ['collie', 'zorro', 'lince']; // Perro (border collie), Fox y Lince pequeño: siempre entre los animales de cada misión
 

@@ -16,6 +16,7 @@ const STYLES = {
   quake: { sign: 'REFUGIO', signBg: '#11803f', disc: 0xa8aaa8, tents: [0xf0f0e8, 0xe8853a, 0xf0f0e8], extra: null },
 };
 
+const AMB_BY_STYLE = { camp: 'ambulance_a', oasis: 'ambulance_b', nivoria: 'ambulance_a', apocalia: 'ambulance_b', lodge: 'ambulance_b', mine: 'ambulance_a', quake: 'ambulance_b', bunker: 'ambulance_a' };
 export function buildRefuge(scene, addSolid, styleName = 'camp') {
   const st = STYLES[styleName] || STYLES.camp;
   const S0 = CFG.SAFE;
@@ -65,6 +66,17 @@ export function buildRefuge(scene, addSolid, styleName = 'camp') {
       w.rotation.z = Math.PI / 2;
       w.position.set(x, 0.4, z);
       amb.add(w);
+    }
+    // AMBULANCE.glb / AMBULANCIA.glb (carpeta MUNDOS) sustituyen a la ambulancia de cajas: cada refugio lleva una de las dos
+    // (reparto equilibrado entre los mundos), en el mismo sitio y con la misma colisión
+    const ambFile = AMB_BY_STYLE[styleName] || 'ambulance_a', ambM = propModel(ambFile);
+    if (ambM) {
+      for (const c of [...amb.children]) c.visible = false;
+      const along = ambFile === 'ambulance_a';          // la A viene con su eje largo en x, la B en z
+      ambM.scale.setScalar(along ? 2.3 : 2.6);          // ≈ 4,8 m de largo
+      ambM.rotation.y = along ? Math.PI / 2 : 0;
+      ambM.position.y = 0.02;
+      amb.add(ambM);
     }
     addSolid(S0.x + 4.4, S0.x + 6.6, S0.y - 1, S0.y + 2.2, S0.z - 6.2, S0.z - 1.8, 'ambulance');
     // helicóptero

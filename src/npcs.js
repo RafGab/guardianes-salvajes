@@ -33,6 +33,10 @@ export const VICTIM_KINDS = {
   // rescatables nuevos con modelo 3D propio
   abuela: { label: 'Abuela', animal: false, scale: 1, icon: '👵' },
   bombero: { label: 'Bombero', animal: false, scale: 1, icon: '🧑‍🚒' },
+  // rescatables nuevos (carpeta CHARACTER): niña de jersey arcoíris, niño de chaqueta roja y niña con auriculares
+  nina_rizos: { label: 'Niña', animal: false, scale: 1, icon: '👧' },
+  nino_rojo: { label: 'Niño', animal: false, scale: 1, icon: '👦' },
+  nina_cyber: { label: 'Niña', animal: false, scale: 1, icon: '🎧' },
 };
 
 const SKINS = [0xf1c9a5, 0xd9a27a, 0xb87a55, 0x8a5a3c, 0xf6d5b8];
@@ -274,6 +278,9 @@ const GLB_PEOPLE = {
   anciano: [{ file: 'props/silla_rig.glb', h: 1.35, seated: true, rig: true }],
   abuela: [{ file: 'props/abuela_rig.glb', h: 1.5, rig: true }],
   bombero: [{ file: 'props/bombero_rig.glb', h: 1.75, rig: true }],
+  nina_rizos: [{ file: 'props/nina_rizos_rig.glb', h: 1.2, rig: true }],
+  nino_rojo: [{ file: 'props/nino_rojo_rig.glb', h: 1.15, rig: true }],
+  nina_cyber: [{ file: 'props/nina_cyber_rig.glb', h: 1.0, rig: true }],
   ciervo: [{ file: 'props/cervatillo.glb', h: 1.1, ry: -Math.PI / 2, animal: true }],
 };
 export const GLB_VICTIMS = [...Object.keys(GLB_ANIMALS), ...Object.keys(GLB_PEOPLE)];
@@ -441,7 +448,7 @@ function animateGLB(p, mode, t, dt) {
 export function createVictim(kind, seed = 1) {
   const info = VICTIM_KINDS[kind];
   const gp = GLB_PEOPLE[kind] ? glbPerson(kind, seed) : null; // si el modelo no ha cargado, se usa el de piezas de antes
-  const parts = GLB_ANIMALS[kind] ? (glbAnimal(kind, seed) || dog(seed)) : gp ? gp : kind === 'ciervo' ? deer(seed) : kind === 'abuela' || kind === 'bombero' ? human(kind === 'abuela' ? 'anciano' : 'hombre', seed) : kind === 'perro' ? dog(seed) : kind === 'gato' ? cat(seed) : kind === 'ciervo' ? deer(seed) : human(kind, seed);
+  const parts = GLB_ANIMALS[kind] ? (glbAnimal(kind, seed) || dog(seed)) : gp ? gp : kind === 'ciervo' ? deer(seed) : kind === 'abuela' || kind === 'bombero' ? human(kind === 'abuela' ? 'anciano' : 'hombre', seed) : kind === 'nina_rizos' || kind === 'nino_rojo' || kind === 'nina_cyber' ? human('nino', seed) : kind === 'perro' ? dog(seed) : kind === 'gato' ? cat(seed) : kind === 'ciervo' ? deer(seed) : human(kind, seed);
   const root = new THREE.Group();
   root.add(parts.root);
   parts.root.scale.setScalar(parts.glb && parts.h ? 1 : info.scale); // los modelos 3D ya vienen a su altura

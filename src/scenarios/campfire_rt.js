@@ -64,6 +64,21 @@ const THRONE_TINT = {
   flood: 0x20d0d8, fire: 0xd8321a, ice: 0xcfeaff, extreme: 0x9a4aff,
 };
 
+// ANILLO DE FANTASÍA (FANTASY_RING.glb) bajo cada medalla: un color distinto por mundo, solo cambiando el tinte del
+// material (la geometría no se toca). Apocalia conserva el violeta cósmico y el negro del modelo original.
+const RING_TINT = {
+  sandstorm: 0xffb21e,   // Desierto: oro / ámbar
+  campfire: 0xe0662a,    // Arena (Camp Fire): cobre anaranjado
+  quake: 0x22d27a,       // Tierra: verde esmeralda
+  rockslide: 0xc9d2dc,   // Roca: gris plateado metálico
+  hurricane: 0x4a6bff,   // Tormenta: violeta eléctrico azulado
+  flood: 0x18e0d6,       // Agua: turquesa cristalino
+  fire: 0xff2a1a,        // Lava: rojo rubí incandescente
+  ice: 0x8fdcff,         // Hielo: azul glaciar
+  // extreme (Apocalia): sin tinte, púrpura cósmico original
+};
+const RING_D = 1.5; // diámetro del anillo (m)
+
 // copia del material del trono teñida con el color del mundo (conserva el relieve y el sombreado de su textura)
 function tintedStone(src, color, [gain, base] = [2.2, 0.06]) {
   const mat = src.clone();
@@ -134,8 +149,15 @@ export class CampFireRuntime {
       halo.scale.setScalar(c.kind === 'medal' ? 2 : 0.8);
       root.add(halo);
       this.group.add(root);
-      this.items.push({ ...c, root, body, halo, taken: false, ph: Math.random() * TAU, pop: 0 });
-      if (c.kind === 'medal') this.throne(c);
+      const item = { ...c, root, body, halo, taken: false, ph: Math.random() * TAU, pop: 0 };
+      this.items.push(item);
+      if (c.kind === 'medal') {
+        const seatTop = this.throne(c);
+        // el anillo va justo debajo de la medalla, centrado sobre el asiento del trono; la medalla se eleva lo justo
+        // para que su borde inferior (con el vaivén) quede por encima del anillo
+        const ringH = this.ring(c, seatTop);
+        if (ringH) { const lift = Math.max(0, seatTop + ringH + 0.05 + 0.7 - c.y); item.y = c.y + lift; root.position.y = item.y; }
+      }
     }
     // posición inicial de cada fruta (antes del primer fotograma)
     for (const it of this.items) if (it.fi !== undefined) this.batch.set(it.fi, it.x, it.y, it.z, it.rotY, 1, 0, it.ph, this.g.camera.quaternion);
@@ -146,7 +168,7 @@ export class CampFireRuntime {
   // respaldo detrás (mira hacia el lado despejado). Es solo visual: no estorba para recoger la medalla.
   throne(c) {
     const m = propModel('trono_roca');
-    if (!m) return;
+    if (!m) return null;
     const color = THRONE_TINT[this.levelId];
     if (color !== undefined) m.traverse((o) => { if (o.isMesh) { o.material = tintedStone(o.material, color, this.levelId === 'ice' ? [4.5, 0.3] : undefined); this.throneMats.push(o.material); } });
     m.name = 'trono_medalla';
@@ -156,7 +178,7 @@ export class CampFireRuntime {
       m.rotation.y = c.throne.yaw;
       m.position.set(c.throne.x, c.throne.y, c.throne.z);
       this.group.add(m);
-      return;
+      return c.throne.y + 0.44 * c.throne.h;
     }
     const floor = P.floorY(c.x, c.z, c.y - 0.4);
     // medidas del modelo normalizado (altura 1): asiento a 0,44 de alto, 0,48 por delante del centro
@@ -186,6 +208,22 @@ export class CampFireRuntime {
       this.addSolid(c.x, c.z, 0.45 * s, floor, floor + SEAT_H * s);
       this.addSolid(c.x - sin * 0.75 * s, c.z - cos * 0.75 * s, 0.45 * s, floor, floor + 0.9 * s);
     }
+    return floor - 0.04 + SEAT_H * s;
+  }
+
+  // anillo bajo la medalla: apoyado en el asiento (seatTop), centrado en la vertical de la medalla. Devuelve su altura.
+  ring(c, seatTop) {
+    if (seatTop == null) return 0;
+    const m = propModel('fantasy_ring');
+    if (!m) return 0;
+    const color = RING_TINT[this.levelId];
+    if (color !== undefined) m.traverse((o) => { if (o.isMesh) { o.material = tintedStone(o.material, color, [3.0, 0.14]); o.material.customProgramCacheKey = () => 'anillo_tintado'; this.throneMats.push(o.material); } });
+    const k = RING_D / 1.97;                    // pieza normalizada: altura 1, ancho 1,97
+    m.scale.setScalar(k);
+    m.position.set(c.x, seatTop - 0.02, c.z);   // la base del modelo está en y = 0
+    m.name = 'anillo_medalla';
+    this.group.add(m);
+    return k;
   }
 
   addSolid(x, z, r, floor, top) {

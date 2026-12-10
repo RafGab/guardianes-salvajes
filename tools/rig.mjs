@@ -93,6 +93,16 @@ for (let v = 0; v < NV; v++) {
     const [x0, x1, y0, y1, z0, z1] = f.box, fb = order.indexOf(f.bone);
     if (fb >= 0 && px >= x0 && px <= x1 && py >= y0 && py <= y1 && pz >= z0 && pz <= z1) { raw.fill(0); raw[fb] = 1; }
   }
+  // LÍNEAS RÍGIDAS (spec.rigidLines = [{ bone, r, pts: [[x,y,z], ...] }]): objetos largos y finos que el personaje agarra (báculo,
+  // lanza) y que por proximidad se repartirían entre la mano, las piernas y el suelo. Todo lo que queda a menos de r de la
+  // polilínea va entero con ese hueso.
+  if (spec.rigidLines) for (const f of spec.rigidLines) {
+    const fb = order.indexOf(f.bone);
+    if (fb < 0) continue;
+    let hit = false;
+    for (let k = 0; k + 1 < f.pts.length && !hit; k++) hit = dist2Seg(px, py, pz, { a: f.pts[k], b: f.pts[k + 1] }) < f.r * f.r;
+    if (hit) { raw.fill(0); raw[fb] = 1; }
+  }
   // colas en su propia primitiva (_TAIL): pesos solo de su cola; el cuerpo no lleva pesos de las colas
   if (tailOnly) {
     const want = tailOnly[v] >= 0 ? spec.tailIds[tailOnly[v]] : null;

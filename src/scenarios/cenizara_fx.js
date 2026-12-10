@@ -666,6 +666,10 @@ export function createCenizaraFX(C) {
       if (R.chance(0.7)) WR(x, y + R.range(-0.3, 0.3) * sy, z + sz * 0.8, R.range(0, TAU), R.range(-0.6, 0.6), R.range(-1.2, 1.2)).put(gBox, 0, 0, 0, sx * R.range(0.6, 1.2), 0.06, 0.1, R.chance(0.4) ? 0xffb03a : 0xff5a14, { key: 'glow' });
     };
     const hw = width / 2, z1 = mz - depth, top = y0 + 5.2;
+    // LA ROCA NEGRA DE LA CUEVA SE RETIRÓ (era la «puerta de roca» equivocada que quedaba detrás del portal bueno): se
+    // conservan el marco de cristales, el velo de calor, las luces y el fuego del portal. Sin roca no hay colisión.
+    const CAVE_ROCKS = false;
+    if (CAVE_ROCKS) {
     // núcleo de magma: brilla entre las rocas
     for (const [x, y, z, r] of [[mx + 6.4, y0 + 3.4, mz - 4.4, 1.7], [mx + 1, top + 1.8, mz - 2.8, 1.4], [mx + 7.6, y0 + 2, mz - 7.2, 1.4], [mx - 1.5, top + 1.0, mz - 1.4, 0.9]]) WR(x, y, z).put(ROCKS[0], 0, 0, 0, r, r * 0.9, r, 0xb8300a, { key: 'glow' });
     // jambas de la boca y dintel (forman el arco)
@@ -689,6 +693,7 @@ export function createCenizaraFX(C) {
     for (let i = 0; i < 12; i++) { const a = R.range(-0.4, Math.PI + 0.4), d = R.range(5, 9), x = mx + Math.cos(a) * d, z = mz + Math.sin(a) * d * 0.6 + 0.5; if (Math.abs(x - mx) < hw + 0.5 && z > mz - 1) continue; B(x, G(x, z) + 0.2, z, R.range(0.4, 0.9), R.range(0.3, 0.6), R.range(0.4, 0.9)); }
     // grietas incandescentes por la cara de la cueva
     for (let i = 0; i < 14; i++) { const a = R.range(0, Math.PI), r = R.range(4, 8); WR(mx + Math.cos(a) * r, y0 + R.range(1, 7), mz - 2 + Math.sin(a) * 0.5 - R.range(0, 3), R.range(0, TAU), R.range(-0.5, 0.5), R.range(-1, 1)).put(gBox, 0, 0, 0, R.range(0.8, 2), 0.08, 0.12, R.chance(0.4) ? 0xffb03a : 0xff5a14, { key: 'glow' }); }
+    }
     // marco del portal del jefe (al fondo de la cueva): anillo de cristales y velo de calor
     crystalCluster(mx - hw + 0.4, mz - depth + 0.6, 0.6, y0, { solid: false, lit: false });
     crystalCluster(mx + hw - 0.4, mz - depth + 0.6, 0.6, y0, { solid: false, lit: false });
@@ -715,11 +720,13 @@ export function createCenizaraFX(C) {
     light({ x: mx, y: floorM + 2.6, z: mz + 1.2 }, 0xff6a20, 18, 22);
     light({ x: mx, y: y0 + 2.2, z: mz - depth + 1 }, 0xff3a0a, 16, 12);
     for (const s of [-1, 1]) flame({ x: mx + s * (hw + 0.3), y: floorM + 0.3, z: mz + 0.9 }, 1.0);
-    smoke({ x: mx + 6, y: top + 6, z: mz - 4 }, 0x241e1c); smoke({ x: mx + 1, y: top + 4, z: mz - 3 }, 0x3a3230);
+    if (CAVE_ROCKS) { smoke({ x: mx + 6, y: top + 6, z: mz - 4 }, 0x241e1c); smoke({ x: mx + 1, y: top + 4, z: mz - 3 }, 0x3a3230); }
     // colisiones: paredes de la boca, techo (alto, se pasa por debajo) y la masa del este
+    if (CAVE_ROCKS) {
     K.solid(mx - hw - 3.6, mx - hw + 0.05, y0 - 1, top + 2, mz - 3.0, mz + 2.2, 'rock');
     K.solid(mx + hw - 0.05, mx + hw + 9.5, y0 - 1, top + 4, mz - 9.5, mz + 2.2, 'rock');
     K.solid(mx - hw, mx + hw, top - 0.2, top + 4, z1 + 0.2, mz + 1.4, 'rock');
+    }
   };
 
   /* ================= EL VOLCÁN: COLUMNAS, CORONA DEL CRÁTER Y AGUJAS ================= */

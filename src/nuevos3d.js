@@ -21,7 +21,7 @@ const TAU = Math.PI * 2;
 const has = (file) => !!pieceInfo(file, '*');
 
 // el bosque de Camp Fire se sustituye al construir: si el mundo se construyó antes de cargar los modelos, hay que reconstruirlo
-export const needsRebuild = (scenario) => (scenario === 'campfire' && !has('arbol_magico')) || (scenario === 'flood' && !has('casa_agua'));
+export const needsRebuild = (scenario) => (scenario === 'campfire' && !has('arbol_magico')) || (scenario === 'flood' && (!has('casa_agua') || !has('fantasy_staff')));
 
 /* ---- sustitución de árboles (antes de construir el escenario) ---- */
 export function installOverrides(K, scenario, scene) {
@@ -62,6 +62,7 @@ export function installOverrides(K, scenario, scene) {
         return true;
       }
       if (kind !== 'dead') return false;
+      if (Math.hypot(x + 50.6, z + 17.6) < 2.5) return true; // el árbol que tapaba el paso junto al palacio y al portal egipcio: retirado (mismos números aleatorios, sin modelo ni colisión)
       const h = Math.max(4.2, Math.min(8.5, 6 * s * (0.85 + R.next() * 0.3))), g = terrainH(x, z), ry = R.next() * TAU;
       if (useOak) placeModel(K, OM, 'arbol_seco_roble', '*', { x, z, h: h * 1.2, ry, sink: 0.1, solid: false });
       else TB.add(x, g - 0.05, z, h, ry);
@@ -188,6 +189,14 @@ const PLANS = {
       sc.medals = [{ x: seatX, y: seatY + 1.0, z: seatZ, kind: 'medal', secret: 'trono', throne: { x, y, z, h, yaw } }];
       sc.rockClear = [{ x: x + 1.5, z, r: 8 }];  // las rocas que ruedan se rompen antes de quedarse junto al trono
       // (los montículos ROCK_PILE se colocan ahora al pie de los canales: rockslide.js)
+    },
+  },
+  // FLOOD (Agua): varios BÁCULOS DE FANTASÍA (FANTASY_STAFF.glb) clavados por el mundo, de distinto tamaño y giro, sin
+  // tapar caminos, portales ni zonas de rescate (spot() ya los respeta); pocos y dispersos para no saturar
+  flood: {
+    need: ['fantasy_staff'],
+    run({ put, rr }) {
+      for (const [h, rMin] of [[6.5, 20], [4.6, 30], [5.4, 40], [3.8, 25], [6, 50], [4.2, 60], [5, 35]]) put('fantasy_staff', h * rr(0.9, 1.1), { rMin, solidK: 0.35, topK: 0.95, sink: 0.25, slope: 0.6 });
     },
   },
   // DUST STORM: la ESFINGE emblemática del desierto

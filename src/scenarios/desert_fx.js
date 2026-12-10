@@ -154,17 +154,30 @@ export function createDesertFX(scene, K, { OASIS, TRACK, RIVERS, free, pathDist,
   };
   let hoodoos = 0;
   for (const p of K.scatter(30, { x0: -96, x1: 96, z0: -96, z1: 96 }, { minDist: 16, accept: (x, z) => clearOf(x, z, 4) && Math.hypot(x, z) > 38 })) { if (hoodoos++ > (mobile ? 10 : 18)) break; hoodoo(p.x, p.z, rr(0.8, 1.4)); if (rng.next() < 0.5) hoodoo(p.x + rr(-3, 3), p.z + rr(-3, 3), rr(0.5, 0.8)); }
-  // arcos de roca naturales
+  // arcos de roca naturales: ahora son el PORTAL EGIPCIO (PORTAL_EGIPCIO.glb, carpeta MUNDOS), el mismo sitio y la misma
+  // pasada libre entre dos pilares; solo los dos pilares son sólidos (el hueco del medio se cruza andando)
+  const usePortal = !!pieceInfo('portal_egipcio', '*'), PM = usePortal ? modelBatch() : null;
   for (let i = 0, made = 0; i < 20 && made < 3; i++) {
     const x = rr(-90, 90), z = rr(-90, 70);
     if (!clearOf(x, z, 8) || Math.hypot(x, z) < 45) continue;
     made++;
     const g = terrainH(x, z) - 0.4, ry = rr(0, 6.28), span = rr(5, 8), hgt = rr(5, 7), c = strata[made % strata.length];
+    if (PM) {
+      const inf = pieceInfo('portal_egipcio', '*'), h = hgt * 1.3, W = inf.w * h, D = inf.d * h;
+      const q = Math.round(ry / (Math.PI / 2)), yaw = q * Math.PI / 2, alongX = q % 2 === 0; // girado a múltiplos de 90°: las cajas de colisión encajan
+      const res = placeModel(K, PM, 'portal_egipcio', '*', { x, z, h, ry: yaw, sink: 0.1, solid: false });
+      if (res) for (const s of [-1, 1]) {
+        const px = x + (alongX ? s * W * 0.375 : 0), pz = z + (alongX ? 0 : s * W * 0.375), hx = alongX ? W * 0.125 : D * 0.5, hz = alongX ? D * 0.5 : W * 0.125;
+        K.solid(px - hx, px + hx, g - 1, g + h * 0.95, pz - hz, pz + hz, 'rock');
+      }
+      continue;
+    }
     const ox = Math.cos(ry) * span / 2, oz = -Math.sin(ry) * span / 2;
     rockParts.push(part(rockG[0], c, M(x - ox, g, z - oz, 1.4, hgt, 1.2, 0, ry)), part(rockG[2], c, M(x + ox, g, z + oz, 1.4, hgt, 1.2, 0, ry)));
     rockParts.push(part(rockG[1], strata[(made + 1) % strata.length], M(x - ox, g + hgt, z - oz, 1.3, span, 1.1, 0, ry, -Math.PI / 2)));
     for (const s of [-1, 1]) K.solid(x + s * ox - 1.4, x + s * ox + 1.4, g - 1, g + hgt + 1.5, z + s * oz - 1.4, z + s * oz + 1.4, 'rock');
   }
+  if (PM) PM.flush(scene);
   // paredes del cañón donde el río seco se hunde (borde del mapa)
   for (const R of RIVERS) {
     for (let t = 0; t < R.canyon.length; t++) {

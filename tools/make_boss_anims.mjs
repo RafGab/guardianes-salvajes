@@ -28,6 +28,9 @@ const LIMB = Number(process.env.LIMB_AMP || 1);
 const HIND = Number(process.env.HIND_AMP || LIMB);
 // FORE_AMP (opcional): lo mismo para antebrazo y mano delanteros (en Cerberus el pliegue del antebrazo es lo que forma la "bolsa" de piel al correr)
 const FORE = Number(process.env.FORE_AMP || LIMB);
+// HOLD_L (opcional): factor de movimiento del brazo izquierdo (el Minotauro apoya el báculo en el suelo: 0.12, el báculo va rígido con su mano)
+const HOLDL = process.env.HOLD_L === undefined ? 1 : Number(process.env.HOLD_L);
+const isHoldArm = (b) => /^(clavicle|upper_arm|forearm|hand)_L$/.test(b);
 const isFore = (b) => /^(forearm|hand)/.test(b);
 const isHind = (b) => /^(thigh|shin|foot|toe)/.test(b);
 const isLimb = (b) => /^(upper_arm|forearm|hand|thigh|shin|foot|toe|clavicle)/.test(b);
@@ -56,7 +59,7 @@ function makeClip(name, duration, pose) {
     const p = pose(t);
     for (const [b, e] of Object.entries(p.bones)) {
       if (!bones[b]) continue;
-      const lk = isHind(b) ? HIND : isFore(b) ? FORE : isLimb(b) ? LIMB : 1;
+      const lk = (isHind(b) ? HIND : isFore(b) ? FORE : isLimb(b) ? LIMB : 1) * (isHoldArm(b) ? HOLDL : 1);
       (rot[b] = rot[b] || new Float32Array((frames + 1) * 4)).set(quat((e[0] || 0) * lk, (e[1] || 0) * lk, (e[2] || 0) * lk), f * 4);
     }
     rootPos.set([base[0] + (p.dx || 0), base[1] + (p.dy || 0), base[2] + (p.dz || 0)], f * 3);
@@ -89,6 +92,8 @@ const tail = (t, amp, speed = 1, lift = 0) => {
 };
 const merge = (...a) => Object.assign({}, ...a);
 const sm = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+// SERP: cuerpo de mujer con cola de serpiente larga (Medusa): sin piernas, brazos y una cola de 8 o más huesos
+const SERP = TENT && TG.length > 0 && TG[0].length >= 8;
 const H = Math.max(0.3, wpos('head')[1]); // altura de la cabeza (para el balanceo de la raíz)
 
 // marcha: piernas y patas delanteras (en trote, la delantera izquierda va con la trasera derecha)
@@ -155,6 +160,9 @@ makeClip('attack', 1.1, (t) => {
     thigh_L: [0.35 * up, 0, 0], thigh_R: [0.35 * up, 0, 0], shin_L: [0.3 * up, 0, 0], shin_R: [0.3 * up, 0, 0],
   });
   else if (SNAKE) Object.assign(o, { spine: [-0.3 * up + 0.3 * down, 0, 0], chest: [-0.35 * up + 0.4 * down, 0, 0], neck: [-0.4 * up + 0.5 * down, 0, 0], head: [-0.3 * up + 0.4 * down, 0, 0] });
+  else if (SERP) Object.assign(o, { // sierpe: se echa atrás con las garras en alto y se lanza hacia delante a morder y arañar
+    root: [-0.22 * up + 0.4 * down, 0, 0], spine: [-0.25 * up + 0.35 * down, 0, 0], chest: [-0.2 * up + 0.3 * down, 0, 0], neck: [-0.3 * up + 0.45 * down, 0, 0], head: [-0.25 * up + 0.35 * down, 0, 0],
+    upper_arm_L: [-2.1 * up - 1.1 * down, 0, -0.5 * up], upper_arm_R: [-2.1 * up - 1.1 * down, 0, 0.5 * up], forearm_L: [-0.5 * up - 0.3 * down, 0, 0], forearm_R: [-0.5 * up - 0.3 * down, 0, 0] });
   else Object.assign(o, { // bípedo / kraken: alza los brazos y golpea hacia delante
     spine: [-0.18 * up + 0.3 * down, 0, 0], chest: [-0.12 * up + 0.15 * down, 0, 0], head: [-0.2 * up + 0.1 * down, 0, 0],
     upper_arm_L: [(-2.5 * up - 0.9 * down) * ARM, 0, -0.25 * up * ARM], upper_arm_R: [(-2.5 * up - 0.9 * down) * ARM, 0, 0.25 * up * ARM], forearm_L: [-0.6 * up * ARM, 0, 0], forearm_R: [-0.6 * up * ARM, 0, 0],
@@ -201,10 +209,13 @@ makeClip('death', 1.8, (t) => {
     thigh_L: [-0.9 * f, 0, 0.4 * f], thigh_R: [-0.9 * f, 0, -0.3 * f], shin_L: [1.4 * f, 0, 0], shin_R: [1.3 * f, 0, 0],
     upper_arm_L: [0.9 * f, 0, 0.3 * f], upper_arm_R: [0.9 * f, 0, -0.3 * f], forearm_L: [-1.2 * f, 0, 0], forearm_R: [-1.2 * f, 0, 0] });
   else if (SNAKE) Object.assign(o, { root: [0.4 * f, 0, 0.2 * f], spine: [0.5 * f, 0.3 * f, 0], chest: [0.6 * f, 0.2 * f, 0], neck: [0.5 * f, 0, 0], head: [0.4 * f, 0, 0] });
+  else if (SERP) Object.assign(o, { // se desploma hacia delante y a un lado: el torso cae sobre las espiras, los brazos cuelgan flojos
+    root: [0.55 * f - 0.15 * s, 0, 0.35 * f], spine: [0.45 * f - 0.2 * s, 0.15 * f, 0], chest: [0.4 * f, 0, 0], neck: [0.5 * f - 0.3 * s, 0, 0.2 * f], head: [0.5 * f - 0.4 * s, 0.2 * f, 0],
+    upper_arm_L: [0.3 * f - 0.8 * s, 0, -0.6 * f], upper_arm_R: [0.3 * f - 0.8 * s, 0, 0.6 * f], forearm_L: [-0.4 * f, 0, 0], forearm_R: [-0.4 * f, 0, 0] });
   else Object.assign(o, { spine: [-0.2 * s + 0.5 * f, 0.2 * s, 0], chest: [0.3 * f, 0, 0], neck: [0.3 * f, 0, 0], head: [-0.3 * s + 0.4 * f, 0, 0],
     upper_arm_L: [-0.8 * s + 0.3 * f, 0, -0.5 * f], upper_arm_R: [-0.8 * s + 0.3 * f, 0, 0.5 * f], forearm_L: [-0.5 * f, 0, 0], forearm_R: [-0.5 * f, 0, 0],
     ...(LEGS ? { thigh_L: [-1.2 * f, 0, 0.15 * f], thigh_R: [-1.0 * f, 0, -0.15 * f], shin_L: [2.0 * f, 0, 0], shin_R: [1.8 * f, 0, 0], foot_L: [-0.6 * f, 0, 0], foot_R: [-0.6 * f, 0, 0] } : {}) });
-  const drop = LEGS && !QUAD ? -0.32 : QUAD ? -0.18 : -0.1;
+  const drop = LEGS && !QUAD ? -0.32 : QUAD ? -0.18 : SERP ? -0.22 : -0.1;
   return { dy: drop * f * H, bones: merge(o, tail(t, 0.15 * (1 - f), 2, -0.3 * f)) };
 });
 // VICTORIA / RUGIDO (bucle): cabeza arriba, brazos o patas en alto
@@ -217,5 +228,17 @@ makeClip('cele', 1.6, (t) => {
   return { dy: QUAD ? 0.05 * k : Math.abs(S(a)) * 0.01, bones: merge(o, tail(t, 0.45, 2, TENT ? 0.5 : 0.3)) };
 });
 
+// NPC=1 (rescatables bípedos): 'wave' = pide ayuda con los dos brazos en alto agitando los antebrazos (bucle)
+const WAVE_K = Number(process.env.WAVE_K || 1); // personajes con los brazos pegados al cuerpo (chibi): menos alzada, para no deformar la malla
+if (process.env.NPC && LEGS && ARMS && !QUAD) {
+  makeClip('wave', 1.2, (t) => {
+    const a = t * TAU, w = S(a * 2);
+    return { dy: Math.abs(S(a * 2)) * 0.012, bones: {
+      spine: [0, S(a) * 0.05, 0], chest: [-0.05, S(a) * 0.06, 0], head: [-0.2, S(a * 2) * 0.12, S(a) * 0.08],
+      upper_arm_L: [0, 0, WAVE_K * (2.45 + w * 0.06)], upper_arm_R: [0, 0, -WAVE_K * (2.45 + w * 0.06)],
+      forearm_L: [0, 0, 0.5 * S(a * 2 + 1.0)], forearm_R: [0, 0, -0.5 * S(a * 2 + 1.0 + Math.PI)],
+      thigh_L: [0.05 * w, 0, 0], thigh_R: [-0.05 * w, 0, 0] } };
+  });
+}
 await io.write(output, doc);
 console.log('animaciones:', root.listAnimations().map((x) => x.getName()).join(', '));

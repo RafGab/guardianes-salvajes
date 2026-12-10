@@ -414,6 +414,16 @@ export function build(K, { scene }) {
     }
     { const cx = x + rr(-2.5, 2.5), cz = z + fz * 5.2; cand('street', cx, G(cx, cz), cz, { zone: 'calles de Cenizara', type: 'street' }); }
   };
+  // Las casas de cajas de las parcelas de la ciudad ya no se dibujan (se retiraron a petición): se ejecuta el mismo código
+  // sin dibujar nada para que el resto del mapa consuma los mismos números aleatorios, sin casa, sin punto de tejado
+  // ni «edificio» fantasma; en su lugar queda solo el punto de calle de siempre
+  const ruinGone = (x, z, face, kind, zone) => {
+    const kc = K.cand, kb = K.buildings, fh = fx.house, n0 = coll.length, fz = face === 0 ? 1 : -1;
+    K.cand = () => null; K.buildings = []; fx.house = () => null;
+    try { dry(() => ruin(x, z, face, kind, zone)); } finally { K.cand = kc; K.buildings = kb; fx.house = fh; coll.length = n0; }
+    const cx = x, cz = z + fz * 5.2;
+    cand('street', cx, G(cx, cz), cz, { zone: 'calles de Cenizara', type: 'street' });
+  };
   const lots = [];
   for (const zs of CROSS) for (const side of [1, -1]) for (const x of [-46, -16, 16, 46, 76]) lots.push({ x, z: zs + side * 6.8, face: side > 0 ? Math.PI : 0 });
   const kinds = ['shell', 'collapsed', 'tall', 'ash'];
@@ -452,7 +462,7 @@ export function build(K, { scene }) {
       extra.flames.push([L.x + 3, g + 2.4, L.z + 2.4, 1.2]);
       continue;
     }
-    ruin(L.x, L.z, L.face, rng.pick(kinds), 'casas en ruinas');
+    ruinGone(L.x, L.z, L.face, rng.pick(kinds), 'casas en ruinas');
   }
   // LA TORRE DEL RELOJ (derrumbada a medias): se sube con la cuerda; arriba, la medalla
   const TOWER = { x: 46, z: 33.2, w: 6, h: 14 };
@@ -720,11 +730,7 @@ export function build(K, { scene }) {
       for (const [x, z] of [[14.5, -38.4], [14.6, -36], [14.7, -33.5], [14.8, -31], [14.85, -28.5], [14.85, -25], [14.8, -22.5]]) s.push({ x, z, y: G(x, z) + 0.07, half: 0.32 });
       addLava(ribbon(s, 0.32));
     }
-    for (const x of [7.4, 16.6]) {
-      const z = -31.3, g = G(x, z);
-      const m = prop('soldado', 2.3, x, g, z, 0);
-      if (m) { extra.guards.push(m); K.solid(x - 0.45, x + 0.45, g - 0.5, g + 2.1, z - 0.4, z + 0.4, 'guard'); }
-    }
+    // (los dos soldados orcos que vigilaban la entrada se retiraron)
   }
   // EL ARCO DE LOS ORCOS: al pie de la rampa B (terraza 2), anuncia la subida a la cueva del jefe que guardan los orcos
   fx.orcArch({ cx: 12, cz: -19.6, ry: 0, y0: T2Y });
@@ -849,7 +855,7 @@ export function build(K, { scene }) {
       }
       // ambulancia aparcada de cualquier manera delante del hospital, con las luces de emergencia encendidas
       const ax = 58, az = 87.6, ary = 2.75, ag = G(ax, az);
-      if (free(ax, az, 5.4, 5.4) && prop('ambulancia', 2.5, ax, ag - 0.03, az, ary)) {
+      if (free(ax, az, 5.4, 5.4) && prop('ambulance_b', 2.6, ax, ag - 0.03, az, ary + Math.PI)) {
         const c = Math.abs(Math.cos(ary)), s = Math.abs(Math.sin(ary)), ex = (2.8 * c + 5.1 * s) / 2, ez = (2.8 * s + 5.1 * c) / 2;
         K.solid(ax - ex, ax + ex, ag - 0.5, ag + 2.4, az - ez, az + ez, 'car');
         cand('roof', ax, ag + 2.45, az, { zone: 'ambulancia' });

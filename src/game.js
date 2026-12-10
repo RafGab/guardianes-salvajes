@@ -897,7 +897,7 @@ export class Game {
     this.chase.fovKick = -4;
     ui.setCarry(player.carrying, player.capacity);
     ui.banner('good', '🐾 ¡Te sigo!', `${v.info.label} a salvo contigo. ¡Al refugio!`);
-    if (v.kind === 'nino') this.tip('kid');
+    if (v.kind === 'nino' || v.kind === 'nina_rizos' || v.kind === 'nino_rojo' || v.kind === 'nina_cyber') this.tip('kid');
     if (v.kind === 'anciano' || v.kind === 'abuela') this.tip('elder');
     if (v.info.animal) this.tip('pets');
     this.score += 10;

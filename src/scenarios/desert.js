@@ -128,6 +128,7 @@ export function build(K, { scene }) {
     const x = rr(-60, 60), z = rr(-70, 30);
     if (!free(x, z) || Math.hypot(x - OASIS.x, z - OASIS.z) < 18) continue;
     const g = terrainH(x, z);
+    if (Math.hypot(x + 52.9, z + 14.8) < 2) continue; // el bloque naranja que estorbaba junto al palacio: retirado
     K.box(x, g - 0.5, z, 4.4, 4, 4.4, 0xa87a50, { tag: 'rock' });
     K.cand('ledge', x, g + 3.52, z, { zone: 'mesas de roca', needsTool: 'rope' });
   }
