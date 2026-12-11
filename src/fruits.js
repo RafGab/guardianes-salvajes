@@ -453,6 +453,83 @@ const VIVID = {
   rambutan: { sat: 1.5, emi: 0.34, rough: 0.6 },            // rojo intenso con púas amarillo-verdosas
   starfruit: { sat: 1.5, emi: 0.34, rough: 0.3 },           // amarillo dorado cera brillante
 };
+/* Las cintas/aros de luz que rodean la fruta venían pintados en el propio modelo (piezas de malla fundidas con el cuerpo y
+   con una textura de otro color: azul, rosa, naranja...). Se quitan al cargar, sin tocar el archivo original: se descartan los
+   triángulos cuyo color de textura cae en el tono de las cintas de ESA fruta. El cuerpo, las hojas, los tallos y los relieves
+   (de otros tonos) se conservan. Reglas por fruta: [tono mín, tono máx, saturación mín, y máx, y mín, área mín] (y normalizada). */
+const CINTAS = {
+  cloudberry: [[165, 265, 0.12], [285, 340, 0.15]],
+  horned_melon: [[165, 265, 0.12], [285, 340, 0.15]],
+  starfruit: [[265, 335, 0.12]],
+  higo: [[275, 325, 0.12]],
+  granate: [[22, 55, 0.45], [285, 340, 0.15]],
+  apple_manglate: [[290, 345, 0.15], [15, 50, 0.5, 0.55], [300, 360, 0.3, -0.55]],
+  dragon_fruit: [[260, 328, 0.04]],
+  rambutan: [[28, 52, 0.5, 2, -2, 0.0018]],
+};
+let TEXPX = null;
+function pixelsOf(map) {
+  if (TEXPX && TEXPX.img === map.image) return TEXPX;
+  const img = map.image, cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0);
+  TEXPX = { img, w: img.width, h: img.height, d: cx.getImageData(0, 0, img.width, img.height).data };
+  return TEXPX;
+}
+function quitarCintas(id, geo, map) {
+  const R = CINTAS[id]; if (!R || !map || !map.image || typeof document === 'undefined') return;
+  let T; try { T = pixelsOf(map); } catch { return; }
+  const pos = geo.attributes.position.array, uv = geo.attributes.uv.array, idx = geo.index.array, nT = idx.length / 3;
+  geo.computeBoundingBox(); const bb = geo.boundingBox, cy = (bb.max.y + bb.min.y) / 2, hy = (bb.max.y - bb.min.y) / 2 || 1;
+  const col = (u, v) => { const x = Math.min(T.w - 1, Math.max(0, Math.floor(u * T.w))), y = Math.min(T.h - 1, Math.max(0, Math.floor((map.flipY ? 1 - v : v) * T.h))); const i = (y * T.w + x) * 4; return [T.d[i] / 255, T.d[i + 1] / 255, T.d[i + 2] / 255]; };
+  const keep = [];
+  for (let t = 0; t < nT; t++) {
+    const a = idx[t * 3], b = idx[t * 3 + 1], c = idx[t * 3 + 2];
+    let r = 0, g = 0, bl = 0; for (const v of [a, b, c]) { const q = col(uv[v * 2], uv[v * 2 + 1]); r += q[0]; g += q[1]; bl += q[2]; }
+    r /= 3; g /= 3; bl /= 3;
+    const mx = Math.max(r, g, bl), mn = Math.min(r, g, bl), d = mx - mn;
+    let h = 0; if (d > 0) { h = mx === r ? ((g - bl) / d) % 6 : mx === g ? (bl - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+    const sat = mx ? d / mx : 0, y = ((pos[a * 3 + 1] + pos[b * 3 + 1] + pos[c * 3 + 1]) / 3 - cy) / hy;
+    let area = -1;
+    let del = false;
+    for (const q of R) {
+      if (h < q[0] || h > q[1] || sat < q[2] || (q[3] !== undefined && y >= q[3]) || (q[4] !== undefined && y <= q[4])) continue;
+      if (q[5] !== undefined) {
+        if (area < 0) { const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2], vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2]; area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; }
+        if (area <= q[5]) continue;
+      }
+      del = true; break;
+    }
+    if (!del) keep.push(a, b, c);
+  }
+  if (keep.length && keep.length < idx.length) geo.setIndex(new THREE.BufferAttribute(Uint16Array.from(keep), 1));
+}
+/* Segundo paso: las cintas que aún quedan como piezas de malla sueltas (anchas y bajas, rodeando el cuerpo) también se quitan. */
+function quitarAros(geo) {
+  const pa = geo.attributes.position, idx = geo.index.array, n = pa.count;
+  const key = new Map(), rep = new Int32Array(n);
+  for (let i = 0; i < n; i++) { const k = Math.round(pa.getX(i) * 1000) + ',' + Math.round(pa.getY(i) * 1000) + ',' + Math.round(pa.getZ(i) * 1000); if (!key.has(k)) key.set(k, i); rep[i] = key.get(k); }
+  const par = new Int32Array(n); for (let i = 0; i < n; i++) par[i] = i;
+  const find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+  for (let t = 0; t < idx.length; t += 3) { const a = find(rep[idx[t]]); par[find(rep[idx[t + 1]])] = a; par[find(rep[idx[t + 2]])] = a; }
+  const comp = new Map();
+  for (let t = 0; t < idx.length; t += 3) {
+    const r = find(rep[idx[t]]); let c = comp.get(r); if (!c) { c = { tri: 0, mn: [1e9, 1e9, 1e9], mx: [-1e9, -1e9, -1e9] }; comp.set(r, c); }
+    c.tri++;
+    for (let k = 0; k < 3; k++) { const v = idx[t + k]; const p = [pa.getX(v), pa.getY(v), pa.getZ(v)]; for (let d = 0; d < 3; d++) { if (p[d] < c.mn[d]) c.mn[d] = p[d]; if (p[d] > c.mx[d]) c.mx[d] = p[d]; } }
+  }
+  let body = null; for (const c of comp.values()) if (!body || c.tri > body.tri) body = c;
+  const S = Math.max(body.mx[0] - body.mn[0], body.mx[2] - body.mn[2]);
+  const aro = new Set();
+  for (const [r, c] of comp) {
+    if (c === body) continue;
+    const ex = c.mx[0] - c.mn[0], ey = c.mx[1] - c.mn[1], ez = c.mx[2] - c.mn[2];
+    if (Math.max(ex, ez) >= 0.5 * S && Math.min(ex, ez) >= 0.35 * S && ey < 0.5 * S) aro.add(r);
+  }
+  if (!aro.size) return;
+  const keep = [];
+  for (let t = 0; t < idx.length; t += 3) if (!aro.has(find(rep[idx[t]]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+  geo.setIndex(new THREE.BufferAttribute(Uint16Array.from(keep), 1));
+}
 function fromGLB(id) {
   const g = cachedGLB(modelUrl('props/frutas/' + id + '.glb'));
   if (!g) return null;
@@ -480,6 +557,8 @@ function fromGLB(id) {
   const k = 2.3 / Math.max(sz.x, sz.y, sz.z);
   geo.translate(-c.x, -c.y, -c.z); geo.scale(k, k, k);
   const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  quitarCintas(id, geo, mat.map);
+  quitarAros(geo);
   // un poco de brillo propio con su misma textura: la fruta se ve de lejos incluso a la sombra
   if (mat.map) { mat.emissive = new THREE.Color(0xffffff); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.32; }
   mat.metalness = Math.min(mat.metalness ?? 0, 0.15);

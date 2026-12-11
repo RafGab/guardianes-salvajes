@@ -375,7 +375,11 @@ export class CampFireRuntime {
           continue;
         }
         it.rotY += dt * 1.4;
-        B.set(it.fi, it.x, it.y + Math.sin(t * 2.2 + it.ph) * 0.12, it.z, it.rotY, 1, t, it.ph, camQ);
+        const px = p.x - it.x, pz = p.z - it.z, d2 = px * px + pz * pz;
+        // al acercarse el jugador la fruta se agranda un poco y suelta algún destello discreto
+        const near = d2 < 49 ? 1 - Math.sqrt(d2) / 7 : 0;
+        B.set(it.fi, it.x, it.y + Math.sin(t * 2.2 + it.ph) * 0.12 + near * 0.08, it.z, it.rotY, 1 + near * 0.12, t, it.ph, camQ);
+        if (near > 0 && Math.random() < dt * 1.2) g.fx.sparkle(it.x + (Math.random() - 0.5) * 0.6, it.y + (Math.random() - 0.2) * 0.6, it.z + (Math.random() - 0.5) * 0.6, this.fInfo.glow, 1);
         if (!playing) continue;
         const dx = p.x - it.x, dz = p.z - it.z, dy = p.y + 0.9 - it.y;
         if (dx * dx + dz * dz < 1.5 && Math.abs(dy) < 1.7) this.collect(it);
