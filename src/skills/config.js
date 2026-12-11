@@ -332,7 +332,7 @@ export const HERO_SKILLS = {
     spring: {
       id: 'springtail', name: 'Cola Elástica', icon: '🌀', cd: 9,
       coilT: 0.55, squashT: 0.22, landT: 0.15, recover: 0.45,
-      bounces: 4, jump: 1.45, heightGain: 0.1, rec: 7,
+      bounces: 4, jump: 1.45, fwd: 3.5, heightGain: 0.1, rec: 7,
     },
     // UMBRA — ECLIPSE SOLAR: el mundo se oscurece, la luna tapa el sol y libera energía oscura (ciega y marca)
     umbra: {

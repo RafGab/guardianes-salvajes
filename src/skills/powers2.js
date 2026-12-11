@@ -523,10 +523,25 @@ export class SpeedFxSkill extends Skill {
     }
   }
   // montículo de tierra que avanza sobre Dona mientras va bajo tierra
+  // paleta del túnel de Dona según el mundo: el entierro funciona igual en todos, solo cambia el material que levanta
+  get dig_pal() {
+    if (this._pal) return this._pal;
+    const id = (this.g.world && this.g.world.sc && this.g.world.sc.id) || '';
+    const P = {
+      sandstorm: [0xc9a15a, 0xe0c080, 0x8a6a30, 0xe6c88a, 0x000000],
+      rockslide: [0x6a6560, 0x8a8580, 0x2a2826, 0xa09a92, 0x000000],
+      hurricane: [0x4a3a2a, 0x6a6a60, 0x2a2a20, 0x8a8a7a, 0x000000],
+      flood: [0x3f7f9a, 0x9fd4e6, 0x2a6a8a, 0x8fd0ea, 0x0a2a3a],
+      fire: [0x2a1a14, 0x4a3028, 0xff5a10, 0xff8a30, 0x6a2200],
+      ice: [0xcfe6f2, 0xeaf6ff, 0x8ac0e0, 0xdff2ff, 0x1a3a50],
+      extreme: [0x4a3a5a, 0x6a5a7a, 0xb04aff, 0xb88aff, 0x2a0a4a],
+    }[id] || [0x5a4026, 0x7a6a58, 0x3a2a1a, 0x9a7a52, 0x000000];
+    return (this._pal = { earth: P[0], stone: P[1], crack: P[2], ring: P[3], emis: P[4] });
+  }
   makeMound() {
-    const g = new THREE.Group();
-    const earth = new THREE.MeshStandardMaterial({ color: 0x5a4026, roughness: 1, flatShading: true });
-    const stone = new THREE.MeshStandardMaterial({ color: 0x7a6a58, roughness: 0.95, flatShading: true });
+    const g = new THREE.Group(), pal = this.dig_pal;
+    const earth = new THREE.MeshStandardMaterial({ color: pal.earth, roughness: 1, flatShading: true, emissive: pal.emis, emissiveIntensity: 0.8 });
+    const stone = new THREE.MeshStandardMaterial({ color: pal.stone, roughness: 0.95, flatShading: true, emissive: pal.emis, emissiveIntensity: 0.5 });
     const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), earth);
     dome.scale.set(1, 1, 1.2); g.add(dome);
     const rock = new THREE.IcosahedronGeometry(0.22, 0);
@@ -543,7 +558,7 @@ export class SpeedFxSkill extends Skill {
   }
   // terrón del surco: brota un poco y se hunde poco a poco
   clod(x, y, z, k) {
-    if (!this._clodGeo) { this._clodGeo = new THREE.IcosahedronGeometry(0.2, 0); this._clodMat = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 1, flatShading: true }); }
+    if (!this._clodGeo) { this._clodGeo = new THREE.IcosahedronGeometry(0.2, 0); this._clodMat = new THREE.MeshStandardMaterial({ color: this.dig_pal.earth, roughness: 1, flatShading: true, emissive: this.dig_pal.emis, emissiveIntensity: 0.8 }); }
     const m = new THREE.Mesh(this._clodGeo, this._clodMat);
     m.position.set(x, y, z);
     m.rotation.set(rnd(0, TAU), rnd(0, TAU), 0);
@@ -557,8 +572,8 @@ export class SpeedFxSkill extends Skill {
     for (let i = 0; i < Math.round(10 * k); i++) fx.rock(x, y + 0.2, z);
     for (let i = 0; i < Math.round(8 * k); i++) fx.dustPuff(x + rnd(-0.8, 0.8) * k, y, z + rnd(-0.8, 0.8) * k, 1.5 + k);
     for (let i = 0; i < Math.round(8 * k); i++) { const a = rnd(0, TAU), r = rnd(0.3, 1.1) * k; this.clod(x + Math.cos(a) * r, y, z + Math.sin(a) * r, 0.9 + 0.5 * k); }
-    for (let i = 0; i < 5; i++) this.track(this.v2.crack(x, z, 1.1 * k + 0.4, (i / 5) * TAU + rnd(-0.3, 0.3), { life: 1.4, width: 0.13, color: 0x3a2a1a }));
-    this.vfx.ring(x, null, z, { r0: 0.3, r1: 2.2 + 2.2 * k, dur: 0.45, color: 0x9a7a52, opacity: 0.6, additive: false });
+    for (let i = 0; i < 5; i++) this.track(this.v2.crack(x, z, 1.1 * k + 0.4, (i / 5) * TAU + rnd(-0.3, 0.3), { life: 1.4, width: 0.13, color: this.dig_pal.crack }));
+    this.vfx.ring(x, null, z, { r0: 0.3, r1: 2.2 + 2.2 * k, dur: 0.45, color: this.dig_pal.ring, opacity: 0.6, additive: false });
     this.shake(0.12 + 0.2 * k);
     this.sfx(k > 1 ? 'crack' : 'rumble');
     void bx; void bz;

@@ -53,10 +53,19 @@ export class SpringTailSkill extends Skill {
     this.sfx('rumble');
     return true;
   }
+  tipFx(r1, n) { // la punta de la cola golpea el suelo: onda y polvo donde toca
+    const t = boneWorld(this, 'tail_end') || boneWorld(this, 'tail_6'), p = this.p;
+    if (!t) return;
+    const y = p.floorY(t.x, t.z, p.pos.y + 1);
+    this.vfx.ring(t.x, y + 0.05, t.z, { r0: 0.15, r1, dur: 0.3, color: 0xd8c8a0, opacity: 0.6, additive: false });
+    for (let i = 0; i < n; i++) this.g.fx.dustPuff(t.x + rnd(-0.3, 0.3), y, t.z + rnd(-0.3, 0.3), 1);
+  }
   launch() {
     const p = this.p, d = this.def;
+    this.tipFx(1.4, 4);
     const f = 1 + d.heightGain * this.n; // cada rebote sube un poco más
     p.vy = Math.max(p.vy, p.stats.jump * d.jump * f);
+    const fw = this.fwd; p.vx += fw.x * d.fwd; p.vz += fw.z * d.fwd; // sale hacia arriba y hacia delante
     p.grounded = false; p.support = null;
     this.phase = 'air'; this.t = 0; this.air = 0; this.sy = 1.22;
     this.sfx('flap'); this.shake(0.12 + 0.03 * this.n);
@@ -73,13 +82,13 @@ export class SpringTailSkill extends Skill {
     switch (this.phase) {
       case 'coil': { // recoge la cola bajo el cuerpo y la enrolla en espiral
         const u = ease(Math.min(1, this.t / d.coilT));
-        K.coil = u; K.push = 0; pose.sy = 1 - 0.1 * u; pose.rx = 0.1 * u;
-        if (this.t >= d.coilT) { this.phase = 'squash'; this.t = 0; this.sfx('crack'); }
+        K.coil = u; K.push = 0; pose.sy = 1; pose.rx = 0.1 * u; pose.dy = 0.1 * u; // la cola se apoya en el suelo y la levanta
+        if (this.t >= d.coilT) { this.phase = 'squash'; this.t = 0; this.sfx('crack'); this.tipFx(1.0, 3); }
         break;
       }
       case 'squash': { // se comprime como un muelle que acumula energía (tiembla)
         const u = Math.min(1, this.t / d.squashT);
-        K.coil = 1 + 0.12 * u; pose.sy = 0.9 - 0.2 * ease(u); pose.rx = 0.1 + 0.12 * u;
+        K.coil = 1 + 0.12 * u; pose.sy = 1; pose.dy = 0.1 + 0.08 * Math.sin(u * 14) * u; pose.rx = 0.1 + 0.12 * u; // la cola es la que se comprime
         pose.rz = Math.sin(this.t * 60) * 0.03 * u;
         if (this.t >= d.squashT) this.launch();
         break;
@@ -95,13 +104,13 @@ export class SpringTailSkill extends Skill {
       }
       case 'land': { // la cola vuelve a comprimirse y amortigua el golpe
         const u = Math.min(1, this.t / d.landT);
-        K.coil = 0.85 * Math.sin(u * Math.PI * 0.5); K.push = 0; pose.sy = 1 - 0.3 * Math.sin(u * Math.PI * 0.5); pose.rx = 0.18 * u;
+        K.coil = 0.85 * Math.sin(u * Math.PI * 0.5); K.push = 0; pose.sy = 1; pose.dy = 0.14 * Math.sin(u * Math.PI * 0.5); pose.rx = 0.18 * u;
         if (this.t >= d.landT) this.launch();
         break;
       }
       case 'recover': {
         const u = Math.min(1, this.t / d.recover);
-        K.coil = 0.6 * (1 - ease(u)); K.push = 0; pose.sy = lerp(0.82, 1, ease(u)) + Math.sin(u * Math.PI) * 0.04; pose.rx = 0.1 * (1 - u);
+        K.coil = 0.6 * (1 - ease(u)); K.push = 0; pose.sy = 1 + Math.sin(u * Math.PI) * 0.03; pose.dy = 0.1 * (1 - u); pose.rx = 0.1 * (1 - u);
         if (this.t >= d.recover) this.phase = 'done';
         break;
       }
@@ -111,6 +120,7 @@ export class SpringTailSkill extends Skill {
   }
   land() {
     const p = this.p;
+    this.tipFx(1.8, 5);
     this.shake(0.18); this.sfx('land');
     this.vfx.ring(p.pos.x, p.pos.y + 0.05, p.pos.z, { r0: 0.3, r1: 2.2, dur: 0.35, color: 0xd8c8a0, opacity: 0.6, additive: false });
     for (let i = 0; i < 6; i++) this.g.fx.dustPuff(p.pos.x + rnd(-0.5, 0.5), p.pos.y, p.pos.z + rnd(-0.5, 0.5), 1.3);
@@ -138,8 +148,8 @@ export class SpringTailSkill extends Skill {
       fx.rot(B[`ear_${S}_2`], 1, 0, 0, -0.35 * up * (1 + 0.5 * Math.sin(this.t * 16)));
       fx.rot(B[`upper_arm_${S}`], 1, 0, 0, -0.9 * Math.max(0, up) + 0.5 * crouch * K.coil); // brazos arriba al estirarse
       fx.rot(B[`upper_arm_${S}`], 0, 0, 1, sg * (0.35 * Math.max(0, up) + 0.15 * Math.max(0, -up)));
-      fx.rot(B[`thigh_${S}`], 1, 0, 0, airborne ? -0.5 * (1 - Math.abs(up) * 0.4) : -0.5 * crouch * K.coil);   // piernas recogidas en el aire, flexionadas al comprimir
-      fx.rot(B[`shin_${S}`], 1, 0, 0, airborne ? 0.7 : 0.9 * crouch * K.coil);
+      fx.rot(B[`thigh_${S}`], 1, 0, 0, airborne ? -0.3 * (1 - Math.abs(up) * 0.4) : 0.06);   // las piernas solo acompañan: en el suelo quedan rectas (no hacen fuerza)
+      fx.rot(B[`shin_${S}`], 1, 0, 0, airborne ? 0.4 : 0);
     }
   }
 }
