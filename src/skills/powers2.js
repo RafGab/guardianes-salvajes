@@ -471,12 +471,20 @@ export class SpeedFxSkill extends Skill {
   // (Solo visual: la velocidad y el recorrido son los del poder de siempre; el modelo no cambia, solo se oculta bajo tierra.)
   lira(dt, k, bx, bz, sp) {
     const p = this.p, pose = this.pose, fx = this.g.fx;
-    const st = this.dig || (this.dig = { ph: this.active && sp > 0.3 ? 'dive' : 'none', t: 0, clodT: 0 });
+    const st = this.dig || (this.dig = { ph: this.active && sp > 0.3 ? 'drill' : 'none', t: 0, clodT: 0 });
     st.t += dt;
+    if (st.ph === 'none' && this.active && sp > 0.3 && st.t < 0.8) { st.ph = 'drill'; st.t = 0; } // si arranca parada, se entierra en cuanto coge velocidad
     if (st.ph !== 'none' && !this.drill) this.drill = attachDrill(this, st); // COLA TALADRO: gira en hélice mientras se entierra
     if (this.drill) this.drill.tick(dt, p.pos.x, p.floorY(p.pos.x, p.pos.z, p.pos.y + 0.5), p.pos.z);
     const gy = p.floorY(p.pos.x, p.pos.z, p.pos.y + 0.5), H = p.H || 1.6;
     if (st.ph === 'none') return;
+    if (st.ph === 'drill') { // COLA TALADRO primero: la cola gira como un taladro (y el cuerpo se agacha) antes de clavarse
+      const e = ease(Math.min(1, st.t / 0.32));
+      pose.sy = 1 - 0.1 * e; pose.rx = Math.max(pose.rx, 0.25 * e);
+      if (Math.random() < 0.5) fx.dustPuff(p.pos.x, gy, p.pos.z, 0.8);
+      if (st.t >= 0.32) { st.ph = 'dive'; st.t = 0; }
+      return;
+    }
     if (st.ph === 'dive') {
       if (st.t <= dt) this.digBurst(p.pos.x, gy, p.pos.z, 0.7, bx, bz); // entrada: la tierra se abre
       const e = ease(Math.min(1, st.t / 0.24));

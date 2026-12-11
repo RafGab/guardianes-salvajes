@@ -156,7 +156,7 @@ export function attachDrill(skill, st) {
   if (!tail.length) return null;
   const S = { a: 0, w: 0 }; // fase de giro y velocidad angular (acelera al clavarse y se frena al salir)
   const off = addExtra(m, (B, dt, t, fx) => {
-    const target = st.ph === 'dive' ? 38 : st.ph === 'under' ? 46 : st.ph === 'out' ? 22 : 0;
+    const target = st.ph === 'drill' ? 40 : st.ph === 'dive' ? 44 : st.ph === 'under' ? 46 : st.ph === 'out' ? 22 : 0;
     S.w += (target - S.w) * Math.min(1, dt * 12); S.a += S.w * dt;
     const amp = clamp(S.w / 38, 0, 1);
     tail.forEach((b, i) => {
@@ -170,7 +170,7 @@ export function attachDrill(skill, st) {
   const h = {
     // tierra que sube en espiral alrededor de la perforación (se llama cada fotograma desde el túnel)
     tick(dt, x, y, z) {
-      if (st.ph !== 'under' && st.ph !== 'dive') return;
+      if (st.ph !== 'under' && st.ph !== 'dive' && st.ph !== 'drill') return;
       dust -= dt; if (dust > 0) return; dust = 0.03;
       const a = S.a * 0.6, r = 0.55;
       skill.g.fx.rock(x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r);
