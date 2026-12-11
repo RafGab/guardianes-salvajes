@@ -21,7 +21,7 @@ const TAU = Math.PI * 2;
 const has = (file) => !!pieceInfo(file, '*');
 
 // el bosque de Camp Fire se sustituye al construir: si el mundo se construyó antes de cargar los modelos, hay que reconstruirlo
-export const needsRebuild = (scenario) => (scenario === 'campfire' && !has('arbol_magico')) || (scenario === 'flood' && (!has('casa_agua') || !has('fantasy_staff')));
+export const needsRebuild = (scenario) => (scenario === 'campfire' && !has('arbol_magico')) || (scenario === 'quake' && !has('cerezo')) || (scenario === 'flood' && (!has('casa_agua') || !has('fantasy_staff')));
 
 /* ---- sustitución de árboles (antes de construir el escenario) ---- */
 export function installOverrides(K, scenario, scene) {
@@ -43,6 +43,21 @@ export function installOverrides(K, scenario, scene) {
       return true;
     };
   }
+  // TERREMOTO: los árboles de tronco marrón y hojas verdes pasan a ser CEREZO.glb (misma posición, tamaño variado)
+  if (scenario === 'quake' && has('cerezo')) {
+    const CM = modelBatch(); batches.push(CM);
+    const R = makeRng(7373);
+    K.treeOverride = (kind, x, z, s) => {
+      if (kind !== 'broad') return false;
+      const h = Math.max(3, Math.min(9.5, 6.4 * s * (0.7 + R.next() * 0.7))), g = terrainH(x, z), ry = R.next() * TAU;
+      placeModel(K, CM, 'cerezo', '*', { x, z, h, ry, sink: 0.12, solid: false });
+      const r = 0.3 + h * 0.04;
+      K.solid(x - r, x + r, g - 1, g + h * 0.55, z - r, z + r, 'tree');
+      return true;
+    };
+  }
+  // AGUA: los árboles de tronco marrón y hojas verdes se retiran (solo quedan las palmeras); mismos números aleatorios
+  if (scenario === 'flood') K.treeOverride = (kind) => kind === 'broad';
   // ARENA: los árboles secos pasan a ser ARBOL_SECO_ROBLE (carpeta MUNDOS); si aún no está cargado, el árbol retorcido anterior
   if (scenario === 'sandstorm') {
     const useOak = has('arbol_seco_roble');

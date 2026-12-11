@@ -311,6 +311,26 @@ export class Game {
     if (this.abIndex !== i) { this.abIndex = i; ui.selectAbilityUI(i); }
     return this.useAbility();
   }
+  // GOLPE DE ARMA CONTRA ESCOMBROS: los troncos y piedras que atrapan a un rescatable se retiran a golpes de arma
+  // (2 impactos por escombro; con polvo, esquirlas y sacudida de cámara en cada golpe).
+  weaponStrikeObstacles() {
+    const p = this.player, world = this.world;
+    if (!world || !world.obstacles) return;
+    const fx_ = Math.sin(p.facing), fz_ = Math.cos(p.facing);
+    for (const o of [...world.obstacles]) {
+      if (!o.alive || o.breakBy !== 'axe') continue;
+      const dx = o.x - p.pos.x, dz = o.z - p.pos.z, d = Math.hypot(dx, dz);
+      if (d > 4.6 || Math.abs(o.y - p.pos.y) > 3) continue;
+      if (d > 1.8 && (dx * fx_ + dz * fz_) / d < 0.1) continue;
+      setTimeout(() => { // el impacto llega a mitad del golpe
+        if (!o.alive) return;
+        o.hits = (o.hits || 0) + 1;
+        for (let i = 0; i < 6; i++) { this.fx.dustPuff(o.x, o.y + 0.5, o.z, 0.9); this.fx.rock(o.x, o.y + 0.6, o.z); }
+        this.chase.shake(0.12);
+        if (o.hits >= 2) { this.world.breakObstacle(o); this.addScore(15); this.addEco(3); ui.banner('good', '⚔ ¡Escombros retirados!', '+15 puntos'); }
+      }, 220);
+    }
+  }
   cycleAbility(dir = 1) {
     // SELECCIÓN DE CLON de Bada abierta: Tab / LB cambian de clon en lugar de cambiar de habilidad
     const mg = this.player.mirageGuard;
@@ -343,7 +363,7 @@ export class Game {
       return used;
     }
     // GIGANTE DE ROCA (Jaglion): mientras está transformado, el botón ARMA da puñetazos de piedra (no usa la katana)
-    if (a.role === 'arma') { const gi = [this.skills.cur, ...this.skills.bg].find((s) => s && s.canPunch); if (gi) return gi.punchCmd(); }
+    if (a.role === 'arma') { const gi = [this.skills.cur, ...this.skills.bg].find((s) => s && s.canPunch); if (gi) { const r = gi.punchCmd(); if (r) this.weaponStrikeObstacles(); return r; } }
     // ARMAS — DOBLE PULSACIÓN: la primera pulsación solo saca y equipa el arma (nunca dispara);
     // la segunda pulsación de la misma tecla ataca. Así el jugador decide cuándo atacar.
     if (a.role === 'arma' && this.weapons && !this.weapons.isOut) {
@@ -371,6 +391,7 @@ export class Game {
     if (a.hs) { // habilidad propia del héroe (skills/hero.js)
       const res = this.skills.use(a.key);
       if (!res) return false;
+      if (a.role === 'arma') this.weaponStrikeObstacles();
       if (!this.armButton(a.key)) this.toolCd[a.id] = a.cd * this.player.cdMul * res.cdFactor;
       if (this.boss) ui.battleLog(`✨ ${this.hero.name}: ${a.name}`, 'hero');
       return true;
@@ -865,7 +886,7 @@ export class Game {
       return;
     }
     if (this.isBlocked(v)) {
-      const need = v.blockers[0].breakBy === 'wind' ? '🌀 Poder de viento' : '🪓 Hacha';
+      const need = v.blockers[0].breakBy === 'wind' ? '🌀 Poder de viento' : '⚔ el arma (o 🪓 el hacha)';
       ui.banner('find', '🔒 ¡Está atrapado!', `Usa ${need} para despejar el camino`);
       return;
     }
@@ -1995,7 +2016,7 @@ export class Game {
     if (this.vehicles.driving) return ui.prompt(this.vehicles.prompt(KEY));
     const { v, d } = this.nearestRescuable();
     if (v && d < 3.6) {
-      if (this.isBlocked(v)) ui.prompt(`🔒 Atrapado · usa ${v.blockers[0].breakBy === 'wind' ? '🌀' : '🪓'} para liberarlo`);
+      if (this.isBlocked(v)) ui.prompt(`🔒 Atrapado · ${v.blockers[0].breakBy === 'wind' ? 'usa 🌀 para liberarlo' : 'golpea los escombros con el ⚔ arma para liberarlo'}`);
       else if (v.thirsty) ui.prompt('💧 Tiene sed · usa la Cantimplora');
       else if (player.carrying.length >= player.capacity) ui.prompt('🎒 Vas al completo · ¡Llévalos al refugio!');
       else ui.prompt(`${KEY('F', '🐾')} Rescatar · ${v.info.label}`);

@@ -225,10 +225,34 @@ export function generateRescues(world, params) {
 
   // giros que exigen herramientas (solo si el jugador las tiene)
   const twists = [];
+  // ESCOMBROS (65 %): en cada mundo, el 65 % de los rescates queda atrapado bajo troncos y piedras y hay que
+  // retirarlos con el arma (o el hacha). Solo los que están en suelo llano pueden llevar escombros; se elige un número
+  // exacto por mundo (no una tirada por personaje) para que la proporción se cumpla siempre que haya sitio.
+  const isGround = (c) => c.type === 'ground' || c.type === 'clearing' || c.type === 'street';
+  const trapped = new Set();
+  if (world.sc.allowObstacles !== false) {
+    // si el mundo tiene pocos rescates en suelo (p. ej. azoteas y balcones), se cambian algunos por sitios de suelo libres
+    const wantN = Math.round(chosen.length * 0.65);
+    let haveN = chosen.filter((c) => isGround(c) && !c.needsTool).length;
+    if (haveN < wantN) {
+      const spare = shuffle([...zones.values()].flat().filter((c) => isGround(c) && !c.needsTool), rng);
+      for (const old of shuffle(chosen.filter((c) => !isGround(c) && !c.needsTool && !c.body), rng)) {
+        if (haveN >= wantN) break;
+        const si = spare.findIndex((c) => !chosen.some((p) => p !== old && Math.hypot(p.vx - c.vx, p.vz - c.vz) < 6));
+        if (si < 0) break;
+        chosen[chosen.indexOf(old)] = { ...spare.splice(si, 1)[0], kind: old.kind };
+        haveN++;
+      }
+    }
+    const elig = chosen.filter((c) => isGround(c) && !c.needsTool);
+    for (let i = elig.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [elig[i], elig[j]] = [elig[j], elig[i]]; }
+    const want = Math.round(chosen.length * 0.65);
+    for (const c of elig.slice(0, want)) trapped.add(c);
+  }
   for (const c of chosen) {
-    const ground = c.type === 'ground' || c.type === 'clearing' || c.type === 'street';
+    const ground = isGround(c);
     if (c.needsTool) c.requires = c.needsTool;
-    if (ground && tools.has('axe') && rng.next() < 0.28 * difficulty && world.sc.allowObstacles !== false) twists.push([c, 'axe']);
+    if (trapped.has(c)) twists.push([c, 'axe']);
     else if (ground && tools.has('wind') && world.sc.windCover && rng.next() < 0.3 * difficulty) twists.push([c, 'wind']);
     else if (ground && tools.has('flashlight') && rng.next() < 0.3 * difficulty) twists.push([c, 'flashlight']);
     else if (tools.has('canteen') && world.sc.thirst && (c.kind === 'perro' || c.kind === 'gato' || c.kind === 'ciervo' || NEW_ANIMALS.includes(c.kind)) && rng.next() < 0.6) twists.push([c, 'canteen']);
@@ -244,7 +268,7 @@ export function generateRescues(world, params) {
     else if (tool === 'wind') s.obstacleKind = 'wind';
     else if (tool === 'flashlight') s.hidden = true;
     else if (tool === 'canteen') s.thirsty = true;
-    s.requires = s.requires || tool;
+    s.requires = s.requires || (tool === 'axe' ? null : tool); // los escombros se retiran con el arma: no exigen tener el hacha
   }
   return slots;
 }

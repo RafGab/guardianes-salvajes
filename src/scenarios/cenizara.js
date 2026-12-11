@@ -699,7 +699,8 @@ export function build(K, { scene }) {
     for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28, x = LAKE.x + Math.cos(a) * (LAKE.r + 1.6), z = LAKE.z + Math.sin(a) * (LAKE.r + 1.6); if (z < W1 - 1 && z > W2 + 1 && Math.abs(Math.sin(a)) > 0.45) K.ico(x, G(x, z) + 0.2, z, rr(0.6, 1), rr(0.4, 0.8), rr(0.6, 1), 0x241e1c); }
   }
   // agujas de obsidiana (con un montón de ramas quemadas que tapa un escondite)
-  for (const [x, z, h] of [[-30, -17, 7], [-34, -19, 4.5], [-27, -21, 5.5], [-64, -24, 6], [-80, -20, 8], [26, -26, 6.5], [72, -20, 7], [88, -26, 5], [-96, -24, 6]]) {
+  ghost(() => { for (const [x, z, h] of [[-30, -17, 7], [-34, -19, 4.5], [-27, -21, 5.5]]) { K.cone(x, G(x, z) - 0.5, z, rr(1.2, 1.8), h, 0x1a1616); K.solid(x - 0.9, x + 0.9, G(x, z) - 1, G(x, z) + h * 0.7, z - 0.9, z + 0.9, 'rock'); } }); // (los tres picos señalados se retiraron a petición)
+  for (const [x, z, h] of [[-64, -24, 6], [-80, -20, 8], [26, -26, 6.5], [72, -20, 7], [88, -26, 5], [-96, -24, 6]]) {
     K.cone(x, G(x, z) - 0.5, z, rr(1.2, 1.8), h, 0x1a1616);
     K.solid(x - 0.9, x + 0.9, G(x, z) - 1, G(x, z) + h * 0.7, z - 0.9, z + 0.9, 'rock');
   }

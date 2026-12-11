@@ -258,7 +258,7 @@ export function build(K, { scene }) {
     K.box(x + 0.22, g + 1.2, z, 0.42, 0.26, 0.03, i % 2 ? 0xc0392b : 0xf0f4f8, { solid: false });
   }
 
-  decorate(K, { LAKE, ROAD, free, chalets, huts });
+  decorate(K, { LAKE, ROAD, free, chalets, huts, scene });
   buildFantasy(K, scene, { LAKE, ROAD, free, sheen, pathPoint }); // reino de hielo: auroras, árbol, castillo, puente, aldeas, flora
 
   if (newPines) plantPines(K, scene, { free: (x, z) => free(x, z) && !reserved(x, z) && !onLake(x, z, 4) && Math.hypot(x - S.x, z - S.z) > 24 && Math.hypot(x - T.x, z - T.z) > 14 && pathDist(x, z, ROAD).d > 9.5 && linkDist(x, z, ROAD, pathPoint) > 6 && spots.every((q) => Math.hypot(q[0] - x, q[1] - z) > 10) });
@@ -294,7 +294,7 @@ function plantPines(K, scene, { free }) {
 /*  Usa su propio generador aleatorio para no alterar la distribución del mapa.                           */
 /* ====================================================================================================== */
 const STONE = [0x6a7380, 0x7c8592, 0x5d6672], ROCK = [0x55606f, 0x667282, 0x4a5462], SNOW = 0xe9eff6, SNOW2 = 0xd8e2ee;
-function decorate(K, { LAKE, ROAD, free, chalets, huts }) {
+function decorate(K, { LAKE, ROAD, free, chalets, huts, scene }) {
   const R = makeRng(4242), rr = (a, b) => a + R.next() * (b - a), pick = (a) => a[Math.floor(R.next() * a.length)];
   const add = (geo, m, c) => K.batch.add(geo, 'flat', m, c);
   const clearOf = (x, z, d) => K.cands.every((c) => Math.hypot(c.x - x, c.z - z) > d) && K.sites.every((c) => Math.hypot(c.x - x, c.z - z) > d);
@@ -362,21 +362,30 @@ function decorate(K, { LAKE, ROAD, free, chalets, huts }) {
   const prism6 = new THREE.CylinderGeometry(1, 1, 1, 6); prism6.translate(0, 0.5, 0);
   const tip6 = new THREE.ConeGeometry(1, 1, 6); tip6.translate(0, 0.5, 0);
   let crystals = 0;
+  const BUSH = modelBatch();
   for (let i = 0; i < 160 && crystals < 14; i++) {
     const near = R.next() < 0.5, a = rr(0, 6.28), r0 = near ? LAKE.r + rr(3, 8) : rr(40, 90);
     const x = near ? LAKE.x + Math.cos(a) * r0 : Math.cos(a) * r0, z = near ? LAKE.z + Math.sin(a) * r0 : -6 + Math.sin(a) * r0;
     if (!free(x, z) || reserved(x, z) || pathDist(x, z, ROAD).d < 9 || linkDist(x, z, ROAD, pathPoint) < 6 || !clearOf(x, z, 6) || terrainH(x, z) > 18) continue;
     crystals++;
     const gy = terrainH(x, z);
+    // (los grupos de prismas azules se sustituyen por ARBUSTO_NIEVE: se hacen las mismas tiradas de azar sin dibujarlos)
+    const bushOk = !!pieceInfo('arbusto_nieve', '*');
     for (let k = 0; k < 4; k++) {
       const s = rr(0.22, 0.5), h = rr(1.2, 3.2) * (k === 0 ? 1.3 : 1), rx = rr(-0.45, 0.45), rz = rr(-0.45, 0.45);
       const ox = rr(-0.8, 0.8), oz = rr(-0.8, 0.8), col = pick([0x7fb8e0, 0x9ccbea, 0x6aa6d6]);
+      const ryb = rr(0, 6.28);
+      if (bushOk) {
+        if (k < 3) placeModel(K, BUSH, 'arbusto_nieve', '*', { x: x + ox * 1.6, z: z + oz * 1.6, h: 0.9 + h * 0.4 * (k === 0 ? 1.2 : 0.8), ry: ryb, sink: 0.1, solidK: 0.5, topK: 0.7, tag: 'tree' });
+        continue;
+      }
       add(prism6, M4(x + ox, gy - 0.2, z + oz, s, h, s, rr(0, 6.28), rx, rz), col);
       // punta: sobre el extremo del prisma (misma inclinación)
       const up = new THREE.Vector3(0, h, 0).applyEuler(new THREE.Euler(rx, 0, rz));
       add(tip6, M4(x + ox + up.x, gy - 0.2 + up.y, z + oz + up.z, s, s * 2.2, s, 0, rx, rz), 0xc2e2f6);
     }
   }
+  BUSH.flush(scene);
 }
 
 // Textura del hielo del lago (lienzo): azul profundo hacia el centro (hielo fino), escarcha, grietas con sombra,

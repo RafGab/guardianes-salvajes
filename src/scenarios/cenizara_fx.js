@@ -605,15 +605,13 @@ export function createCenizaraFX(C) {
       }
       for (let i = 0; i < R.int(1, 3); i++) { const a = R.range(0, TAU), d = R.range(1.2, 2.8); W(x + Math.cos(a) * d, G(x + Math.cos(a) * d, z + Math.sin(a) * d) + 0.06, z + Math.sin(a) * d, R.range(0, TAU)).put(gTrunk, 0, 0, 0, 0.07, R.range(0.8, 1.6), 0.07, R.pick([PAL.char, 0x4a3828]), { rz: Math.PI / 2 }); }
     } else if (T.t === 'caido') {
-      const L = (4.5 + T.h * 3.5) * s, r0 = (0.22 + R.range(0, 0.16)) * s, F = W(x, g + r0 * 0.75, z, ry, 0, R.range(-0.04, 0.06));
+      const L = (4.5 + T.h * 3.5) * s, r0 = (0.22 + R.range(0, 0.16)) * s, F = mkFrame(() => {}, M(x, g + r0 * 0.75, z, 0, ry, R.range(-0.04, 0.06))); // (los árboles caídos mal diseñados se retiraron a petición: mismas tiradas, nada dibujado)
       fallen(F, L, r0);
       const c = Math.cos(ry), sn = Math.sin(ry), x2 = x + c * L * 0.85, z2 = z - sn * L * 0.85;
-      K.solid(Math.min(x, x2) - r0, Math.max(x, x2) + r0, g - 0.5, g + r0 * 1.6, Math.min(z, z2) - r0, Math.max(z, z2) + r0, 'log');
     } else if (T.t === 'partido') {
       // ARBOL_SECO_FANTASIA (carpeta MUNDOS) en lugar del tronco negro partido que se dibujaba por código
       const h = (4.4 + T.h * 2) * s;
-      lists.fant.push({ x, y: g - 0.2, z, h, ry });
-      K.solid(x - 0.45, x + 0.45, g - 1, g + h * 0.55, z - 0.45, z + 0.45, 'tree');
+      // (ARBOL_SECO_FANTASIA retirado a petición: no se dibuja ni tiene colisión)
     } else {
       const hs = (0.5 + T.h * 0.6) * s, r0 = (0.38 + R.range(0, 0.18)) * s, F = W(x, g - 0.05, z, ry);
       F.put(gTrunk, 0, hs / 2, 0, r0, hs, r0, PAL.char);

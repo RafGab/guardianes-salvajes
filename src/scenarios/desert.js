@@ -106,8 +106,7 @@ export function build(K, { scene }) {
     const x = rr(-70, 70), z = rr(-70, 50);
     if (!free(x, z) || Math.hypot(x - OASIS.x, z - OASIS.z) < 16) continue;
     const g = terrainH(x, z);
-    K.box(x, g, z, 3.2, 1.8, 2, rng.pick([0x9a3a2a, 0x2e6a8a, 0xb89a4a]), { tag: 'crate' });
-    K.cand('roof', x, g + 1.82, z, { zone: 'caravana' });
+    rng.pick([0x9a3a2a, 0x2e6a8a, 0xb89a4a]); // (las cajas de la caravana se retiraron a petición; se conserva la tirada de azar)
   }
   for (const p of K.scatter(70, { x0: -100, x1: 100, z0: -100, z1: 100 }, { minDist: 6, accept: (x, z, h) => free(x, z) && Math.hypot(x - OASIS.x, z - OASIS.z) > 14 && pathDist(x, z, TRACK).d > 4 })) K.tree(rng.chance(0.55) ? 'cactus' : 'dead', p.x, p.z, rr(0.8, 1.4));
   /* ---- FORMACIONES DE ROCA DEL DESIERTO (ROCA_DESIERTO.glb): grupos naturales de 2 a 4 rocas de tamaños distintos,
@@ -130,8 +129,7 @@ export function build(K, { scene }) {
     const g = terrainH(x, z);
     if (Math.hypot(x + 52.9, z + 14.8) < 2) continue; // el bloque naranja que estorbaba junto al palacio: retirado
     if (Math.hypot(x - 27.5, z + 31.1) < 2) continue; // el bloque naranja junto al oasis y la cabaña: retirado a petición
-    K.box(x, g - 0.5, z, 4.4, 4, 4.4, 0xa87a50, { tag: 'rock' });
-    K.cand('ledge', x, g + 3.52, z, { zone: 'mesas de roca', needsTool: 'rope' });
+    // (los bloques naranjas de las mesas de roca se retiraron a petición: ni caja, ni colisión, ni punto de rescate encima)
   }
   // pista, dunas que tapan (viento) y candidatos
   for (let i = 0; i < 44; i++) {
