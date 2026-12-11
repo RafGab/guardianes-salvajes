@@ -596,11 +596,13 @@ export class Vehicle {
   collide(ox, oz, footY, top) {
     const W = this.sys.world, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), r = this.R * 0.95, off = this.L * 0.5 - r;
     let hit = 0;
+    const air = this.T.kind === 'ship';
     for (let pass = 0; pass < 2; pass++) for (const s0 of [off, 0, -off]) {
       const cx = this.pos.x + sy * s0, cz = this.pos.z + cy * s0;
       const near = W.solidsNear(cx - r, cx + r, cz - r, cz + r, this.sys.tmp);
       for (const s of near) {
         if (s.y1 < footY + 0.55 || s.y0 > footY + top) continue;           // bordillos y tablones: se pasan por encima
+        if (air && s.y1 - s.y0 > 200) continue;                           // la barrera de energía del borde de la isla (270 m de alto) solo frena a pie: la nave sobrevuela el abismo
         const px = clamp(cx, s.x0, s.x1), pz = clamp(cz, s.z0, s.z1);
         let dx = cx - px, dz = cz - pz, d = Math.hypot(dx, dz);
         if (d >= r) continue;

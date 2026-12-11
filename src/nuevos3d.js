@@ -279,11 +279,7 @@ function apocaliaPad(K, sc, scene, spot, placed, shipAt) {
   box(x, top - T / 2, z, HW * 2, T, HW * 2, metal);                                   // losa flotante
   for (const [sx, sz, w, d] of [[0, -HW, HW * 2, 0.3], [0, HW, HW * 2, 0.3], [-HW, 0, 0.3, HW * 2], [HW, 0, 0.3, HW * 2]]) box(x + sx, top + 0.1, z + sz, w, 0.2, d, neonM);   // borde de neón
   box(x, top - T - 0.2, z, HW * 2 - 1.5, 0.4, HW * 2 - 1.5, neonM);                   // luz bajo la losa (se ve desde abajo)
-  const g0 = terrainH(x, z);
-  box(x, (g0 - 1 + top - T) / 2, z, 1.6, top - T - g0 + 1, 1.6, metal);               // pilón central desde el suelo
-  box(x, (g0 + top - T) / 2, z, 0.5, top - T - g0, 1.8, neonM);                       // veta de neón del pilón
   K.solid(x - HW, x + HW, top - T, top, z - HW, z + HW, 'mundo');
-  K.solid(x - 0.8, x + 0.8, g0 - 1, top - T, z - 0.8, z + 0.8, 'mundo');
   const L = new THREE.PointLight(0xb06aff, 5, 30, 1.5); L.position.set(x, top + 3, z); grp.add(L);
   scene.add(grp);
   sc.medals = [{ x, y: top + 1.5, z, kind: 'medal', secret: 'base', solid: true }];
@@ -309,21 +305,27 @@ function apocaliaBases(K, sc, scene, spot, placed, shipAt) {
   const HX = 12.5, Z0 = -20, Z1 = 10;                                   // la losa cubre x ± 12,5 y z desde -20 hasta +10 respecto al centro de la pista
   for (let n = 0; n < 3; n++) {
     let q = null;
-    for (let i = 0; i < 60 && !q; i++) {
-      const c = spot(0, 96, 3.2, 3, 400, 0.4);
-      if (c && Math.abs(c[0]) < 84 && Math.abs(c[1]) < 84 && Math.hypot(c[0] - shipAt[0], c[1] - shipAt[1]) > 30 && bases.every((b) => Math.hypot(b.x - c[0], b.z - c[1]) > 55)) q = c;
+    const isVoid = (px, pz) => sc.void ? sc.void(px, pz) : terrainH(px, pz) < -30;
+    const cands = [];
+    for (let cx = -100; cx <= 100; cx += 4) for (let cz = -96; cz <= 100; cz += 4) {
+      let ok = true;
+      for (let u = -HX; u <= HX && ok; u += 6.25) for (let v = Z0; v <= Z1 && ok; v += 7.5) if (!isVoid(cx + u, cz + v)) ok = false;
+      if (!ok) continue;
+      let dIsl = 99; for (let a = 0; a < 16 && dIsl > 98; a++) for (let d = 6; d <= 40; d += 4) { const px = cx + Math.cos(a * TAU / 16) * d, pz = cz + Math.sin(a * TAU / 16) * d; if (!isVoid(px, pz)) { dIsl = Math.min(dIsl, d); break; } }
+      if (dIsl > 40) continue;
+      cands.push([cx, cz, dIsl]);
     }
+    cands.sort((a, b) => a[2] - b[2]);
+    for (const c of cands) if (Math.hypot(c[0] - shipAt[0], c[1] - shipAt[1]) > 30 && bases.every((b) => Math.hypot(b.x - c[0], b.z - c[1]) > 70)) { q = c; break; }
     if (!q) continue;
     const [x, z] = q, R = 8;
-    let top = -1e9;
-    for (const sl of K.solids) if (sl.y1 - sl.y0 < 60 && sl.x0 < x + HX && sl.x1 > x - HX && sl.z0 < z + Z1 && sl.z1 > z + Z0) top = Math.max(top, sl.y1);
-    for (let u = -HX; u <= HX; u += 4) for (let v = Z0; v <= Z1; v += 4) top = Math.max(top, terrainH(x + u, z + v));
-    const py = top + 8, g0 = terrainH(x, z);
-    box(x, py - 0.45, z + (Z0 + Z1) / 2, HX * 2, 0.9, Z1 - Z0, metal);                       // losa
+    let top = 0;
+    for (let a = 0; a < 24; a++) for (let d = 10; d <= 36; d += 4) { const px = x + Math.cos(a * TAU / 24) * d, pz = z + Math.sin(a * TAU / 24) * d; if (!isVoid(px, pz)) top = Math.max(top, terrainH(px, pz)); }
+    const py = Math.max(24, top + 6);
+    box(x, py - 0.45, z + (Z0 + Z1) / 2, HX * 2, 0.9, Z1 - Z0, metal);                       // losa flotante (sin pilones: levita)
     box(x, py - 0.95, z + (Z0 + Z1) / 2, HX * 2 - 1.5, 0.3, Z1 - Z0 - 1.5, neonV);            // luz bajo la losa
-    box(x, (g0 - 1 + py - 0.9) / 2, z, 1.8, py - 0.9 - g0 + 1, 1.8, metal);                  // pilón central
+    for (const [ux, uz] of [[-8, -14], [8, -14], [-8, 5], [8, 5]]) add(new THREE.TorusGeometry(1.6, 0.12, 6, 20), neonC, x + ux, py - 1.2, z + uz).rotation.x = Math.PI / 2;   // propulsores antigravedad
     K.solid(x - HX, x + HX, py - 0.9, py, z + Z0, z + Z1, 'mundo');
-    K.solid(x - 0.9, x + 0.9, g0 - 1, py - 0.9, z - 0.9, z + 0.9, 'mundo');
     add(new THREE.CylinderGeometry(R, R, 0.12, 40), padM, x, py + 0.06, z);
     add(new THREE.TorusGeometry(R - 0.3, 0.12, 6, 48), neonC, x, py + 0.14, z).rotation.x = Math.PI / 2;
     add(new THREE.TorusGeometry(R * 0.45, 0.1, 6, 36), neonV, x, py + 0.14, z).rotation.x = Math.PI / 2;

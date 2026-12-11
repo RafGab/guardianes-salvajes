@@ -3,7 +3,7 @@ import { loadGLB, onEvict } from '../glb.js';
 import { modelUrl } from '../scale.js';
 import { registerWorldLoader } from '../props.js';
 import * as valley from './valley.js';
-import { createApocaliaFX } from './apocalia_fx.js';
+import { createApocaliaFX, AVION } from './apocalia_fx.js';
 
 /* ======================================================================
    APOCALIA — LA CIUDAD FLOTANTE EN RUINAS SOBRE EL ABISMO DE ENERGÍA
@@ -88,6 +88,7 @@ export function build(K, ctx) {
   for (const s of D.solids) {
     const cx = (s[0] + s[1]) / 2, cz = (s[4] + s[5]) / 2;
     if (s[6] !== 'tree' && nearSafe(cx, cz, S.r + 3)) continue;
+    if (s[6] !== 'tree' && cx > AVION.x0 && cx < AVION.x1 && cz > AVION.z0 && cz < AVION.z1 && s[3] > AVION.y0) continue;   // el avión retirado ya no deja paredes invisibles
     K.solid(s[0], s[1], s[2], s[3], s[4], s[5], s[6]);
   }
   // CORRECCIÓN DE ACCESIBILIDAD (apocalia_fix.json, generado recorriendo el mapa con las colisiones reales del personaje):

@@ -90,6 +90,26 @@ export function abyssMaterial(uT, cx = 0, cz = 0) {
   });
 }
 
+// zona del avión junto al portal (x, z en metros; y mínima = por encima del suelo de la plataforma, que está a ≈4 m)
+export const AVION = { x0: -82, x1: -56, z0: -20, z1: 10.5, y0: 4.35 };
+export const AVION_N = { x0: -78, x1: -58, z0: -32, z1: -19.9, y0: 5.5 };
+// rocas pegadas a la malla que rodean el portal de rescate (estorbaban el paso): solo se quitan las que están sobre el suelo
+export const ROCAS_PORTAL = { x0: -84, x1: -62, z0: 10.6, z1: 33, y0: 4.7 };
+function cullZone(mesh, Z) {
+  const g = mesh.geometry, pos = g.attributes.position, idx = g.index;
+  if (!idx) return;
+  const m = mesh.matrixWorld, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const src = idx.array, keep = [];
+  for (let i = 0; i < src.length; i += 3) {
+    a.fromBufferAttribute(pos, src[i]).applyMatrix4(m); b.fromBufferAttribute(pos, src[i + 1]).applyMatrix4(m); c.fromBufferAttribute(pos, src[i + 2]).applyMatrix4(m);
+    const x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3, z = (a.z + b.z + c.z) / 3;
+    if (x > Z.x0 && x < Z.x1 && z > Z.z0 && z < Z.z1 && y > Z.y0) continue;
+    keep.push(src[i], src[i + 1], src[i + 2]);
+  }
+  if (keep.length === src.length) return;
+  g.setIndex(new THREE.BufferAttribute(src instanceof Uint32Array ? Uint32Array.from(keep) : Uint16Array.from(keep), 1));
+}
+
 export function createApocaliaFX(scene, K, D, { safe, onIsland }) {
   const R = makeRng(4417), rr = (a, b) => a + R.next() * (b - a);
   const root = new THREE.Group(); root.name = 'apocalia'; scene.add(root);
@@ -109,6 +129,12 @@ export function createApocaliaFX(scene, K, D, { safe, onIsland }) {
   });
   root.add(world);
   world.updateMatrixWorld(true);
+  // el AVIÓN grande que quedaba pegado a la malla de la ciudad junto al portal de rescate (estorbaba el paso y la vista): se
+  // le quitan los triángulos que quedan sobre el suelo de esa zona; el suelo y todo lo demás de la malla se quedan como estaban
+  world.traverse((o) => { if (o.isMesh && o.name === 'ciudad') { cullZone(o, AVION); cullZone(o, ROCAS_PORTAL); } });
+  // el suelo bajo el avión no estaba modelado (se veía el reverso de la malla): se cubre con una losa de cubierta del mismo tono
+  { const deck = new THREE.Mesh(new THREE.BoxGeometry(AVION.x1 - AVION.x0, 0.3, AVION.z1 - AVION.z0), new THREE.MeshStandardMaterial({ color: 0x4a4672, roughness: 0.9, metalness: 0.1 }));
+    deck.position.set((AVION.x0 + AVION.x1) / 2, 3.9, (AVION.z0 + AVION.z1) / 2); deck.receiveShadow = true; root.add(deck); }
 
   // el anillo gira sobre su centro, muy despacio (no toca el suelo: no bloquea a nadie)
   const ringPivot = new THREE.Group();
