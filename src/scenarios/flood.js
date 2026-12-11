@@ -58,7 +58,7 @@ function tsunamiTerrain(x, z) {
   // laguna (−3 m) y canal hasta el mar (−2,8 m)
   const dl = Math.hypot(x - LAG.x, z - LAG.z);
   h = lerp(h, Math.min(h, 1.3 + 0.2 * n2(x, z, 0.1)), smoothstep(LAG.r + 16, LAG.r + 3, dl));   // playa de arena alrededor de la laguna
-  h = lerp(h, -3 + 0.3 * n2(x, z, 0.1), smoothstep(LAG.r + 2, LAG.r - 7, dl));
+  h = lerp(h, -7.2 + 0.4 * n2(x, z, 0.1), smoothstep(LAG.r + 2, LAG.r - 7, dl));   // laguna honda (antes −3 m): se puede bucear hasta el huevo del fondo
   if (x > LAG.x) h = lerp(h, Math.min(h, -2.8), smoothstep(6, 3.2, Math.abs(z - chanZ(x))) * smoothstep(LAG.x, LAG.x + 8, x));
   // islote del faro (roca) y bancos de arena
   h = lerp(h, 2.2 + 0.4 * n2(x, z, 0.2), smoothstep(FARO.r + 5, FARO.r - 5, Math.hypot(x - FARO.x, z - FARO.z)));
@@ -372,6 +372,10 @@ export function build(K, { scene }) {
     water: { mode: 'rise', base: 0.1, max: 5.0, surgeAt: 120, surge: 1.25, colors: { shallow: 0x3fb0a6, deep: 0x0f3f5e, mud: 0x6f6a4a }, amp: 1 },
     extra: {
       seed, hazard: 'flood', windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },
+      // BUCEO: en la laguna, nadando y con ⇧ / V / » pulsado, el héroe se sumerge hasta el fondo (player.js); el huevo
+      // secreto del mundo reposa en el fondo, entre los peces y las tortugas
+      diveZone: { x: LAG.x, z: LAG.z, r: LAG.r + 1 },
+      medals: [{ x: LAG.x + 2.5, y: terrainH(LAG.x + 2.5, LAG.z - 1.5) + 1.5, z: LAG.z - 1.5, kind: 'medal', secret: 'laguna', solid: true }],
       // la lancha amarrada junto al extremo del muelle, mirando al mar abierto
       vehicles: [{ type: 'boat', x: FARO.x - 11.5, z: FARO.z, ry: 0 }],   // amarrada de costado al islote del faro: detrás queda mar abierto para la cámara
       tick(dt, t, cam, pl, W) { for (const f of ticks) f(dt, t, W); },

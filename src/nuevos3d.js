@@ -4,7 +4,7 @@ import { portalFront } from './kit.js';
 import { makeRng } from './utils.js';
 import { fantasyHouseBatches, designInfo } from './scenarios/casas_fantasia.js';
 import { fantasyTreeBatch } from './scenarios/arboles_fantasia.js';
-import { modelBatch, pieceInfo, placeModel, halfSize } from './scenarios/modelos3d.js';
+import { modelBatch, pieceInfo, placeModel, halfSize, centerOf } from './scenarios/modelos3d.js';
 
 /* ======================================================================
    MODELOS 3D NUEVOS (carpeta MUNDOS) COLOCADOS EN CADA MUNDO
@@ -148,7 +148,7 @@ const PLANS = {
   // APOCALIA: la nave espacial aterrizada en una plataforma llana, bien a la vista desde el camino al refugio
   extreme: {
     need: ['nave_space'],
-    run({ sc, spot, placed, S, T }) {
+    run({ sc, spot, placed, S, T, K, scene }) {
       // la nave (NAVE_SPACE.glb) ya no es decorado: es un vehículo pilotable (vehicles.js, tipo 'ship') aparcado en una
       // explanada llana junto al camino al refugio; el sistema de vehículos la carga, la dibuja y la hace volar
       const mid = { x: (S.x + T.x) / 2, z: (S.z + T.z) / 2, r: 36 };
@@ -157,6 +157,7 @@ const PLANS = {
       if (!p) return;
       placed.push({ x: p[0], z: p[1], r: rad });
       sc.vehicles = [...(sc.vehicles || []), { type: 'ship', x: p[0], z: p[1], ry: Math.atan2(S.x - p[0], S.z - p[1]) + Math.PI / 2 }];
+      apocaliaPad(K, sc, scene, spot, placed, p);
     },
   },
   // HURRICANE: pista de despegue de la avioneta (franja asfaltada con marcas, sin árboles ni sólidos en su corredor)
@@ -167,7 +168,7 @@ const PLANS = {
   // EARTHQUAKE: la ciudad de fantasía (NORIA, CATEDRAL, CASA GÓTICA, EDIFICIO 2, BUS, HIDRANTES, árboles de parque)
   quake: {
     need: ['noria', 'catedral', 'casa_gotica', 'edificio2', 'bus', 'hidrante', 'arbol_blanco', 'arbol_blue', 'cerezo'],
-    run({ put, K, rr, R, scene }) {
+    run({ put, K, rr, R, scene, fits, sc }) {
       put('noria', 24, { rMin: 40, solidK: 0.35, topK: 0.5, sink: 0.1, slope: 0.4 });          // parque de atracciones
       put('catedral', 26, { skip: true, rMin: 28, solidK: 0.75, topK: 0.85, sink: 0.2, slope: 0.45 });     // gran plaza de la ciudad
       for (let i = 0; i < 6; i++) put('casa_gotica', rr(10, 13), { rMin: 20, solidK: 0.85, topK: 0.92, sink: 0.2, slope: 0.35 });
@@ -177,6 +178,16 @@ const PLANS = {
       for (let i = 0; i < 16; i++) put(i % 2 ? 'arbol_blue' : 'arbol_blanco', rr(8, 12), { rMin: 14, solidK: 0.12, topK: 0.6, sink: 0.2, minC: 2, slope: 0.4, tag: 'tree' });
       // CEREZO: pocos y de alturas muy distintas (pequeños, medianos y grandes), en claros libres; nunca junto a lo demás
       for (const [h, rMin] of [[3.2, 18], [4.4, 30], [7.8, 24], [3.8, 44], [6.2, 36], [2.8, 52], [5.2, 60], [8.4, 40]]) put('cerezo', h * rr(0.9, 1.1), { rMin, solidK: 0.12, topK: 0.55, sink: 0.12, minC: 3, slope: 0.4, tag: 'tree' });
+      // HUEVO SECRETO DE TERREMOTO: en el rincón noroeste de la meseta, escondido detrás de la Noria y de los edificios caídos
+      // (el punto más alejado del camino que tenga sitio libre). Se llega subiendo por los riscos de la meseta.
+      let best = null;
+      for (let x = -102; x <= -60; x += 2) for (let z = -102; z <= -50; z += 2) {
+        if (best && x + z >= best.x + best.z) continue;
+        if (terrainH(x, z) < 10) continue;
+        if (!fits(x, z, 3.4, 4, 1.2)) continue;
+        best = { x, z };
+      }
+      if (best) sc.medals = [{ x: best.x, y: terrainH(best.x, best.z) + 1.5, z: best.z, kind: 'medal', secret: 'mirador', solid: true }];
     },
   },
   // VOLCANO FURY (Lava): siete casas más (CASA_MUNDO_LAVA / CASAS_MUNDO_LAVA) en solares libres; las del pueblo las coloca
@@ -192,7 +203,7 @@ const PLANS = {
   // repartidos por el mapa. Las casas del pueblo (CASA_ROCA_AZUL, CASA_ROCA, CASA_CALAVERA, CASA_MEDIEVAL) las coloca rockslide.js
   rockslide: {
     need: ['trono_roca', 'rock_pile'],
-    run({ K, sc, placed }) {
+    run({ K, sc, placed, fits }) {
       // (las dos torres de roca ya no van en lo alto: las coloca rockslide.js en el fondo del valle)
       // EL TRONO, a un lado del camino y mirando hacia él, en un sitio FIJO (igual en PC y en móvil), con la medalla
       // secreta del mundo encima: se sube trepando por delante. El dibujo (teñido) lo pone campfire_rt.js
@@ -205,7 +216,19 @@ const PLANS = {
       placed.push({ x, z, r: 6 });
       // ningún punto de rescate pegado al trono
       for (const list of new Set([sc.cands, K.cands])) if (list) for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].x - seatX, list[i].z - seatZ) < 4) list.splice(i, 1);
-      sc.medals = [{ x: seatX, y: seatY + 1.0, z: seatZ, kind: 'medal', secret: 'trono', throne: { x, y, z, h, yaw } }];
+      // el trono del valle se queda como pieza de decorado (decor); el huevo secreto va en la cima de la montaña este
+      sc.medals = [{ x: seatX, y: seatY + 1.0, z: seatZ, kind: 'medal', decor: true, secret: 'trono', throne: { x, y, z, h, yaw } }];
+      let best = null;
+      for (let px = 54; px <= 84; px += 1.5) for (let pz = -72; pz <= 72; pz += 1.5) {
+        const g = terrainH(px, pz);
+        if (best && g <= best.g) continue;
+        let lo = g;
+        for (let k = 0; k < 8; k++) lo = Math.min(lo, terrainH(px + Math.cos(k * 0.785) * 3.4, pz + Math.sin(k * 0.785) * 3.4));
+        if (g - lo > 1.1) continue;
+        if (!fits(px, pz, 3.4, 3, 1)) continue;
+        best = { x: px, z: pz, g };
+      }
+      if (best) { sc.medals.push({ x: best.x, y: best.g + 1.5, z: best.z, kind: 'medal', secret: 'cima', solid: true }); sc.eggPeak = best; }
       sc.rockClear = [{ x: x + 1.5, z, r: 8 }];  // las rocas que ruedan se rompen antes de quedarse junto al trono
       // (los montículos ROCK_PILE se colocan ahora al pie de los canales: rockslide.js)
     },
@@ -223,11 +246,98 @@ const PLANS = {
   // DUST STORM: la ESFINGE emblemática del desierto
   sandstorm: {
     need: ['esfinge'],
-    run({ put, T }) {
-      put('esfinge', 8, { rMin: 38, solidK: 0.82, topK: 0.9, sink: 0.2, slope: 0.4, facing: { x: T.x, z: T.z, add: 0 } });
+    run({ put, T, K, sc, scene }) {
+      const n0 = K.solids.length;
+      const res = put('esfinge', 8, { rMin: 38, solidK: 0.82, topK: 0.9, sink: 0.2, slope: 0.4, facing: { x: T.x, z: T.z, add: 0 } });
+      if (res) K.solids.splice(n0); // la caja única de antes se sustituye por la silueta segmentada (ver sphinxSegments)
+      if (res) sphinxSegments(K, sc, res, Math.atan2(T.x - res.x, T.z - res.z), scene);
     },
   },
 };
+
+/* ---- BASE ELEVADA DE APOCALIA ----
+   Plataforma futurista de 16 × 16 m sobre cuatro pilares, a 13 m del suelo, con borde de neón violeta. Es un sólido: la nave
+   espacial aterriza encima (su suelo cuenta los sólidos bajo ella) y el héroe baja a recoger el huevo secreto, que reposa en el
+   centro. Se ve desde el aire por su luz de neón. */
+function apocaliaPad(K, sc, scene, spot, placed, shipAt) {
+  let q = null;
+  for (let i = 0; i < 40 && !q; i++) { const c = spot(0, 100, 2.6, 3, 400, 1.2); if (c && Math.hypot(c[0] - shipAt[0], c[1] - shipAt[1]) > 24) q = c; }
+  if (!q) return;
+  const [x, z] = q, HW = 8, T = 0.9;
+  // altura: 13 m sobre el suelo, y siempre por encima de lo que haya debajo de la losa (edificios, cúpulas)
+  let top = terrainH(x, z) + 13;
+  for (const sl of K.solids) if (sl.x0 < x + HW && sl.x1 > x - HW && sl.z0 < z + HW && sl.z1 > z - HW && sl.y1 + 3 > top - T) top = sl.y1 + 3 + T;
+  placed.push({ x, z, r: 3 });
+  const grp = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: 0x24203a, metalness: 0.75, roughness: 0.35 });
+  const neonM = new THREE.MeshBasicMaterial({ color: 0xb06aff, toneMapped: false });
+  const box = (cx, cy, cz, sx, sy, sz, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat); m.position.set(cx, cy, cz); m.castShadow = m.receiveShadow = mat === metal; grp.add(m); return m; };
+  box(x, top - T / 2, z, HW * 2, T, HW * 2, metal);                                   // losa flotante
+  for (const [sx, sz, w, d] of [[0, -HW, HW * 2, 0.3], [0, HW, HW * 2, 0.3], [-HW, 0, 0.3, HW * 2], [HW, 0, 0.3, HW * 2]]) box(x + sx, top + 0.1, z + sz, w, 0.2, d, neonM);   // borde de neón
+  box(x, top - T - 0.2, z, HW * 2 - 1.5, 0.4, HW * 2 - 1.5, neonM);                   // luz bajo la losa (se ve desde abajo)
+  const g0 = terrainH(x, z);
+  box(x, (g0 - 1 + top - T) / 2, z, 1.6, top - T - g0 + 1, 1.6, metal);               // pilón central desde el suelo
+  box(x, (g0 + top - T) / 2, z, 0.5, top - T - g0, 1.8, neonM);                       // veta de neón del pilón
+  K.solid(x - HW, x + HW, top - T, top, z - HW, z + HW, 'mundo');
+  K.solid(x - 0.8, x + 0.8, g0 - 1, top - T, z - 0.8, z + 0.8, 'mundo');
+  const L = new THREE.PointLight(0xb06aff, 5, 30, 1.5); L.position.set(x, top + 3, z); grp.add(L);
+  scene.add(grp);
+  sc.medals = [{ x, y: top + 1.5, z, kind: 'medal', secret: 'base', solid: true }];
+  sc.eggPad = { x, z, top, hw: HW };
+}
+
+/* ---- LA ESFINGE ESCALABLE (Dust Storm) ----
+   La esfinge ya no es una caja sólida: se segmenta en celdas de 1 m (la altura real de su silueta, medida sobre la malla del
+   modelo), así el héroe sube por donde el modelo sube y no atraviesa nada. Una escalinata de piedra arenisca sube por detrás
+   (sobre el lomo, a la altura de los hombros) y encima hay una plataforma con el huevo secreto del mundo. */
+function sphinxSegments(K, sc, res, ry, scene) {
+  const info = pieceInfo('esfinge', '*');
+  if (!info) { sc.sphinx = null; return; }
+  const h = res.h, c = Math.cos(ry), s = Math.sin(ry), co = centerOf(info, h, ry), ox = res.x - co.ox, oz = res.z - co.oz;
+  const CELL = 1.0, cells = new Map(), v = new THREE.Vector3();
+  info.proto.updateMatrixWorld(true);
+  info.proto.traverse((o) => {
+    if (!o.isMesh) return;
+    const P = o.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      const wx = ox + h * (v.x * c + v.z * s), wz = oz + h * (-v.x * s + v.z * c), wy = res.y + h * v.y;
+      const k = Math.floor(wx / CELL) + ',' + Math.floor(wz / CELL);
+      const e = cells.get(k);
+      if (!e) cells.set(k, { ix: Math.floor(wx / CELL), iz: Math.floor(wz / CELL), top: wy });
+      else if (wy > e.top) e.top = wy;
+    }
+  });
+  sc.sphinx = { x: res.x, z: res.z, y: res.y, h, ry, cells: [...cells.values()].map((e) => [e.ix, e.iz, +e.top.toFixed(2)]) };
+  for (const e of cells.values()) if (e.top > res.y + 0.35) K.solid(e.ix * CELL, (e.ix + 1) * CELL, res.y - 1, e.top - 0.04, e.iz * CELL, (e.iz + 1) * CELL, 'mundo');
+  // ESCALINATA por detrás: sube 3,6 m en 10 m (escalones de 0,4 m) hasta el lomo, a lo ancho de 3 m
+  const fx = Math.sin(ry), fz = Math.cos(ry), at = (u, w) => [res.x + fx * u + fz * w, res.z + fz * u - fx * w];
+  const BACK_TOP = 3.8, U0 = -16, U1 = -6.2, Q = 0.4, step = [];
+  const seen = new Set();
+  for (let u = U0; u <= U1; u += 0.5) for (let w = -1.6; w <= 1.6; w += 0.5) {
+    const [x, z] = at(u, w), ix = Math.floor(x), iz = Math.floor(z), k = ix + ',' + iz;
+    if (seen.has(k) || cells.has(k)) continue;
+    seen.add(k);
+    const cu = (ix + 0.5 - res.x) * fx + (iz + 0.5 - res.z) * fz;                    // u del centro de la celda
+    const top = res.y + Math.min(BACK_TOP, Math.max(0, Math.round(((cu - U0) / (U1 - U0)) * BACK_TOP / Q) * Q));
+    const g = terrainH(ix + 0.5, iz + 0.5);
+    if (top > g + 0.1) step.push([ix, iz, g, top]);
+  }
+  if (step.length) {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xd3ae75, roughness: 0.95, flatShading: true }), step.length);
+    const m4 = new THREE.Matrix4();
+    step.forEach(([ix, iz, g, top], i) => {
+      m4.makeScale(1, top - g + 0.6, 1).setPosition(ix + 0.5, (g - 0.6 + top) / 2, iz + 0.5);
+      mesh.setMatrixAt(i, m4);
+      K.solid(ix, ix + 1, g - 1, top, iz, iz + 1, 'mundo');
+    });
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+  // EL HUEVO SECRETO: sobre el lomo, justo detrás de la cabeza, a la vista desde la escalinata
+  const [ex, ez] = at(-3.6, 0);
+  sc.medals = [{ x: ex, y: res.y + 3.8 + 1.5, z: ez, kind: 'medal', secret: 'esfinge', solid: true }];
+}
 
 /* ---- pista de la avioneta: franja de asfalto que sigue el relieve, con líneas de eje y de umbral (sin colisión) ---- */
 function buildRunway(scene, K, solids, x0, z0, x1, z1, w = 11) {

@@ -85,6 +85,8 @@ const LAZY = { portal_egipcio: 'props/mundos/portal_egipcio.glb', fantasy_staff:
   pino_nieve1: 'props/mundos/pino_nieve1.glb', pino_nieve2: 'props/mundos/pino_nieve2.glb', ladera1: 'props/mundos/ladera1.glb', ladera2: 'props/mundos/ladera2.glb',
   helecho: 'props/mundos/helecho.glb', palmeras_fantasia: 'props/mundos/palmeras_fantasia.glb', volcan_fantasia: 'props/mundos/volcan_fantasia.glb',
   palmera_azul: 'props/mundos/palmera_azul.glb', palmera_azul2: 'props/mundos/palmera_azul2.glb', mechon_hierba: 'props/mundos/mechon_hierba.glb', arbol_seco_fantasia: 'props/mundos/arbol_seco_fantasia.glb' };
+// HUEVOS COLECCIONABLES (carpeta EGGS, aligerados): cada mundo descarga solo el suyo
+for (const [lv, f] of Object.entries({ campfire: 'campfire', flood: 'agua', rockslide: 'roca', sandstorm: 'desierto', quake: 'quake', extreme: 'eter', fire: 'lava', ice: 'nieve', hurricane: 'trueno' })) LAZY['huevo_' + lv] = 'props/mundos/huevo_' + f + '.glb';
 const WORLD_PROPS = { ice: ['arbusto_nieve', 'pino_nieve1', 'pino_nieve2', 'jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo', 'castillo_nieve', 'faroles_nieve'], fire: ['arbol_de_fuego', 'llama_fuego', 'arbol_seco_fantasia', 'volcan_fantasia', 'jefe_lava', 'arbol_otono', 'mundo_lava', 'hidrante', 'casa_pantano', 'casas_mundo_lava', 'casa_mundo_lava', 'letrero_leer_cartel', 'arbol_seco_roble'],
   flood: ['planta_tropical', 'fantasy_staff', 'casa_agua', 'mundo_agua', 'coral_agua', 'coral_blue', 'faro', 'rocas_agua', 'tiki', 'lancha', 'pez_bailarina', 'pez_angel', 'tortuga'],
   hurricane: ['palmera_azul', 'palmera_azul2', 'palmeras_fantasia', 'puente_madera', 'casas_palmeras', 'casa_tierra', 'rock', 'arbol_caido', 'casa_pantano', 'avioneta'], sandstorm: ['planta_rodante', 'portal_egipcio', 'mechon_hierba', 'arbol_seco_roble', 'mundo_arena', 'casa_desierto', 'escorpion', 'coche_dakar_cuerpo', 'rueda', 'oasis', 'roca_desierto', 'castillo_fantasia', 'esfinge', 'cactus'], campfire: ['troncos_caidos', 'escaleras', 'mundo_campfire', 'puente_campfire', 'casas_campfire', 'arbol', 'arbol_encantado', 'hongos', 'arbol_caido', 'arbol_magico'],
@@ -92,6 +94,7 @@ const WORLD_PROPS = { ice: ['arbusto_nieve', 'pino_nieve1', 'pino_nieve2', 'jeti
 // el portal de rescate (PORTAL_FANTASIA) se usa en todos los mundos
 // FRUTAS (FRUITS.glb separado en una fruta por archivo): cada mundo descarga solo la suya (ver fruits.js)
 // los obstáculos de rescate (ramas, troncos, tablones) usan ARBOL_CAIDO y ARBOLES_CAIDOS en todos los mundos
+for (const [lv, list] of Object.entries(WORLD_PROPS)) { list.push('huevo_' + lv); NOT_FROSTABLE.add('huevo_' + lv); }
 for (const list of Object.values(WORLD_PROPS)) for (const n of ['arbol_caido', 'troncos_caidos', 'rock_pile', 'rock']) if (!list.includes(n)) list.push(n);
 for (const [lv, f] of Object.entries(FRUIT_BY_LEVEL)) {
   if (f === 'pina' || !WORLD_PROPS[lv]) continue;

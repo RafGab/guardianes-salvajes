@@ -93,6 +93,40 @@ function tintedStone(src, color, [gain, base] = [2.2, 0.06]) {
   return mat;
 }
 
+/* HUEVOS COLECCIONABLES (sustituyen a las medallas): un huevo por mundo, flotando sobre el anillo de fantasía.
+   Acabado común para que la colección sea coherente: el huevo emite luz propia (su propia textura como emisivo) y un
+   neón del color de su mundo lo rodea. El huevo de Terremoto (rojo) y el de Hurricane (morado) se afinan además hacia
+   la paleta de su mundo (tierra cálida y azul eléctrico) conservando su dibujo. */
+const EGG = {
+  campfire: { neon: 0x46ff7a, emi: 0.5 },
+  flood: { neon: 0x2ad8ff, emi: 0.5 },
+  rockslide: { neon: 0xd5dde8, emi: 0.55 },
+  sandstorm: { neon: 0xffb21e, emi: 0.5 },
+  quake: { neon: 0xff8a2a, emi: 0.42, tint: 0xd9782a, amt: 0.32 },
+  extreme: { neon: 0xb06aff, emi: 0.5 },
+  fire: { neon: 0xff4a1a, emi: 0.5 },
+  ice: { neon: 0x9fe6ff, emi: 0.5 },
+  hurricane: { neon: 0x5f86ff, emi: 0.45, tint: 0x4f7dff, amt: 0.3 },
+};
+const EGG_H = 1.15; // altura del huevo (m)
+function eggMaterial(src, cfg) {
+  const mat = src.clone();
+  mat.emissive = new THREE.Color(0xffffff);
+  mat.emissiveMap = mat.map || null;      // luz propia con el dibujo del propio huevo
+  mat.emissiveIntensity = cfg.emi;
+  mat.roughness = Math.min(mat.roughness ?? 1, 0.55);
+  if (cfg.tint) { // afinado de color hacia el mundo (mezcla suave: conserva el relieve y el dibujo)
+    const uTint = { value: new THREE.Color(cfg.tint) }, uAmt = { value: cfg.amt };
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTint = uTint; sh.uniforms.uAmt = uAmt;
+      sh.fragmentShader = 'uniform vec3 uTint;\nuniform float uAmt;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(diffuseColor.rgb, uTint * (lum * 1.7 + 0.08), uAmt); }`);
+    };
+    mat.customProgramCacheKey = () => 'huevo_afinado_' + cfg.tint;
+  }
+  return mat;
+}
+
 export class CampFireRuntime {
   constructor(game, cfg, levelId) {
     this.g = game;
@@ -110,7 +144,7 @@ export class CampFireRuntime {
     this.got = 0;
     this.medals = 0;
     this.totalCones = cfg.collectibles.filter((c) => c.kind === 'cone').length;
-    this.totalMedals = cfg.collectibles.filter((c) => c.kind === 'medal').length;
+    this.totalMedals = cfg.collectibles.filter((c) => c.kind === 'medal' && !c.decor).length;
     this.t = 0;
     this.buildCollectibles();
     this.buildLogs();
@@ -131,6 +165,7 @@ export class CampFireRuntime {
     this.group.add(this.batch.group);
     let fi = 0;
     for (const c of this.cfg.collectibles) {
+      if (c.decor) { this.throne(c); continue; } // solo el trono (el huevo de este mundo está en otro sitio)
       if (c.kind === 'cone') {
         this.items.push({ ...c, fi: fi++, rotY: Math.random() * TAU, sc: 1, taken: false, ph: Math.random() * TAU, pop: 0 });
         continue;
@@ -139,17 +174,27 @@ export class CampFireRuntime {
       root.position.set(c.x, c.y, c.z);
       const body = new THREE.Group();
       root.add(body);
-      {
+      const eggCfg = c.kind === 'medal' ? EGG[this.levelId] : null;
+      const egg = eggCfg ? propModel('huevo_' + this.levelId) : null; // el huevo del mundo (si no cargó, queda la medalla de antes)
+      if (egg) {
+        egg.scale.setScalar(EGG_H);
+        egg.position.y = -EGG_H * 0.5; // el centro del huevo en el origen: gira sobre sí mismo
+        egg.traverse((o) => { if (o.isMesh) { o.material = eggMaterial(o.material, eggCfg); this.throneMats.push(o.material); o.castShadow = false; } });
+        body.add(egg);
+      } else {
         const d = new THREE.Mesh(G.disc, medalM); d.rotation.x = Math.PI / 2; body.add(d);
         body.add(new THREE.Mesh(G.ring, gold));
         for (const s of [1, -1]) { const st = new THREE.Mesh(G.star, gold); st.position.z = s * 0.05 - (s < 0 ? 0.06 : 0); body.add(st); }
         body.scale.setScalar(1.25);
       }
-      const halo = new THREE.Mesh(G.halo, haloM);
-      halo.scale.setScalar(c.kind === 'medal' ? 2 : 0.8);
+      // aureola de neón del huevo (del color de su mundo)
+      let hm = haloM;
+      if (egg) { hm = haloM.clone(); hm.color = new THREE.Color(eggCfg.neon); hm.opacity = 0.6; this.throneMats.push(hm); }
+      const halo = new THREE.Mesh(G.halo, hm);
+      halo.scale.setScalar(c.kind === 'medal' ? (egg ? 2.6 : 2) : 0.8);
       root.add(halo);
       this.group.add(root);
-      const item = { ...c, root, body, halo, taken: false, ph: Math.random() * TAU, pop: 0 };
+      const item = { ...c, root, body, halo, taken: false, ph: Math.random() * TAU, pop: 0, egg: eggCfg && egg ? eggCfg : null };
       this.items.push(item);
       if (c.kind === 'medal') {
         const seatTop = this.throne(c);
@@ -349,6 +394,11 @@ export class CampFireRuntime {
       it.body.rotation.y += dt * 1.6;
       it.root.position.y = it.y + Math.sin(t * 2.2 + it.ph) * 0.12;
       it.halo.quaternion.copy(g.camera.quaternion);
+      if (it.egg) { // neón que respira y chispas de energía suaves (solo si el jugador está cerca)
+        it.halo.material.opacity = 0.5 + 0.2 * Math.sin(t * 2.4 + it.ph);
+        const near = (p.x - it.x) ** 2 + (p.z - it.z) ** 2 < 55 * 55;
+        if (near && Math.random() < dt * 3) g.fx.sparkle(it.x + (Math.random() - 0.5) * 0.7, it.root.position.y + (Math.random() - 0.3) * 0.7, it.z + (Math.random() - 0.5) * 0.7, it.egg.neon, 1);
+      }
       if (!playing) continue;
       const dx = p.x - it.x, dz = p.z - it.z, dy = p.y + 0.9 - it.y;
       if (dx * dx + dz * dz < (it.kind === 'medal' ? 2.2 : 1.5) && Math.abs(dy) < 1.7) this.collect(it);
@@ -375,6 +425,11 @@ export class CampFireRuntime {
       const z = wf.z0 + Math.random() * (wf.z1 - wf.z0);
       g.fx.mist(wf.x + 0.6 + Math.random() * 2, g.world.waterY + 0.3, z, 0xeaf8ff, 2.2);
       if (Math.random() < 0.5) g.fx.spray(wf.x + 0.8, g.world.waterY + 0.2, z, 1.5 + Math.random() * 2, 2.5, (Math.random() - 0.5) * 2, 0.8);
+    }
+    // Agua: aviso de buceo la primera vez que se nada en la laguna
+    if (playing && !this.diveHint && g.world.sc.diveZone && g.player.swimming) {
+      const dz = g.world.sc.diveZone;
+      if (Math.hypot(p.x - dz.x, p.z - dz.z) < dz.r) { this.diveHint = true; ui.banner('find', '🤿 ¡Aquí se puede bucear!', 'Mantén ⇧ (o » en el móvil) para sumergirte · salta para subir'); }
     }
     // lugares secretos
     if (playing) {
@@ -410,12 +465,12 @@ export class CampFireRuntime {
     it.taken = true;
     it.pop = 0.35;
     const { x, y, z } = it;
-    for (let i = 0; i < 8; i++) g.fx.sparkle(x, y, z, it.kind === 'medal' ? 0x7ae0ff : this.fInfo.glow, 3);
+    for (let i = 0; i < 8; i++) g.fx.sparkle(x, y, z, it.kind === 'medal' ? (it.egg ? it.egg.neon : 0x7ae0ff) : this.fInfo.glow, 3);
     if (it.kind === 'medal') {
       this.medals++;
       g.addScore(250);
       g.fx.confetti(x, y + 0.5, z);
-      ui.banner('good', '🏅 ¡Medalla secreta!', `${this.medals}/${this.totalMedals} · +250 puntos`);
+      ui.banner('good', it.egg ? '🥚 ¡Huevo secreto!' : '🏅 ¡Medalla secreta!', `${this.medals}/${this.totalMedals} · +250 puntos`);
       audio.success();
     } else {
       this.got++;

@@ -480,7 +480,12 @@ export class Player {
       if (fly.t < 0.45) tv = Math.max(tv, fly.climb * 1.2); // despegue
       this.vy = damp(this.vy, tv, 4, dt);
     } else if (this.swimming && this.mantling <= 0 && this.vy < 4) {
-      const target = w.waterY - 1.05;
+      let target = w.waterY - 1.05;
+      // BUCEO (laguna de Agua): nadando dentro de la zona de buceo y con ⇧ / V / » pulsado, el héroe baja hasta el fondo;
+      // al soltar, o con salto, vuelve a la superficie. Fuera de esa zona nada cambia.
+      const dz = w.sc && w.sc.diveZone;
+      this.diving = !!(dz && !frozen && (inp.down || inp.sprint) && Math.hypot(pos.x - dz.x, pos.z - dz.z) < dz.r);
+      if (this.diving) target = Math.min(target, Math.max(surfaceY + 0.95, w.waterY - 16));
       this.vy = damp(this.vy, (target - pos.y) * 6, 9, dt);
     } else if (this.gliding) {
       this.vy = Math.max(this.vy - G * dt * 0.35, -2.4);
