@@ -115,7 +115,21 @@ function clamp01(v, N) {
 /* ------------------------------------------------------------------ */
 const PEOPLE = ['hombre', 'mujer', 'nino', 'anciano', 'abuela', 'bombero', 'nina_rizos', 'nino_rojo', 'nina_cyber'];
 const ANIMALS = ['perro', 'gato', 'ciervo'];
-const NEW_ANIMALS = ['collie', 'zorro', 'lince']; // Perro (border collie), Fox y Lince pequeño: siempre entre los animales de cada misión
+const NEW_ANIMALS = ['collie', 'zorro', 'lince']; // Perro (border collie), Fox y Lince pequeño
+// Animales de cada mundo (todos con modelo 3D): se reparten según el entorno y se mezclan en cada misión.
+// Entre todos los mundos aparecen el collie, el zorro, el lince, el cervatillo, el golden, los 3 gatos, el caballo, la oveja y la vaca.
+const WORLD_ANIMALS = {
+  campfire: ['caballo', 'oveja', 'vaca', 'collie', 'gato_rojo', 'perro'],
+  sandstorm: ['caballo', 'gato_blanco', 'zorro', 'perro', 'ciervo', 'lince'],
+  quake: ['perro', 'gato', 'vaca', 'oveja', 'collie', 'lince'],
+  rockslide: ['oveja', 'zorro', 'ciervo', 'caballo', 'lince', 'gato_rojo'],
+  hurricane: ['vaca', 'caballo', 'perro', 'gato_rojo', 'oveja', 'collie'],
+  flood: ['perro', 'vaca', 'oveja', 'gato', 'collie', 'caballo'],
+  fire: ['ciervo', 'caballo', 'zorro', 'lince', 'perro', 'gato_blanco'],
+  ice: ['zorro', 'gato_blanco', 'lince', 'collie', 'oveja', 'ciervo'],
+  extreme: ['gato', 'perro', 'lince', 'zorro', 'caballo', 'collie'],
+};
+const ANY_ANIMALS = ['perro', 'gato', 'ciervo', 'collie', 'zorro', 'lince', 'caballo', 'oveja', 'vaca', 'gato_rojo', 'gato_blanco'];
 
 function shuffle(arr, rng) {
   for (let i = arr.length - 1; i > 0; i--) {
@@ -179,8 +193,8 @@ export function generateRescues(world, params) {
 
   // lista de tipos de rescatado
   const nAnimals = Math.round(count * animalRatio);
-  const animalKinds = Array(nAnimals).fill(0).map((_, i) => ANIMALS[(i + Math.floor(rng.next() * 3)) % 3]);
-  shuffle(NEW_ANIMALS.slice(), rng).forEach((k, i) => { if (i < nAnimals) animalKinds[i] = k; });
+  const animalPool = shuffle((WORLD_ANIMALS[world.sc && world.sc.id] || ANY_ANIMALS).slice(), rng);
+  const animalKinds = Array(nAnimals).fill(0).map((_, i) => animalPool[i % animalPool.length]);
   const kinds = shuffle([...Array(count - nAnimals).fill(0).map((_, i) => PEOPLE[(i + Math.floor(rng.next() * PEOPLE.length)) % PEOPLE.length]), ...animalKinds], rng);
 
   const chosen = [];
@@ -255,7 +269,7 @@ export function generateRescues(world, params) {
     if (trapped.has(c)) twists.push([c, 'axe']);
     else if (ground && tools.has('wind') && world.sc.windCover && rng.next() < 0.3 * difficulty) twists.push([c, 'wind']);
     else if (ground && tools.has('flashlight') && rng.next() < 0.3 * difficulty) twists.push([c, 'flashlight']);
-    else if (tools.has('canteen') && world.sc.thirst && (c.kind === 'perro' || c.kind === 'gato' || c.kind === 'ciervo' || NEW_ANIMALS.includes(c.kind)) && rng.next() < 0.6) twists.push([c, 'canteen']);
+    else if (tools.has('canteen') && world.sc.thirst && (ANY_ANIMALS.includes(c.kind)) && rng.next() < 0.6) twists.push([c, 'canteen']);
   }
   const slots = chosen.map((c) => ({
     kind: c.kind, zone: c.zone, type: c.type,

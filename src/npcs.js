@@ -37,6 +37,12 @@ export const VICTIM_KINDS = {
   nina_rizos: { label: 'Niña', animal: false, scale: 1, icon: '👧' },
   nino_rojo: { label: 'Niño', animal: false, scale: 1, icon: '👦' },
   nina_cyber: { label: 'Niña', animal: false, scale: 1, icon: '🎧' },
+  // animales con modelo 3D de la carpeta CHARACTER (gatos, caballo, oveja y vaca)
+  gato_rojo: { label: 'Gato', animal: true, scale: 1, icon: '🐈' },
+  gato_blanco: { label: 'Gato', animal: true, scale: 1, icon: '🐈' },
+  caballo: { label: 'Caballo', animal: true, scale: 1, icon: '🐴' },
+  oveja: { label: 'Oveja', animal: true, scale: 1, icon: '🐑' },
+  vaca: { label: 'Vaca', animal: true, scale: 1, icon: '🐄' },
 };
 
 const SKINS = [0xf1c9a5, 0xd9a27a, 0xb87a55, 0x8a5a3c, 0xf6d5b8];
@@ -264,6 +270,14 @@ const GLB_ANIMALS = {
   collie: { file: 'props/collie.glb', h: 0.62, tail: [0.12, 0.1, -0.12], head: 0.5 },
   zorro: { file: 'props/zorro.glb', h: 0.6, tail: [0.0, 0.1, -0.12], head: 0.5 },
   lince: { file: 'props/lince.glb', h: 0.6, tail: [0.0, 0.1, -0.2], head: 0.48 },
+  // CHARACTER: sustituyen al perro y al gato hechos con piezas, y añaden gatos, caballo, oveja y vaca
+  perro: { file: 'props/golden.glb', h: 0.78, tail: [0.0, 0.5, -0.6], head: 0.55 },
+  gato: { file: 'props/gato.glb', h: 0.42, tail: [0.0, 0.3, -0.5], head: 0.5 },
+  gato_rojo: { file: 'props/gato_rojo.glb', h: 0.38, tail: [0.0, 0.3, -0.5], head: 0.5 },
+  gato_blanco: { file: 'props/gato_blanco.glb', h: 0.45, tail: [0.0, 0.3, -0.5], head: 0.5 },
+  caballo: { file: 'props/caballo.glb', h: 1.55, ry: -Math.PI / 2, tail: [0.0, 0.6, -0.6], head: 0.65 },
+  oveja: { file: 'props/oveja.glb', h: 0.85, ry: Math.PI / 2, tail: [0.0, 0.5, -9], head: 0.55 },
+  vaca: { file: 'props/vaca.glb', h: 1.35, tail: [0.0, 0.6, -0.6], head: 0.6 },
 };
 /*  RESCATABLES CON MODELO 3D (personas y cervatillo): sustituyen en TODO el juego al modelo hecho con piezas.
     · nino: el niño o la niña (mitad y mitad, como antes)   · anciano: el abuelo en su silla de ruedas
@@ -274,6 +288,8 @@ const GLB_ANIMALS = {
     'idle' (reposo) y 'cele' (contento al llegar). El abuelo empuja los aros de la silla con las manos.
     ry: giro para que miren a +Z como los demás; seated: va sentado (no salta). */
 const GLB_PEOPLE = {
+  hombre: [{ file: 'props/espeleologo.glb', h: 1.75 }],  // CHARACTER: espeleólogo (sustituye al hombre hecho con piezas)
+  mujer: [{ file: 'props/mujer.glb', h: 1.65 }],        // CHARACTER: sustituye a la mujer hecha con piezas
   nino: [{ file: 'props/nino_rig.glb', h: 1.1, rig: true }, { file: 'props/nina_rig.glb', h: 1.1, rig: true }],
   anciano: [{ file: 'props/silla_rig.glb', h: 1.35, seated: true, rig: true }],
   abuela: [{ file: 'props/abuela_rig.glb', h: 1.5, rig: true }],
@@ -329,9 +345,10 @@ function glbAnimal(kind, seed) {
   const gltf = cachedGLB(modelUrl(cfg.file));
   if (!gltf) return null;
   const r = makeRng(seed);
-  const { root: norm } = normalizeModel(gltf.scene.clone(true));
+  const { root: norm } = normalizeModel(cloneSkinned(gltf.scene)); // cloneSkinned: caballo y gato blanco traen esqueleto y con clone() normal quedarían atados al original
   const holder = new THREE.Group();
   holder.add(norm);
+  holder.rotation.y = cfg.ry || 0; // giro para que miren a +Z
   holder.scale.setScalar(cfg.h * r.range(0.94, 1.06));
   const root = new THREE.Group();
   const inner = new THREE.Group();
@@ -343,7 +360,9 @@ function glbAnimal(kind, seed) {
   norm.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true;
+    if (o.isSkinnedMesh) o.frustumCulled = false; // caballo y gato blanco traen esqueleto: sin esto el recorte de cámara los oculta
     const toModel = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    if (o.isSkinnedMesh) { o.material = o.material.clone(); return; } // con esqueleto (caballo, gato blanco): sin deformación en el sombreador, solo el movimiento del cuerpo
     const { mat, U } = wiggleMaterial(o.material, toModel, cfg);
     o.material = mat;
     uniforms.push(U);
@@ -448,7 +467,7 @@ function animateGLB(p, mode, t, dt) {
 export function createVictim(kind, seed = 1) {
   const info = VICTIM_KINDS[kind];
   const gp = GLB_PEOPLE[kind] ? glbPerson(kind, seed) : null; // si el modelo no ha cargado, se usa el de piezas de antes
-  const parts = GLB_ANIMALS[kind] ? (glbAnimal(kind, seed) || dog(seed)) : gp ? gp : kind === 'ciervo' ? deer(seed) : kind === 'abuela' || kind === 'bombero' ? human(kind === 'abuela' ? 'anciano' : 'hombre', seed) : kind === 'nina_rizos' || kind === 'nino_rojo' || kind === 'nina_cyber' ? human('nino', seed) : kind === 'perro' ? dog(seed) : kind === 'gato' ? cat(seed) : kind === 'ciervo' ? deer(seed) : human(kind, seed);
+  const parts = GLB_ANIMALS[kind] ? (glbAnimal(kind, seed) || (kind.startsWith('gato') ? cat(seed) : dog(seed))) : gp ? gp : kind === 'ciervo' ? deer(seed) : kind === 'abuela' || kind === 'bombero' ? human(kind === 'abuela' ? 'anciano' : 'hombre', seed) : kind === 'nina_rizos' || kind === 'nino_rojo' || kind === 'nina_cyber' ? human('nino', seed) : kind === 'perro' ? dog(seed) : kind === 'gato' ? cat(seed) : kind === 'ciervo' ? deer(seed) : human(kind, seed);
   const root = new THREE.Group();
   root.add(parts.root);
   parts.root.scale.setScalar(parts.glb && parts.h ? 1 : info.scale); // los modelos 3D ya vienen a su altura
