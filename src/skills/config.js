@@ -273,6 +273,12 @@ export const HERO_SKILLS = {
 
   // VOYA — LEÓN BLANCO DEL ÉTER: los anillos de Saturno (skills/voya.js)
   voya: {
+    // PUÑOS TELESCÓPICOS (VELOCIDAD, doble pulsación; skills/animesp.js): los dos puños se extienden hacia delante
+    fists: {
+      id: 'telefists', name: 'Puños Telescópicos', icon: '👊', cd: 8,
+      prepT: 0.3, chargeT: 0.2, extendT: 0.13, holdT: 0.2, retractT: 0.42, recover: 0.3,
+      reach: 3.6, hitRadius: 1.7, damage: 5, force: 7, rec: 6,
+    },
     // ANILLO ASTRAL (poder): invoca un anillo de energía que gira, sale disparado, golpea a todo lo que atraviesa y
     // vuelve a su mano golpeando otra vez (también parte los proyectiles enemigos que toca)
     ring: {
@@ -322,6 +328,12 @@ export const HERO_SKILLS = {
 
   // LINCE — PODERES DEL ECLIPSE: equilibrio entre la luz y la oscuridad
   lira: {
+    // COLA MUELLE (VELOCIDAD, doble pulsación; skills/animesp.js): la cola se enrolla, se comprime y la lanza en rebotes seguidos
+    spring: {
+      id: 'springtail', name: 'Cola Elástica', icon: '🌀', cd: 9,
+      coilT: 0.55, squashT: 0.22, landT: 0.15, recover: 0.45,
+      bounces: 4, jump: 1.45, heightGain: 0.1, rec: 7,
+    },
     // UMBRA — ECLIPSE SOLAR: el mundo se oscurece, la luna tapa el sol y libera energía oscura (ciega y marca)
     umbra: {
       id: 'umbra', name: 'Umbra · Eclipse Solar', icon: '🌘', cd: 15,
@@ -381,6 +393,9 @@ export const BUTTON_TIMES = {
   escudo: { act: 4, rec: 8 },  // ESCUDO: 4 s de protección total (golpes, peligros y aplastamiento)
 };
 export const POWER_BUFF = 1.25;
+// DOBLE PULSACIÓN DEL BOTÓN VELOCIDAD (poder base del héroe): 1 pulsación = su poder de siempre (tras la ventana) ·
+// 2 rápidas = habilidad extra. Dona: cola muelle · Voya: puños telescópicos (claves de HERO_SKILLS).
+export const SPEED_DOUBLE = { lira: { window: 0.3, double: 'spring' }, voya: { window: 0.3, double: 'fists' } };
 
 // ORDEN DE LOS BOTONES de cada héroe (el botón 1, VELOCIDAD, es el poder base de heroes.js, salvo que el héroe
 // tenga una habilidad con papel 'velocidad': Jaglion usa su Transformación en Roca).

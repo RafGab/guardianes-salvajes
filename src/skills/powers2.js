@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { glintSprite } from './impactfx.js';
+import { attachDrill } from './animesp.js';
 import { rnd, TAU } from './attack.js';
 import { Skill, DEG, ease, lerp, clamp, V, boneWorld } from './base.js';
 import { glowMat } from './vfx2.js';
@@ -472,6 +473,8 @@ export class SpeedFxSkill extends Skill {
     const p = this.p, pose = this.pose, fx = this.g.fx;
     const st = this.dig || (this.dig = { ph: this.active && sp > 0.3 ? 'dive' : 'none', t: 0, clodT: 0 });
     st.t += dt;
+    if (st.ph !== 'none' && !this.drill) this.drill = attachDrill(this, st); // COLA TALADRO: gira en hélice mientras se entierra
+    if (this.drill) this.drill.tick(dt, p.pos.x, p.floorY(p.pos.x, p.pos.z, p.pos.y + 0.5), p.pos.z);
     const gy = p.floorY(p.pos.x, p.pos.z, p.pos.y + 0.5), H = p.H || 1.6;
     if (st.ph === 'none') return;
     if (st.ph === 'dive') {
@@ -1522,6 +1525,21 @@ export class WindClawsSkill extends WeaponSkill {
         fx.rot(B[`thigh_${S}`], 0, 0, 1, (S === 'L' ? 1 : -1) * 0.12 * ext * w); // la patada se abre un poco hacia fuera
       }
       if (kick) fx.rot(B.chest || B.spine, 1, 0, 0, -0.12 * Math.max(0, k) * w);       // el pecho se echa atrás al patear (equilibrio)
+      // PATADAS DE REBOTE: mientras lanza las zarpas encadena impulsos con las piernas alternas (como pedaleando en el
+      // aire): flexión previa al cargar, patadas rápidas y alternas con rebote, y torso y alas que compensan el equilibrio
+      const A = this._rbA || 0, ph = this._rb || 0;
+      if (A > 0.01) {
+        const sL = Math.max(0, Math.sin(ph)), sR = Math.max(0, -Math.sin(ph));
+        for (const S of ['L', 'R']) {
+          const q = S === 'L' ? sL : sR;
+          fx.rot(B[`thigh_${S}`], 1, 0, 0, -0.75 * q * A);
+          fx.rot(B[`shin_${S}`], 1, 0, 0, 0.8 * q * A * (1 - 0.5 * Math.sin(ph * 2) * 0.2));
+          if (B[`foot_${S}`]) fx.rot(B[`foot_${S}`], 1, 0, 0, 0.35 * q * A);
+        }
+        fx.rot(B.spine || B.spine_1, 0, 1, 0, 0.1 * Math.sin(ph) * A);                   // torso: contragiro con cada patada
+        fx.rot(B.chest || B.spine, 1, 0, 0, -0.06 * Math.abs(Math.sin(ph)) * A);
+        for (const S of ['L', 'R']) { const sg = S === 'L' ? 1 : -1; for (let n = 1; n <= 4; n++) fx.rot(B[`wing_${S}_${n}`], 0, 0, 1, sg * (0.2 + 0.07 * n) * Math.abs(Math.sin(ph)) * A); } // las alas baten al ritmo
+      }
     });
   }
   charge(k) {
@@ -1538,6 +1556,11 @@ export class WindClawsSkill extends WeaponSkill {
   }
   // garras y estelas pegadas a las manos (siguen cualquier animación); también la usa la fusión de Ámbar
   tickClaws(dt) {
+    // ritmo de las patadas de rebote: activo durante la carga, el corte y el seguimiento de cada zarpazo
+    const on = this.sw && (this.phase === 'carga' || this.phase === 'corte' || this.phase === 'sigue') ? 1 : 0;
+    this._rbA = (this._rbA || 0) + (on - (this._rbA || 0)) * Math.min(1, dt * 14);
+    this._rb = (this._rb || 0) + dt * 13 * (0.3 + 0.7 * this._rbA);
+    if (this._rbA > 0.05) this.pose.dy += 0.1 * Math.abs(Math.sin(this._rb)) * this._rbA; // pequeño rebote de todo el cuerpo con cada impulso
     if (this.claws) for (const [i, S] of ['L', 'R'].entries()) {
       const h = boneWorld(this, `hand_${S}`), g = this.claws[S];
       if (!h) { g.visible = false; continue; }

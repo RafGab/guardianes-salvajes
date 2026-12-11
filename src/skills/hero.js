@@ -18,6 +18,7 @@ import { POWER_CLASSES, AIM_MAX, aimPoint, aimShow, aimHide } from './powers.js'
 import { POWER2_CLASSES, WindClawsSkill } from './powers2.js';
 import { findSwingAnchor, swingStages, SwingMixin } from './swing.js';
 import { POWER3_CLASSES } from './powers3.js';
+import { ANIMESP_CLASSES, attachNiloExtras } from './animesp.js'; // animaciones especiales de Dona, Voya y Nilo
 import { AstralRingSkill, SaturnOrbitSkill, SaturnCrownSkill, GravityRiftSkill, LegendaryRegenSkill } from './voya.js';
 import { SandStorm, WaterGate, SpringWard, puddle, takeGate, returnGate } from './fx3.js';
 import { RainbowSlideSkill } from './rainbowslide.js';
@@ -1291,7 +1292,7 @@ class BlinkSkill extends Skill {
 
 Object.defineProperties(TailSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
 Object.defineProperties(TongueSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
-const SKILLS = { tail: TailSkill, haboob: HaboobSkill, seasons: SeasonsSkill, wheel: WheelSkill, dive: DiveSkill, fusiondive: FusionDiveSkill, tongue: TongueSkill, blink: BlinkSkill, ...POWER_CLASSES, ...POWER2_CLASSES, ...POWER3_CLASSES, astralring: AstralRingSkill, saturnorbit: SaturnOrbitSkill, saturncrown: SaturnCrownSkill, gravityrift: GravityRiftSkill, legendaryregen: LegendaryRegenSkill, rainbowslide: RainbowSlideSkill, rockpillar: RockPillarSkill };
+const SKILLS = { tail: TailSkill, haboob: HaboobSkill, seasons: SeasonsSkill, wheel: WheelSkill, dive: DiveSkill, fusiondive: FusionDiveSkill, tongue: TongueSkill, blink: BlinkSkill, ...POWER_CLASSES, ...POWER2_CLASSES, ...POWER3_CLASSES, ...ANIMESP_CLASSES, astralring: AstralRingSkill, saturnorbit: SaturnOrbitSkill, saturncrown: SaturnCrownSkill, gravityrift: GravityRiftSkill, legendaryregen: LegendaryRegenSkill, rainbowslide: RainbowSlideSkill, rockpillar: RockPillarSkill };
 
 /* ====================================================================== */
 /*  Gestor: una habilidad principal a la vez + poderes de fondo (vuelo,    */
@@ -1452,6 +1453,7 @@ export class HeroSkills {
       return false;
     }
     sk.role = (HERO_BUTTONS[hero] || []).find(([k]) => k === key)?.[1] || null; // papel del botón (solo para animar al héroe)
+    if (hero === 'nilo') { try { attachNiloExtras(sk); } catch (e) { console.warn('Nilo: animación extra', e); } } // golpe de cola (Tsunami) y mejillas (Maelstrom)
     if (Cls.background) this.bg.push(sk); else this.cur = sk;
     // CLON AZUL de Bada: los poderes de fondo pueden reaccionar a un poder recién lanzado (lo copia a su lado)
     for (const b of this.bg) if (b !== sk && b.onHeroSkill) b.onHeroSkill(key, def, Cls, sk.role);

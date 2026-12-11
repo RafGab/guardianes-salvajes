@@ -20,7 +20,7 @@ import { FrostFreeze } from './freeze.js';
 import { HeroSkills } from './skills/hero.js';
 import { Vfx2 } from './skills/vfx2.js';
 import { Team } from './team.js';
-import { TEAM, HERO_SKILLS, HEALTH, HEAL_ITEMS, MINIONS, DESTRUCTIBLE, BUTTON_TIMES } from './skills/config.js';
+import { TEAM, HERO_SKILLS, HEALTH, HEAL_ITEMS, MINIONS, DESTRUCTIBLE, BUTTON_TIMES, SPEED_DOUBLE } from './skills/config.js';
 import { Bag, healAmount } from './health.js';
 import { Pickups } from './pickups.js';
 import { WeaponSystem } from './weapons/system.js';
@@ -346,6 +346,19 @@ export class Game {
     // segunda pulsación (espejismo, aterrizar, salir de la roca); colgado de la cola o la lengua sí se puede
     // lanzar la otra herramienta (encadenar balanceos)
     if (this.player.scripted && !(a.hs && this.skills.swinging)) return false;
+    // DOBLE PULSACIÓN DE VELOCIDAD (Dona: cola muelle · Voya: puños telescópicos). La primera pulsación espera la ventana
+    // y, si no llega la segunda, lanza el poder de velocidad de siempre (tickTap); con el poder en marcha (o la cadena
+    // de saltos de Voya abierta) no se intercepta nada, así que no se rompe ni se duplica.
+    const sd = a.id === 'power' && !this._tapBypass ? SPEED_DOUBLE[this.hero.id] : null;
+    if (sd) {
+      const pl = this.player, running = pl.boostT > 0 || pl.dashT > 0 || (pl.surfT > 0) || (pl.etherChain && (pl.etherChain.armed || pl.etherChain.win > 0));
+      const P = this.tapPending, now = performance.now();
+      if (!running) {
+        if (P && P.a === a && now - P.t <= sd.window * 1000) { this.tapPending = null; return this.fireDouble(sd.double); }
+        this.tapPending = { a, t: now, win: sd.window };
+        return true;
+      }
+    }
     if (a.id === 'power') {
       const p = this.player;
       if (p.fly) { ui.banner('find', a.icon, 'No disponible mientras vuelas'); return false; }
