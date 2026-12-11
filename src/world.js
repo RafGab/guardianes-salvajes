@@ -295,9 +295,13 @@ export function createWorld(scene, renderer, { quality = 'high', scenario = 'flo
     g.position.set(x, gy, z);
     g.rotation.y = ry;
     let w = 2.6 * size, h = 1.3 * size, d = 1.6 * size;
+    // ALTERNANCIA: la mitad de los obstáculos (según su posición, sin gastar números aleatorios) son otras piezas de MUNDOS:
+    // montón de piedras (ROCK_PILE), peñasco (ROCK) y, en el agua, ROCAS_AGUA. Se rompen igual, con el hacha.
+    const alt = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1 < 0.5;
+    const rocks = scenario === 'flood' ? 'rocas_agua' : 'rock';
     const mdl = kind === 'branch' ? obsPiece('arbol_caido', 'arbol', 3.0 * size)
-      : kind === 'trunk' ? obsPiece('troncos_caidos', 'tronco_b', 4.2 * size)
-      : kind === 'planks' ? obsPiece('troncos_caidos', 'tronco_pila', 3.0 * size) : null;
+      : kind === 'trunk' ? ((alt && obsPiece(rocks, '*', 3.2 * size)) || obsPiece('troncos_caidos', 'tronco_b', 4.2 * size))
+      : kind === 'planks' ? ((alt && obsPiece('rock_pile', '*', 2.8 * size)) || obsPiece('troncos_caidos', 'tronco_pila', 3.0 * size)) : null;
     if (mdl) {
       g.add(mdl.wrap);
       w = Math.max(1.6, mdl.w); d = Math.max(1.0, mdl.d); h = Math.max(0.7, mdl.h);
