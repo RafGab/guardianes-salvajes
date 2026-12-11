@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { Skill, ease, lerp, clamp, V, boneWorld } from './base.js';
+import { Skill, DEG, ease, lerp, clamp, V, boneWorld, makeElastic } from './base.js';
+import { findSwingAnchor, swingStages, SwingMixin } from './swing.js';
 import { rnd, TAU } from './attack.js';
 
 /* ======================================================================
    ANIMACIONES ESPECIALES (Dona, Voya, Nilo y Ámbar)
    · Dona  — COLA MUELLE (doble pulsación de VELOCIDAD): rebotes elásticos impulsados por la cola
    · Dona  — COLA TALADRO (se engancha al túnel de tierra de siempre: attachDrill)
-   · Voya  — PUÑOS TELESCÓPICOS (doble pulsación de VELOCIDAD)
+   · Voya  — BRAZOS DE GOMA (doble pulsación de VELOCIDAD): se alargan para agarrarse y balancearse, como la cola de Jaglion
    · Nilo  — GOLPE DE COLA del Tsunami y MEJILLAS INFLADAS del Maelstrom (attachNiloExtras)
    Todo es una capa procedural de huesos encima de la animación y las habilidades que ya existen: no se cambia
    ningún modelo, ni poder, ni efecto. Las capas extra de Nilo y Dona se enganchan en `model.tailFx` mediante un
@@ -183,116 +184,138 @@ export function attachDrill(skill, st) {
 }
 
 /* ---------------------------------------------------------------------- */
-/*  VOYA — PUÑOS TELESCÓPICOS                                              */
+/*  VOYA — BRAZOS DE GOMA (doble pulsación de VELOCIDAD)                   */
+/*  Los dos brazos se alargan como goma, igual que la cola de Jaglion:      */
+/*   · hacia un saliente alto → se agarran y Voya se BALANCEA (skills/swing.js, encadenable)  */
+/*   · hacia un enemigo ligero → lo traen de un tirón; pesado → lo golpean   */
+/*   · sin nada a la vista → puñetazo de goma hacia delante                  */
+/*  Los brazos reales se recogen (como la cola de Jaglion) y salen dos brazos elásticos desde los hombros. */
 /* ---------------------------------------------------------------------- */
 export class TelescopicFistsSkill extends Skill {
   begin() {
-    const p = this.p;
+    const p = this.p, d = this.def;
     if (p.swimming || p.fly || p.scripted) return false;
     const b = (p.model && p.model.bones) || {};
-    this.arms = ['L', 'R'].map((S) => ({ S, up: b[`upper_arm_${S}`], fa: b[`forearm_${S}`], hand: b[`hand_${S}`] })).filter((a) => a.fa && a.hand);
+    this.arms = ['L', 'R'].map((S) => ({ S, up: b[`upper_arm_${S}`] })).filter((a) => a.up);
     if (!this.arms.length) return false;
-    // eje del antebrazo (hacia la mano) en el espacio local del hueso: es el que se alarga
-    this.arms.forEach((a) => {
-      const q = a.hand.userData.p0 || a.hand.position, ax = [Math.abs(q.x), Math.abs(q.y), Math.abs(q.z)];
-      a.axis = ax.indexOf(Math.max(...ax));
-      a.len = q.length() || 0.3;
+    this.target = this.combat.aimTarget(p.pos.x, p.pos.z, p.facing, d.coneDeg * DEG, d.range);
+    if (this.target) this.mode = this.target.heavy ? 'hit' : 'pull';
+    else {
+      const web = findSwingAnchor(this, d.swingRange, d.swingCone);
+      if (web) { this.anchor = web; this.mode = 'web'; this.cdFactor = 0.3; this.swingColor = 0xbfd4ff; } // recarga corta: se encadena
+      else this.mode = 'punch';
+    }
+    // dos brazos de goma (piel clara de Voya, puño más grueso al final)
+    this.ropes = this.arms.map(() => makeElastic(this, { n: 22, r0: 0.105, r1: 0.085, color: 0xe6e2f4, rough: 0.85, tipR: 0.19, tipColor: 0xbcd0ff }));
+    const ropes = this.ropes, self = this;
+    this.rope = {
+      set(a, bb, o = {}) { self.setArms(bb, o); },
+      kill() { ropes.forEach((r) => r.kill()); },
+      get dead() { return ropes.every((r) => r.dead); },
+    };
+    this.setBones((B, dt, t, fx) => {
+      // el brazo real se recoge dentro del de goma mientras este está fuera
+      const out = this.stageName !== 'preparacion' && this.stageName !== 'recuperacion';
+      for (const a of this.arms) {
+        if (out) fx.scale(a.up, 0.04);
+        else { fx.rot(a.up, 1, 0, 0, 0.9 * (this.prepK || 0)); }
+      }
     });
-    this.dur = this.def.prepT + this.def.chargeT + this.def.extendT + this.def.holdT + this.def.retractT + this.def.recover;
-    this.e = 0; this.pull = 0; this.lean = 0; this.phase = 'prep';
-    this.sleeves = this.makeSleeves();
-    this.setBones((B, dt, t, fx) => this.bones(B, fx));
     this.start();
-    this.sfx('shimmer');
     return true;
   }
-  build() {
-    const d = this.def, pose = this.pose;
-    return [
-      { name: 'preparacion', dur: d.prepT, tick: (dt, k) => { this.phase = 'prep'; this.pull = 0.3 * ease(k); this.lean = ease(k); pose.sy = 1 - 0.06 * ease(k); pose.rx = 0.08 * ease(k); } },
-      { name: 'carga', dur: d.chargeT, enter: () => { this.sfx('crack'); }, tick: (dt, k) => { this.pull = 0.3 + 0.7 * ease(k); this.lean = 1 + 0.4 * ease(k); pose.sy = 0.94 - 0.04 * ease(k); pose.rx = 0.08 + 0.12 * ease(k); pose.rz = Math.sin(this.t * 70) * 0.012; } },
-      { name: 'extension', dur: d.extendT, enter: () => { this.phase = 'ext'; this.sfx('blast'); this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 6); }, tick: (dt, k) => {
-        const e = 1 - Math.pow(1 - k, 4); this.e = e; this.pull = 1 - e; this.lean = 1.4 - 0.2 * e; pose.sy = 0.9 + 0.1 * e; pose.rx = lerp(0.2, -0.1, e);
-      }, exit: () => this.impact() },
-      { name: 'impacto', dur: d.holdT, tick: (dt, k) => { this.e = 1 + 0.04 * Math.sin(k * 30) * (1 - k); this.pull = 0; pose.rx = -0.12 * (1 - k); pose.dy = 0.03 * Math.sin(k * Math.PI); } },
-      { name: 'retraccion', dur: d.retractT, enter: () => { this.phase = 'ret'; this.sfx('flap'); }, tick: (dt, k) => {
-        // regreso telescópico con inercia: se pasa un poco y asienta
-        this.e = Math.max(0, 1 - ease(k) * 1.0 - 0.1 * Math.sin(k * Math.PI)) ; this.pull = 0.25 * Math.sin(k * Math.PI); this.lean = 1.2 * (1 - k);
-      } },
-      { name: 'recuperacion', dur: d.recover, tick: (dt, k) => { this.e = 0; this.pull = 0.12 * (1 - k); this.lean = 0.2 * (1 - k); pose.sy = 1 + 0.02 * Math.sin(k * Math.PI); } },
-    ];
+  shoulder(S) { return boneWorld(this, `upper_arm_${S}`); }
+  origin() {
+    const L = this.shoulder('L'), R = this.shoulder('R');
+    if (L && R) return L.clone().add(R).multiplyScalar(0.5);
+    const p = this.p; return V(p.pos.x, p.pos.y + p.H * 0.7, p.pos.z);
   }
-  impact() {
+  // los dos brazos salen de los hombros y se juntan en el destino (b), con ondulación elástica
+  setArms(b, { wobble = 0, phase = 0, sag = 0, waves = 2 } = {}) {
+    const mid = this.origin(), dir = b.clone().sub(mid); dir.y = 0;
+    if (dir.lengthSq() < 1e-4) dir.set(this.fwd.x, 0, this.fwd.z);
+    dir.normalize();
+    const side = V(dir.z, 0, -dir.x); // izquierda del héroe
+    this.arms.forEach((a, i) => {
+      const sh = this.shoulder(a.S) || mid, sg = a.S === 'L' ? 1 : -1;
+      const end = b.clone().addScaledVector(side, sg * 0.22);
+      this.ropes[i].set(sh, end, { wobble: wobble * (i ? -1 : 1), phase: phase + i * 1.3, sag, waves });
+    });
+  }
+  hookPoint() {
     const p = this.p, d = this.def, f = this.fwd;
-    for (const a of this.arms) {
-      const w = boneWorld(this, a.hand.name);
-      if (!w) continue;
-      this.vfx.ring(w.x, w.y, w.z, { r0: 0.1, r1: 1.1, dur: 0.22, color: 0xcfe0ff, opacity: 0.7 });
-      for (let i = 0; i < 6; i++) this.g.fx.sparkle(w.x, w.y, w.z, 0xbfd4ff, 2.4);
+    if (this.mode === 'web') return this.anchor;
+    if (this.target) return V(this.target.pos.x, this.target.pos.y + (this.target.heavy ? this.target.S.height * 0.45 : 0.6), this.target.pos.z);
+    return V(p.pos.x + f.x * d.punchReach, p.pos.y + p.H * 0.62, p.pos.z + f.z * d.punchReach);
+  }
+  build() {
+    const d = this.def, p = this.p, pose = this.pose;
+    const st = [{ name: 'preparacion', dur: d.prepT, enter: () => { this.sfx('shimmer'); if (this.target) this.face(this.target.pos.x, this.target.pos.z); }, tick: (dt, k) => {
+      this.prepK = ease(k); pose.rx = -0.2 * k; pose.sy = 1 - 0.06 * k; // los brazos se echan atrás cargando el estirón
+    } }];
+    if (this.mode === 'web') {
+      st.push(...swingStages(this, { color: 0xbfd4ff, shoot: d.hookSpeed }));
+      st.push({ name: 'recuperacion', dur: d.recover, enter: () => { this.rope.kill(); }, tick: (dt, k) => { pose.rx = lerp(pose.rx, 0, k); pose.sy = lerp(pose.sy, 1, k); } });
+      return st;
     }
+    const dist = this.origin().distanceTo(this.hookPoint());
+    st.push({ name: 'extension', dur: Math.max(0.12, dist / d.hookSpeed), enter: () => { this.sfx('blast'); this.g.chase.fovKick = Math.max(this.g.chase.fovKick, 5); }, tick: (dt, k) => {
+      const o = this.origin(), h = this.hookPoint(), e = 1 - Math.pow(1 - k, 3) + 0.1 * Math.sin(k * Math.PI) * k;
+      this.rope.set(o.clone().lerp(h, 0), o.clone().lerp(h, Math.min(1.1, e)), { wobble: 0.35 * (1 - k * 0.7), phase: this.t * 26, waves: 2.5 });
+      pose.rx = lerp(-0.2, 0.3, k); pose.sy = 1 + 0.1 * k;
+    }, exit: () => this.grab() });
+    if (this.mode === 'pull') st.push({ name: 'atraer', dur: Math.min(0.9, dist / d.pullSpeed + 0.2), tick: this.tickPull, exit: this.exitPull });
+    else if (this.mode === 'hit') st.push({ name: 'golpe', dur: 0.3, enter: this.enterHit, tick: (dt, k) => { this.rope.set(this.origin(), this.hookPoint(), { wobble: 0.3 * (1 - k), phase: this.t * 30 }); pose.rx = lerp(0.5, 0, k); } });
+    else st.push({ name: 'punetazo', dur: 0.18, enter: this.enterPunch, tick: (dt, k) => { this.rope.set(this.origin(), this.hookPoint(), { wobble: 0.15 * (1 - k), phase: this.t * 30 }); pose.rx = lerp(0.35, 0.1, k); } });
+    st.push({ name: 'retraccion', dur: Math.max(0.15, dist / d.hookSpeed * 0.9), tick: (dt, k) => {
+      if (this.rope.dead) return;
+      const o = this.origin(), h = this.lastTip || this.hookPoint();
+      this.rope.set(o, h.clone().lerp(o, ease(k)), { wobble: 0.4 * (1 - k), phase: this.t * 22, waves: 3 }); // vuelven con rebote de goma
+      pose.sy = lerp(pose.sy, 1, k);
+    } });
+    st.push({ name: 'recuperacion', dur: d.recover, enter: () => { this.rope.kill(); }, tick: (dt, k) => { pose.rx = lerp(pose.rx, 0, k); pose.sy = lerp(pose.sy, 1, k); } });
+    return st;
+  }
+  grab() {
+    const h = this.hookPoint();
+    this.sfx('stick');
+    this.vfx.ring(h.x, h.y + 0.05, h.z, { r0: 0.15, r1: 0.9, dur: 0.35, color: 0xbfd4ff });
+    this.vfx.dust(h.x, h.y, h.z, 4, 1);
+  }
+  tickPull(dt) {
+    const t = this.target, p = this.p, f = this.fwd;
+    if (t.dead) { this.endStage(); return; }
+    this.lastTip = V(t.pos.x, t.pos.y + 0.6, t.pos.z);
+    this.rope.set(this.origin(), this.lastTip, { wobble: 0.08, phase: this.t * 18, sag: 0.25 });
+    const to = V(p.pos.x + f.x * (p.R + t.radius + 0.2), p.pos.y, p.pos.z + f.z * (p.R + t.radius + 0.2));
+    this.combat.pull(t, to, this.def.pullSpeed, 0.2);
+    this.pose.rx = 0.2; this.pose.sy = 1.05;
+    if (Math.hypot(t.pos.x - to.x, t.pos.z - to.z) < 0.5) this.endStage();
+  }
+  exitPull() {
+    const t = this.target; if (t.dead) return;
+    this.hit(t, this.def.damage);
+    const f = this.fwd; this.combat.push(t, f.x, f.z, this.def.force);
+    this.shake(0.15); this.vfx.sparks(t.pos.x, t.pos.y + 0.6, t.pos.z, 0xbfd4ff, 10, 3);
+    this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.4, r1: 2.2, dur: 0.3, color: 0xbfd4ff });
+  }
+  enterHit() {
+    const t = this.target, d = this.def;
+    this.hit(t, d.damage); this.combat.push(t, t.pos.x - this.p.pos.x, t.pos.z - this.p.pos.z, d.force);
     this.shake(0.28); this.sfx('boom');
-    // el golpe también empuja a lo que haya delante (poco daño: es la animación del movimiento)
-    const x = p.pos.x + f.x * d.reach, z = p.pos.z + f.z * d.reach;
-    for (const t of this.combat.inCircle(x, z, d.hitRadius)) { this.hit(t, d.damage); this.combat.push(t, f.x, f.z, d.force); }
+    this.vfx.sparks(t.pos.x, t.pos.y + t.S.height * 0.45, t.pos.z, 0xbfd4ff, 14, 3.4);
+    this.vfx.ring(t.pos.x, null, t.pos.z, { r0: 0.6, r1: 3.4, dur: 0.4, color: 0xbfd4ff });
   }
-  // dos fundas metálicas encajadas por brazo (efecto telescópico) que siguen al codo y a la mano
-  makeSleeves() {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xc8d4ee, metalness: 0.85, roughness: 0.28, emissive: 0x3a5aa0, emissiveIntensity: 0.35 });
-    const out = [];
-    for (const a of this.arms) {
-      const segs = [];
-      for (let i = 0; i < 3; i++) {
-        const geo = new THREE.CylinderGeometry(0.075 - i * 0.012, 0.075 - i * 0.012, 1, 14, 1, true); geo.rotateX(Math.PI / 2); // eje +Z, longitud 1
-        const m = new THREE.Mesh(geo, mat); m.castShadow = false; m.visible = false; m.userData.own = true; this.prop(m); segs.push(m);
-      }
-      out.push({ a, segs });
-    }
-    this.track({ kill: () => mat.dispose() });
-    return out;
-  }
-  update(dt) {
-    const done = super.update(dt);
-    const e = clamp(this.e, 0, 1.05);
-    for (const { a, segs } of this.sleeves) {
-      const el = boneWorld(this, a.fa.name), h = boneWorld(this, a.hand.name);
-      if (!el || !h || e < 0.03) { segs.forEach((s) => { s.visible = false; }); continue; }
-      const dir = h.clone().sub(el), L = dir.length(); if (L < 1e-3) continue;
-      dir.divideScalar(L);
-      segs.forEach((s, i) => {
-        const u0 = 0.15 + i * 0.28, u1 = u0 + 0.42; // tramos que se solapan a lo largo del antebrazo extendido
-        s.visible = true;
-        s.position.copy(el).addScaledVector(dir, L * (u0 + u1) / 2);
-        s.scale.set(1, 1, L * (u1 - u0));
-        s.quaternion.setFromUnitVectors(V(0, 0, 1), dir);
-      });
-    }
-    return done;
-  }
-  bones(B, fx) {
-    const e = this.e, pull = this.pull, lean = this.lean;
-    for (const a of this.arms) {
-      const sg = a.S === 'L' ? 1 : -1;
-      // brazos al frente (guardia) y recogidos al cargar; en la extensión el brazo queda recto al frente
-      fx.rot(a.up, 1, 0, 0, -1.2 * clamp(lean, 0, 1.2) - 0.35 * pull + 0.0);
-      fx.rot(a.up, 0, 0, 1, sg * (0.18 * (1 - e) + 0.05 * pull));
-      fx.rot(a.fa, 1, 0, 0, -1.0 * pull * (1 - e) + 0.0);            // el codo se pliega al cargar y se abre al golpear
-      // TELESCOPIO: el antebrazo se alarga en su propio eje y el puño conserva su tamaño (escala inversa)
-      const s = 1 + 1.45 * e;
-      const sc = a.fa.userData.s0, hs = a.hand.userData.s0;
-      const v = [sc.x, sc.y, sc.z]; v[a.axis] *= s; a.fa.scale.set(v[0], v[1], v[2]);
-      const w = [hs.x, hs.y, hs.z]; w[a.axis] /= s; a.hand.scale.set(w[0], w[1], w[2]);
-      this.p.model._touched.add(a.fa); this.p.model._touched.add(a.hand); // se restauran solos al siguiente fotograma
-    }
-    fx.rot(B.spine, 1, 0, 0, 0.12 * lean - 0.05 * e);
-    fx.rot(B.chest, 1, 0, 0, 0.1 * lean * (1 - e) - 0.06 * e);
-    fx.rot(B.head, 1, 0, 0, -0.1 * lean);
-    // piernas: apoyo ancho y flexionado
-    for (const S of ['L', 'R']) {
-      fx.rot(B[`thigh_${S}`], 1, 0, 0, -0.18 * lean - 0.1 * e);
-      fx.rot(B[`shin_${S}`], 1, 0, 0, 0.28 * lean);
-    }
+  // sin nada que agarrar: puñetazo de goma hacia delante (golpea lo que haya en el punto final)
+  enterPunch() {
+    const h = this.hookPoint(), d = this.def, f = this.fwd;
+    this.sfx('boom'); this.shake(0.2);
+    this.vfx.ring(h.x, h.y, h.z, { r0: 0.1, r1: 1.2, dur: 0.25, color: 0xcfe0ff, opacity: 0.7 });
+    for (let i = 0; i < 6; i++) this.g.fx.sparkle(h.x, h.y, h.z, 0xbfd4ff, 2.4);
+    for (const t of this.combat.inCircle(h.x, h.z, d.hitRadius)) { this.hit(t, d.damage); this.combat.push(t, f.x, f.z, d.force); }
   }
 }
+Object.defineProperties(TelescopicFistsSkill.prototype, Object.getOwnPropertyDescriptors(SwingMixin));
 
 /* ---------------------------------------------------------------------- */
 /*  NILO — GOLPE DE COLA (Tsunami) y MEJILLAS INFLADAS (Maelstrom)         */

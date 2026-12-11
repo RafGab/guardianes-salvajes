@@ -351,6 +351,7 @@ export class Game {
     // de saltos de Voya abierta) no se intercepta nada, así que no se rompe ni se duplica.
     const sd = a.id === 'power' && !this._tapBypass ? SPEED_DOUBLE[this.hero.id] : null;
     if (sd) {
+      if (this.skills.swinging) { this.skills.letGoSwing(); return true; } // colgado de los brazos/cola: pulsar suelta (como el botón de la cola de Jaglion)
       const pl = this.player, running = pl.boostT > 0 || pl.dashT > 0 || (pl.surfT > 0) || (pl.etherChain && (pl.etherChain.armed || pl.etherChain.win > 0));
       const P = this.tapPending, now = performance.now();
       if (!running) {
