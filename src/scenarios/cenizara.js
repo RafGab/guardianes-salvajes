@@ -824,7 +824,7 @@ export function build(K, { scene }) {
     const treeAt = (name, x, z, h, ry) => { const p = spot(x, z, 2.6, 2.6); if (!p) return; const g = G(p[0], p[1]);
       if (name === 'arbolseco' && prop('arbol_seco_roble', h * 1.1, p[0], g - 0.08, p[1], ry)) { K.solid(p[0] - 0.7, p[0] + 0.7, g - 1, g + h * 0.6, p[1] - 0.7, p[1] + 0.7, 'tree'); return; }   // ARBOL_SECO_ROBLE
       // ARBOL_SECO_FANTASIA en lugar del árbol de conos naranjas dibujado por código (el de antes queda de reserva)
-      if (name === 'arbolfuego' && prop('arbol_seco_fantasia', h * 1.15, p[0], g - 0.2, p[1], ry)) { K.solid(p[0] - 0.8, p[0] + 0.8, g - 1, g + h * 0.6, p[1] - 0.8, p[1] + 0.8, 'tree'); return; }
+      if (name === 'arbolfuego' && prop('arbol_de_fuego', h * (0.5 + 0.1 * ((p[0] * 7 + p[1] * 3) % 5)), p[0], g - 0.1, p[1], ry)) { K.solid(p[0] - 0.8, p[0] + 0.8, g - 1, g + h * 0.6, p[1] - 0.8, p[1] + 0.8, 'tree'); return; }
       if (name === 'arbolseco' || name === 'arbolfuego') { FT.add(p[0], g - 0.05, p[1], h * 1.15, ry); K.solid(p[0] - 0.8, p[0] + 0.8, g - 1, g + h * 0.6, p[1] - 0.8, p[1] + 0.8, 'tree'); return; } if (prop(name, h, p[0], g - 0.12, p[1], ry)) K.solid(p[0] - 0.55, p[0] + 0.55, g - 1, g + h * 0.6, p[1] - 0.55, p[1] + 0.55, 'tree'); };
     for (const [x, z, h, ry] of [[34, 95, 6.5, 0.4], [-34, 94, 6, 2.2], [89, 70, 7, 4.1], [-98, 38, 6.5, 1.1], [-70, 3, 6, 5.2], [82, 2, 6.5, 0.9], [-62, -58, 7, 3.3], [70, -90, 6.5, 1.7]]) treeAt('arbolseco', x, z, h, ry);
     for (const [x, z, h, ry] of [[-56, -24, 6.5, 0.7], [92, -22, 7, 2.6], [-58, -82, 7.5, 4.4], [74, -58, 7, 1.2], [-98, 82, 6.5, 5.6], [-90, -40, 7, 3.1]]) treeAt('arbolfuego', x, z, h, ry);

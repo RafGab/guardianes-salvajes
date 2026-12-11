@@ -76,12 +76,17 @@ export function build(K, { scene }) {
     if (SH) {
       const H = hw / 1.27, bw = 1.27 * H, bd = 1.45 * H, c = Math.cos(facing), sn = Math.sin(facing);
       const ox = -0.015 * H, oz = -0.125 * H, bx = x + c * ox + sn * oz, bz = z - sn * ox + c * oz;
-      SH.scale.setScalar(H); SH.position.set(x, g - 0.12, z); SH.rotation.y = facing;
+      // apoyo en la ladera: la base baja hasta el punto más bajo de su huella (la casa no flota por el lado cuesta abajo) y
+      // se hunde un poco en la nieve; la colisión y las plataformas usan esa misma altura
+      let gLow = g;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const lx = (a / 2) * bw * 0.5, lz = (b / 2) * bd * 0.5; gLow = Math.min(gLow, terrainH(bx + c * lx + sn * lz, bz - sn * lx + c * lz)); }
+      const gb = Math.min(g, gLow) - 0.12;
+      SH.scale.setScalar(H); SH.position.set(x, gb, z); SH.rotation.y = facing;
       SH.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       scene.add(SH);
       const e = (Math.abs(c) * bw + Math.abs(sn) * bd) * 0.46, f = (Math.abs(sn) * bw + Math.abs(c) * bd) * 0.46;
-      K.solid(bx - e, bx + e, g - 2, g + H * 0.72, bz - f, bz + f, 'building');
-      K.buildings.push({ x: bx, z: bz, w: e * 2, d: f * 2, h: H * 0.6, roofY: g + H * 0.6, kind: 'chalets', solid: null });
+      K.solid(bx - e, bx + e, gb - 2, gb + 0.12 + H * 0.72, bz - f, bz + f, 'building');
+      K.buildings.push({ x: bx, z: bz, w: e * 2, d: f * 2, h: H * 0.6, roofY: gb + 0.12 + H * 0.6, kind: 'chalets', solid: null });
       const front = 0.6 * H + 1.2, px = bx + fdx * front, pz = bz + fdz * front;
       K.cand('balcony', px, terrainH(px, pz) + 0.02, pz, { zone: 'chalets' });
     } else {

@@ -151,7 +151,7 @@ const PLANS = {
   },
   // EARTHQUAKE: la ciudad de fantasía (NORIA, CATEDRAL, CASA GÓTICA, EDIFICIO 2, BUS, HIDRANTES, árboles de parque)
   quake: {
-    need: ['noria', 'catedral', 'casa_gotica', 'edificio2', 'bus', 'hidrante', 'arbol_blanco', 'arbol_blue'],
+    need: ['noria', 'catedral', 'casa_gotica', 'edificio2', 'bus', 'hidrante', 'arbol_blanco', 'arbol_blue', 'cerezo'],
     run({ put, K, rr, R, scene }) {
       put('noria', 24, { rMin: 40, solidK: 0.35, topK: 0.5, sink: 0.1, slope: 0.4 });          // parque de atracciones
       put('catedral', 26, { skip: true, rMin: 28, solidK: 0.75, topK: 0.85, sink: 0.2, slope: 0.45 });     // gran plaza de la ciudad
@@ -160,6 +160,8 @@ const PLANS = {
       for (let i = 0; i < 4; i++) put('bus', 3.4, { rMin: 15, solidK: 0.75, topK: 0.9, sink: 0.05, minC: 2 });
       for (let i = 0; i < 16; i++) put('hidrante', 1.1, { rMin: 10, solidK: 0.8, topK: 0.95, sink: 0.02, minC: 1.5, slope: 0.5 });
       for (let i = 0; i < 16; i++) put(i % 2 ? 'arbol_blue' : 'arbol_blanco', rr(8, 12), { rMin: 14, solidK: 0.12, topK: 0.6, sink: 0.2, minC: 2, slope: 0.4, tag: 'tree' });
+      // CEREZO: pocos y de alturas muy distintas (pequeños, medianos y grandes), en claros libres; nunca junto a lo demás
+      for (const [h, rMin] of [[3.2, 18], [4.4, 30], [7.8, 24], [3.8, 44], [6.2, 36], [2.8, 52], [5.2, 60], [8.4, 40]]) put('cerezo', h * rr(0.9, 1.1), { rMin, solidK: 0.12, topK: 0.55, sink: 0.12, minC: 3, slope: 0.4, tag: 'tree' });
     },
   },
   // VOLCANO FURY (Lava): siete casas más (CASA_MUNDO_LAVA / CASAS_MUNDO_LAVA) en solares libres; las del pueblo las coloca
@@ -196,9 +198,11 @@ const PLANS = {
   // FLOOD (Agua): varios BÁCULOS DE FANTASÍA (FANTASY_STAFF.glb) clavados por el mundo, de distinto tamaño y giro, sin
   // tapar caminos, portales ni zonas de rescate (spot() ya los respeta); pocos y dispersos para no saturar
   flood: {
-    need: ['fantasy_staff'],
+    need: ['fantasy_staff', 'planta_tropical'],
     run({ put, rr }) {
       for (const [h, rMin] of [[6.5, 20], [4.6, 30], [5.4, 40], [3.8, 25], [6, 50], [4.2, 60], [5, 35]]) put('fantasy_staff', h * rr(0.9, 1.1), { rMin, solidK: 0.35, topK: 0.95, sink: 0.25, slope: 0.6 });
+      // PLANTA_TROPICAL: sueltas, de tamaños variados y siempre en tierra firme; el escenario de agua no se llena
+      for (const [h, rMin] of [[2.6, 16], [4.2, 26], [6.4, 34], [3.4, 44], [5.2, 22], [7.2, 52], [3.0, 60]]) put('planta_tropical', h * rr(0.9, 1.1), { rMin, solidK: 0.2, topK: 0.6, sink: 0.1, minC: 3, slope: 0.4, tag: 'tree' });
     },
   },
   // DUST STORM: la ESFINGE emblemática del desierto
@@ -226,11 +230,44 @@ function buildRunway(scene, K, solids, x0, z0, x1, z1, w = 11) {
     }
   }
   for (const list of [K.cands, K.sites]) if (list) for (let i = list.length - 1; i >= 0; i--) { const c = list[i], t = (c.x - x0) * dx + (c.z - z0) * dz, u = (c.x - x0) * nx + (c.z - z0) * nz; if (t > -20 && t < L + 46 && Math.abs(u) < 15) list.splice(i, 1); }
-  const SEG = 40, geo = new THREE.PlaneGeometry(w, L, 2, SEG), pos = geo.attributes.position;
+  // BARRANCOS EN EL CORREDOR: donde el terreno cae más de 1,2 m por debajo de los bordes de la pista (el foso de Huracán), la
+  // pista no se hunde en él: pasa por un VIADUCTO de hormigón a nivel, con vigas de borde, pilares y colisión, y se funde con la
+  // rasante normal a ambos lados. Sin barranco, la pista queda exactamente como antes.
+  const lowAt = (v) => Math.min(terrainH(x0 + dx * v - nx * w * 0.45, z0 + dz * v - nz * w * 0.45), terrainH(x0 + dx * v, z0 + dz * v), terrainH(x0 + dx * v + nx * w * 0.45, z0 + dz * v + nz * w * 0.45));
+  const edgeAt = (v) => Math.max(terrainH(x0 + dx * v - nx * (w / 2 + 3), z0 + dz * v - nz * (w / 2 + 3)), terrainH(x0 + dx * v + nx * (w / 2 + 3), z0 + dz * v + nz * (w / 2 + 3)));
+  let gs = null, ge = null;
+  for (let v = 0; v <= L; v += 0.5) { if (edgeAt(v) - lowAt(v) > 1.2) { if (gs === null) gs = v; ge = v; } }
+  let deckY = 0;
+  if (gs !== null) {
+    gs = Math.max(0, gs - 1.5); ge = Math.min(L, ge + 1.5);
+    deckY = (edgeAt(Math.max(0, gs - 1)) + edgeAt(Math.min(L, ge + 1))) / 2 + 0.06;
+  }
+  const RAMP = 3;
+  const runY = (x, z, v) => {
+    const t = terrainH(x, z) + 0.06;
+    if (gs === null || v < gs - RAMP || v > ge + RAMP) return t;
+    if (v >= gs && v <= ge) return deckY;
+    const k = v < gs ? (v - (gs - RAMP)) / RAMP : ((ge + RAMP) - v) / RAMP, s = k * k * (3 - 2 * k);
+    return t + (deckY - t) * s;
+  };
+  if (gs !== null) {
+    const mx = (x0 + dx * (gs + ge) / 2), mz = (z0 + dz * (gs + ge) / 2), len = ge - gs;
+    const ax = Math.abs(dx) > Math.abs(dz); // eje de la pista (la de Huracán va a lo largo de z)
+    const bx = ax ? len : w + 1.0, bz = ax ? w + 1.0 : len;
+    const slab = (cx, cz, sx, sz, y0, y1, col, tag = 'static') => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, y1 - y0, sz), new THREE.MeshStandardMaterial({ color: col, roughness: 0.95 })); m.position.set(cx, (y0 + y1) / 2, cz); m.castShadow = m.receiveShadow = true; scene.add(m); if (tag) K.solid(cx - sx / 2, cx + sx / 2, y0, y1, cz - sz / 2, cz + sz / 2, tag); };
+    slab(mx, mz, bx, bz, deckY - 0.75, deckY - 0.04, 0x8d8d86);                 // tablero (la pista va encima)
+    for (const s of [-1, 1]) slab(mx + (ax ? 0 : nx * s * (w / 2 + 0.55)), mz + (ax ? nz * s * (w / 2 + 0.55) : 0), ax ? len + 0.4 : 0.5, ax ? 0.5 : len + 0.4, deckY - 0.75, deckY + 0.5, 0x777770, 'static'); // vigas de borde (se saltan)
+    const n = Math.max(2, Math.round(len / 5));
+    for (let i = 0; i <= n; i++) for (const s of [-1, 1]) {                    // pilares que bajan al fondo del foso
+      const v = gs + (len * i) / n, px = x0 + dx * v + nx * s * (w / 2 - 0.4), pz = z0 + dz * v + nz * s * (w / 2 - 0.4), fl = Math.min(lowAt(v), terrainH(px, pz)) - 0.5;
+      slab(px, pz, 1.1, 1.1, fl, deckY - 0.75, 0x7c7c75, null);
+    }
+  }
+  const SEG = 60, geo = new THREE.PlaneGeometry(w, L, 2, SEG), pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const u = pos.getX(i), v = pos.getY(i) + L / 2;
     const x = x0 + dx * v + nx * u, z = z0 + dz * v + nz * u;
-    pos.setXYZ(i, x, terrainH(x, z) + 0.06, z);
+    pos.setXYZ(i, x, runY(x, z, v), z);
   }
   geo.rotateX(0); geo.computeVertexNormals();
   // textura: asfalto con borde, línea central discontinua y números de umbral

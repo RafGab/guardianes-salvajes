@@ -190,7 +190,7 @@ export function build(K, { scene }) {
   let nBlue = 0;
   const bluePalm = (x, z, s) => {
     for (let i = 0; i < 55; i++) rng.next();       // mismas tiradas que gastaba cada manglar: el resto del mapa no se mueve
-    const g = terrainH(x, z), file = nBlue++ % 2 ? 'palmera_azul2' : 'palmera_azul', h = br(5.6, 7.4) * s;
+    const g = terrainH(x, z), file = nBlue++ % 2 ? 'palmera_azul2' : 'palmera_azul', h = br(3.8, 8.2) * s;
     if (g > 0.05 && !portalFront(x, z) && !onRunway(x, z, 3) && placeModel(K, BM, file, '*', { x, z, h, ry: br(0, Math.PI * 2), sink: 0.15, solid: false }))
       K.solid(x - 0.4, x + 0.4, g - 1, g + h * 0.6, z - 0.4, z + 0.4, 'tree');
     blocked.push({ x, z, hw: 2.6 * s, hd: 2.6 * s });

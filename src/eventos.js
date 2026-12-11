@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { terrainH, CFG } from './terrain.js';
 import { HEALTH } from './skills/config.js';
+import { propModel } from './props.js';
 
 /* ======================================================================
    EVENTOS OCASIONALES DE CADA MUNDO (se AÑADEN a los peligros de siempre; no tocan el mapa ni sus elementos)
@@ -213,6 +214,15 @@ class RayoPerseguidor extends Base {
 const FLAME_PROFILE = [[0, 0], [0.55, 0.05], [0.8, 0.28], [0.78, 0.55], [0.55, 0.95], [0.3, 1.35], [0.1, 1.75], [0, 2.0]].map(([r, y]) => new THREE.Vector2(r, y));
 const FLAME_GEO = new THREE.LatheGeometry(FLAME_PROFILE, 10); FLAME_GEO.userData.shared = true;
 function mkFlame(h, r) {
+  // LLAMA_FUEGO.glb (modelo oficial): la envoltura mide 2 de alto como la llama de antes, así que la lógica de escala del evento no cambia
+  const mdl = propModel('llama_fuego');
+  if (mdl) {
+    const g = new THREE.Group();
+    mdl.scale.setScalar(2);
+    mdl.traverse((o) => { if (o.isMesh && o.material && !o.material.userData.llama) { o.material.userData.llama = true; o.material.emissive = new THREE.Color(0xff7a20); o.material.emissiveMap = o.material.map || null; o.material.emissiveIntensity = 0.85; o.castShadow = false; } });
+    g.add(mdl); g.userData.h = h; g.userData.r = r; g.scale.set(r, h / 2, r); g.userData.model = true;
+    return g;
+  }
   const g = new THREE.Group();
   [[0xe8321a, 1, 1], [0xff8f1a, 0.72, 0.8], [0xffe14a, 0.42, 0.55]].forEach(([c, s, hh], i) => {
     const m = new THREE.Mesh(FLAME_GEO, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.96 - i * 0.04 }));
@@ -377,6 +387,15 @@ class PequenasOlas extends Base {
 /* ---------------------------------------------------------------------- */
 const TW_GEO = (() => { const g = new THREE.TorusGeometry(1, 0.05, 5, 18); g.userData.shared = true; return g; })();
 function mkTumble(size) {
+  // PLANTA_RODANTE.glb (modelo oficial): esfera de ramas secas; el centro del modelo coincide con el de la bola de antes
+  const mdl = propModel('planta_rodante');
+  if (mdl) {
+    const g = new THREE.Group(), k = size * 1.9;
+    mdl.scale.setScalar(k); mdl.position.y = -k * 0.5;
+    mdl.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    g.add(mdl); g.userData.size = size;
+    return g;
+  }
   const g = new THREE.Group(), cols = [0x8a6a3a, 0xb89a62, 0x6e5230];
   for (let i = 0; i < 7; i++) {
     const m = new THREE.Mesh(TW_GEO, new THREE.MeshStandardMaterial({ color: cols[i % 3], roughness: 1, flatShading: true }));

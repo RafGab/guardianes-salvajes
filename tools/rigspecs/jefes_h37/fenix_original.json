@@ -1,0 +1,231 @@
+{
+ "_comentario": "Fénix original (FENIX_ORIGINAL.glb, H3.5 oficial): ave erguida con alas en V y cola que cae a un lado. Sin patas visibles (vuelo). Coordenadas del modelo normalizado (x ±0.5, y 0..1, z ±0.13).",
+ "joints": {
+  "root": [
+   0,
+   0.45,
+   0.0
+  ],
+  "spine": [
+   0,
+   0.52,
+   0.03
+  ],
+  "chest": [
+   0,
+   0.6,
+   0.04
+  ],
+  "neck": [
+   0,
+   0.68,
+   0.05
+  ],
+  "head": [
+   0,
+   0.75,
+   0.06
+  ],
+  "head_end": [
+   0,
+   0.8,
+   0.1
+  ],
+  "tail_c_1": [
+   0.03,
+   0.34,
+   -0.06
+  ],
+  "tail_c_2": [
+   0.08,
+   0.22,
+   -0.12
+  ],
+  "tail_c_3": [
+   0.07,
+   0.12,
+   -0.1
+  ],
+  "tail_c_4": [
+   0.06,
+   0.05,
+   -0.06
+  ],
+  "tail_c_end": [
+   0.05,
+   0.0,
+   -0.03
+  ],
+  "tail_la_1": [
+   0.08,
+   0.3,
+   -0.1
+  ],
+  "tail_la_2": [
+   0.16,
+   0.2,
+   -0.11
+  ],
+  "tail_la_3": [
+   0.22,
+   0.12,
+   -0.1
+  ],
+  "tail_la_4": [
+   0.26,
+   0.06,
+   -0.08
+  ],
+  "tail_la_end": [
+   0.28,
+   0.02,
+   -0.06
+  ],
+  "wing_L_1": [
+   0.06,
+   0.58,
+   0.0
+  ],
+  "wing_L_2": [
+   0.16,
+   0.66,
+   0
+  ],
+  "wing_L_3": [
+   0.28,
+   0.76,
+   0
+  ],
+  "wing_L_4": [
+   0.4,
+   0.86,
+   0
+  ],
+  "wing_L_end": [
+   0.48,
+   0.95,
+   0
+  ],
+  "wing_R_1": [
+   -0.06,
+   0.58,
+   0.0
+  ],
+  "wing_R_2": [
+   -0.16,
+   0.66,
+   0
+  ],
+  "wing_R_3": [
+   -0.28,
+   0.76,
+   0
+  ],
+  "wing_R_4": [
+   -0.4,
+   0.86,
+   0
+  ],
+  "wing_R_end": [
+   -0.48,
+   0.95,
+   0
+  ]
+ },
+ "chains": [
+  "tail_c",
+  "tail_la"
+ ],
+ "radius": {
+  "root": 0.05,
+  "spine": 0.05,
+  "chest": 0.05,
+  "neck": 0.035,
+  "head": 0.04
+ },
+ "power": 3,
+ "smooth": 4,
+ "sideMargin": 0.03,
+ "euclidK": 3,
+ "cut": {
+  "groups": {
+   "WL": [
+    "wing_L"
+   ],
+   "WR": [
+    "wing_R"
+   ],
+   "T": [
+    "tail_"
+   ],
+   "H": [
+    "head",
+    "neck"
+   ]
+  },
+  "apart": [
+   [
+    "WL",
+    "T"
+   ],
+   [
+    "WR",
+    "T"
+   ],
+   [
+    "WL",
+    "WR"
+   ],
+   [
+    "WL",
+    "H"
+   ],
+   [
+    "WR",
+    "H"
+   ]
+  ]
+ },
+ "extra": [
+  {
+   "name": "tail_c_1",
+   "parent": "root"
+  },
+  {
+   "name": "tail_c_2",
+   "parent": "tail_c_1"
+  },
+  {
+   "name": "tail_c_3",
+   "parent": "tail_c_2"
+  },
+  {
+   "name": "tail_c_4",
+   "parent": "tail_c_3"
+  },
+  {
+   "name": "tail_c_end",
+   "parent": "tail_c_4"
+  },
+  {
+   "name": "tail_la_1",
+   "parent": "root"
+  },
+  {
+   "name": "tail_la_2",
+   "parent": "tail_la_1"
+  },
+  {
+   "name": "tail_la_3",
+   "parent": "tail_la_2"
+  },
+  {
+   "name": "tail_la_4",
+   "parent": "tail_la_3"
+  },
+  {
+   "name": "tail_la_end",
+   "parent": "tail_la_4"
+  }
+ ]
+}

@@ -7,6 +7,7 @@ export const MOBILE_MODELS = new Set([
  "halley.glb",
  "jago.glb",
  "kairo.glb",
+ "kerberos.glb",
  "kraken.glb",
  "kyra.glb",
  "leviatan.glb",

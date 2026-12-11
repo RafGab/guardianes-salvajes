@@ -163,7 +163,8 @@ export function createCenizaraFX(C) {
   const radd = (geo, key, m, col) => rockBatch.add(geo, key, m, col);
   const W = (x, y, z, ry = 0, rx = 0, rz = 0) => mkFrame(add, M(x, y, z, rx, ry, rz));
   const WR = (x, y, z, ry = 0, rx = 0, rz = 0) => mkFrame(radd, M(x, y, z, rx, ry, rz));
-  const lists = { seco: [], fuego: [], crys: [], rocas: [], fant: [] };
+  const lists = { seco: [], fuego: [], crys: [], rocas: [], fant: [], fire3: [] };
+  const fireTree = !!pieceInfo('arbol_de_fuego', '*');
   const deferred = [];        // árboles: se construyen al final (si nada los ha tapado)
   const clears = [];          // huellas de los objetos nuevos (para no dejar candidatos dentro)
   const flame = (p, s) => extra.flames.push([p.x, p.y, p.z, s]);
@@ -590,9 +591,18 @@ export function createCenizaraFX(C) {
     const { x, z, s, ry } = T, g = G(x, z);
     if (T.t === 'seco' || T.t === 'fuego') {
       const h = (T.t === 'seco' ? 4.6 + T.h * 3 : 5 + T.h * 2.6) * s;
+      if (T.t === 'fuego' && fireTree) {
+        // ARBOL_DE_FUEGO.glb: pequeños, medianos y grandes según su posición (no todos iguales); más bajo y ancho que el árbol de antes
+        const q = Math.abs(Math.sin(x * 12.9898 + z * 78.233)) % 1, hf = q < 0.4 ? 2.4 + q * 2 : q < 0.8 ? 3.6 + (q - 0.4) * 3 : 5.4 + (q - 0.8) * 4;
+        lists.fire3.push({ x, y: g - 0.1, z, h: hf * s, ry });
+        const rr0 = 0.3 + hf * 0.05;
+        K.solid(x - rr0, x + rr0, g - 1, g + hf * 0.5, z - rr0, z + rr0, 'tree');
+        if (R.chance(0.35)) flame({ x, y: g + 0.3, z }, 0.5);
+      } else {
       (T.t === 'seco' ? lists.seco : lists.fuego).push({ x, y: g - 0.15, z, h, ry, rx: T.tilt[0] + T.lean, rz: T.tilt[1] });
       K.solid(x - 0.35, x + 0.35, g - 1, g + h * 0.55, z - 0.35, z + 0.35, 'tree');
       if (T.t === 'fuego' && R.chance(0.35)) flame({ x, y: g + 0.3, z }, 0.5);
+      }
       for (let i = 0; i < R.int(1, 3); i++) { const a = R.range(0, TAU), d = R.range(1.2, 2.8); W(x + Math.cos(a) * d, G(x + Math.cos(a) * d, z + Math.sin(a) * d) + 0.06, z + Math.sin(a) * d, R.range(0, TAU)).put(gTrunk, 0, 0, 0, 0.07, R.range(0.8, 1.6), 0.07, R.pick([PAL.char, 0x4a3828]), { rz: Math.PI / 2 }); }
     } else if (T.t === 'caido') {
       const L = (4.5 + T.h * 3.5) * s, r0 = (0.22 + R.range(0, 0.16)) * s, F = W(x, g + r0 * 0.75, z, ry, 0, R.range(-0.04, 0.06));
@@ -848,7 +858,7 @@ export function createCenizaraFX(C) {
       buildTree(T);
     }
     const mobile = K.mobile;
-    for (const [name, list, shadow] of [['arbolseco_lo', lists.seco, !mobile], ['arbolfuego_lo', lists.fuego, !mobile], ['cristal_lo', lists.crys, false], ['rocas_lo', lists.rocas, !mobile], ['arbol_seco_fantasia', lists.fant, !mobile]]) {
+    for (const [name, list, shadow] of [['arbolseco_lo', lists.seco, !mobile], ['arbolfuego_lo', lists.fuego, !mobile], ['cristal_lo', lists.crys, false], ['rocas_lo', lists.rocas, !mobile], ['arbol_seco_fantasia', lists.fant, !mobile], ['arbol_de_fuego', lists.fire3, !mobile]]) {
       const m = (name === 'arbolseco_lo' && propInstances('arbol_seco_roble', list, { shadow })) || propInstances(name, list, { shadow });   // ARBOL_SECO_ROBLE sustituye a los árboles secos
       if (m) scene.add(m);
     }
