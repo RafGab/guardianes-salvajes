@@ -443,6 +443,15 @@ const VIVID = {
   raspberry: { sat: 2.1, tint: 0xd8405e, emi: 0.38, rough: 0.42 },                       // rojo frambuesa profundo y vibrante
   blueberry: { color: 0x2c2ed8, emissive: 0x6a1ab8, emi: 0.5, rough: 0.3, metal: 0.08 }, // azul intenso con reflejos violeta
   fruta_demonio: { sat: 1.8, emi: 0.45, rough: 0.5 },                                     // mismo diseño, colores más intensos
+  // las ocho frutas originales: mismo modelo y misma textura, con más viveza y un brillo propio de cada piel
+  apple_manglate: { sat: 1.55, emi: 0.34, rough: 0.34 },   // verde manzana jugoso, piel lisa y brillante
+  cloudberry: { sat: 1.5, emi: 0.34, rough: 0.5 },          // naranja ámbar intenso, piel de bayas
+  dragon_fruit: { sat: 1.6, emi: 0.34, rough: 0.45 },       // magenta profundo con escamas verdes vivas
+  granate: { sat: 1.6, emi: 0.32, rough: 0.26 },            // rojo rubí, piel dura y muy brillante
+  higo: { sat: 1.45, emi: 0.34, rough: 0.42 },              // violeta y rosa más profundos
+  horned_melon: { sat: 1.5, emi: 0.34, rough: 0.52 },       // naranja ardiente y verde ácido en los cuernos
+  rambutan: { sat: 1.5, emi: 0.34, rough: 0.6 },            // rojo intenso con púas amarillo-verdosas
+  starfruit: { sat: 1.5, emi: 0.34, rough: 0.3 },           // amarillo dorado cera brillante
 };
 function fromGLB(id) {
   const g = cachedGLB(modelUrl('props/frutas/' + id + '.glb'));
@@ -474,6 +483,7 @@ function fromGLB(id) {
   // un poco de brillo propio con su misma textura: la fruta se ve de lejos incluso a la sombra
   if (mat.map) { mat.emissive = new THREE.Color(0xffffff); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.32; }
   mat.metalness = Math.min(mat.metalness ?? 0, 0.15);
+  for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) if (mat[k]) mat[k].anisotropy = 8;   // texturas nítidas en ángulo
   const V = VIVID[id];                       // frutas con color realzado (la luz del mundo no debe lavarlas)
   if (V) {
     if (V.color != null) mat.color = new THREE.Color(V.color);
