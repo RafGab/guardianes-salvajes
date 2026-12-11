@@ -246,11 +246,14 @@ const PLANS = {
   // DUST STORM: la ESFINGE emblemática del desierto
   sandstorm: {
     need: ['esfinge'],
-    run({ put, T, K, sc, scene }) {
-      const n0 = K.solids.length;
+    run({ put, T, sc }) {
       const res = put('esfinge', 8, { rMin: 38, solidK: 0.82, topK: 0.9, sink: 0.2, slope: 0.4, facing: { x: T.x, z: T.z, add: 0 } });
-      if (res) K.solids.splice(n0); // la caja única de antes se sustituye por la silueta segmentada (ver sphinxSegments)
-      if (res) sphinxSegments(K, sc, res, Math.atan2(T.x - res.x, T.z - res.z), scene);
+      if (!res) return;
+      // EL HUEVO SECRETO: en el suelo, delante de la esfinge (hacia donde mira, el camino del inicio), a la vista y al alcance
+      const ry = Math.atan2(T.x - res.x, T.z - res.z), fx = Math.sin(ry), fz = Math.cos(ry);
+      const ext = res.hx * Math.abs(fx) + res.hz * Math.abs(fz);
+      const ex = res.x + fx * (ext + 5.5), ez = res.z + fz * (ext + 5.5);
+      sc.medals = [{ x: ex, y: terrainH(ex, ez) + 1.5, z: ez, kind: 'medal', secret: 'esfinge', solid: true }];
     },
   },
 };
@@ -284,59 +287,6 @@ function apocaliaPad(K, sc, scene, spot, placed, shipAt) {
   scene.add(grp);
   sc.medals = [{ x, y: top + 1.5, z, kind: 'medal', secret: 'base', solid: true }];
   sc.eggPad = { x, z, top, hw: HW };
-}
-
-/* ---- LA ESFINGE ESCALABLE (Dust Storm) ----
-   La esfinge ya no es una caja sólida: se segmenta en celdas de 1 m (la altura real de su silueta, medida sobre la malla del
-   modelo), así el héroe sube por donde el modelo sube y no atraviesa nada. Una escalinata de piedra arenisca sube por detrás
-   (sobre el lomo, a la altura de los hombros) y encima hay una plataforma con el huevo secreto del mundo. */
-function sphinxSegments(K, sc, res, ry, scene) {
-  const info = pieceInfo('esfinge', '*');
-  if (!info) { sc.sphinx = null; return; }
-  const h = res.h, c = Math.cos(ry), s = Math.sin(ry), co = centerOf(info, h, ry), ox = res.x - co.ox, oz = res.z - co.oz;
-  const CELL = 1.0, cells = new Map(), v = new THREE.Vector3();
-  info.proto.updateMatrixWorld(true);
-  info.proto.traverse((o) => {
-    if (!o.isMesh) return;
-    const P = o.geometry.attributes.position;
-    for (let i = 0; i < P.count; i++) {
-      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
-      const wx = ox + h * (v.x * c + v.z * s), wz = oz + h * (-v.x * s + v.z * c), wy = res.y + h * v.y;
-      const k = Math.floor(wx / CELL) + ',' + Math.floor(wz / CELL);
-      const e = cells.get(k);
-      if (!e) cells.set(k, { ix: Math.floor(wx / CELL), iz: Math.floor(wz / CELL), top: wy });
-      else if (wy > e.top) e.top = wy;
-    }
-  });
-  sc.sphinx = { x: res.x, z: res.z, y: res.y, h, ry, cells: [...cells.values()].map((e) => [e.ix, e.iz, +e.top.toFixed(2)]) };
-  for (const e of cells.values()) if (e.top > res.y + 0.35) K.solid(e.ix * CELL, (e.ix + 1) * CELL, res.y - 1, e.top - 0.04, e.iz * CELL, (e.iz + 1) * CELL, 'mundo');
-  // ESCALINATA por detrás: sube 3,6 m en 10 m (escalones de 0,4 m) hasta el lomo, a lo ancho de 3 m
-  const fx = Math.sin(ry), fz = Math.cos(ry), at = (u, w) => [res.x + fx * u + fz * w, res.z + fz * u - fx * w];
-  const BACK_TOP = 3.8, U0 = -16, U1 = -6.2, Q = 0.4, step = [];
-  const seen = new Set();
-  for (let u = U0; u <= U1; u += 0.5) for (let w = -1.6; w <= 1.6; w += 0.5) {
-    const [x, z] = at(u, w), ix = Math.floor(x), iz = Math.floor(z), k = ix + ',' + iz;
-    if (seen.has(k) || cells.has(k)) continue;
-    seen.add(k);
-    const cu = (ix + 0.5 - res.x) * fx + (iz + 0.5 - res.z) * fz;                    // u del centro de la celda
-    const top = res.y + Math.min(BACK_TOP, Math.max(0, Math.round(((cu - U0) / (U1 - U0)) * BACK_TOP / Q) * Q));
-    const g = terrainH(ix + 0.5, iz + 0.5);
-    if (top > g + 0.1) step.push([ix, iz, g, top]);
-  }
-  if (step.length) {
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xd3ae75, roughness: 0.95, flatShading: true }), step.length);
-    const m4 = new THREE.Matrix4();
-    step.forEach(([ix, iz, g, top], i) => {
-      m4.makeScale(1, top - g + 0.6, 1).setPosition(ix + 0.5, (g - 0.6 + top) / 2, iz + 0.5);
-      mesh.setMatrixAt(i, m4);
-      K.solid(ix, ix + 1, g - 1, top, iz, iz + 1, 'mundo');
-    });
-    mesh.castShadow = mesh.receiveShadow = true;
-    scene.add(mesh);
-  }
-  // EL HUEVO SECRETO: sobre el lomo, justo detrás de la cabeza, a la vista desde la escalinata
-  const [ex, ez] = at(-3.6, 0);
-  sc.medals = [{ x: ex, y: res.y + 3.8 + 1.5, z: ez, kind: 'medal', secret: 'esfinge', solid: true }];
 }
 
 /* ---- pista de la avioneta: franja de asfalto que sigue el relieve, con líneas de eje y de umbral (sin colisión) ---- */

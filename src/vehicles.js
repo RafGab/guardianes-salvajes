@@ -97,7 +97,7 @@ const TYPES = {
     cam: { dist: 15, pitch: 0.22, aim: 1.6 },
   },
   ship: {
-    kind: 'ship', aligned: true, rollFix: Math.PI / 2, yawFix: -Math.PI / 2,
+    kind: 'ship', aligned: true, rollFix: Math.PI / 2, yawFix: Math.PI / 2,   // yawFix: la proa del modelo mira hacia +z (el eje de avance del vehículo)
     label: 'nave espacial', icon: '🛸', model: 'nave_space', len: 7, hideRider: true,
     maxF: 34, maxR: 12, accel: 14, brake: 20, steer: 1.15, climb: 12, ceil: 80, strafe: 11,
     seat: [0, 0.5, 0],

@@ -4,7 +4,7 @@
    trono grande (nuevos3d.js). El resto usan estos escondites: sitios llanos, alcanzables y apartados del inicio.
    ====================================================================== */
 const HIDDEN = {
-  sandstorm: [80, -16], quake: [-60, -52], hurricane: [64, -72], flood: [40, -52], ice: [-28, -92], extreme: [-92, -20],
+  sandstorm: [80, -16], quake: [-60, -52], hurricane: [91.6, -97], flood: [40, -52], ice: [-28, -92], extreme: [-92, -20],
 };
 
 export function medalsFor(levelId, world, player) {
