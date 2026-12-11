@@ -14,8 +14,8 @@ import { modelUrl } from './scale.js';
 const TAU = Math.PI * 2;
 
 export const FRUIT_BY_LEVEL = {
-  flood: 'apple_manglate', ice: 'blueberry', sandstorm: 'fruta_demonio', fire: 'granate',
-  hurricane: 'starfruit', quake: 'rambutan', rockslide: 'higo', campfire: 'raspberry',
+  flood: 'apple_manglate', ice: 'cloudberry', sandstorm: 'horned_melon', fire: 'granate',
+  hurricane: 'starfruit', quake: 'rambutan', rockslide: 'higo', campfire: 'dragon_fruit',
   extreme: 'pina', // APOCALIA conserva la piña dorada original
 };
 
