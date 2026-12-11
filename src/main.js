@@ -24,6 +24,7 @@ import { clamp, damp } from './utils.js';
 import { LEVELS } from './levels.js';
 import { WorldSelect } from './worldselect.js';
 import { CinematicIntro } from './intro/intro.js';
+import { VideoIntro } from './intro/video_intro.js'; // intro nueva (9 vídeos + música); la 3D anterior sigue en intro.js (?intro=3d)
 import { Save } from './save.js';
 import { ITEMS } from './items.js';
 import { IS_TOUCH } from './platform.js';
@@ -215,13 +216,14 @@ async function doLoadLevel(level, minMs) {
 }
 const worldSel = new WorldSelect();
 // Intro cinematográfica: se muestra al abrir el juego (mientras el juego carga detrás) y se puede repetir desde el título
-const intro = new CinematicIntro({
+const USE_3D_INTRO = URLQ.get('intro') === '3d';
+const intro = USE_3D_INTRO ? new CinematicIntro({
   onDone: () => { try { audio.startMusic(); } catch (e) { /* sin audio */ } },
   // Bada, Kairo y Jaglion aparecen en la intro con SU MODELO 3D del juego (el mismo que controla el jugador)
   getModel: (id) => (hasGLB(id) ? getHeroModel(id) : null),
-});
+}) : new VideoIntro({ onDone: () => { try { audio.startMusic(); } catch (e) { /* sin audio */ } } });
 window.__intro = intro; // acceso para pruebas
-if (URLQ.get('intro') !== '0') intro.showGate();
+if (URLQ.get('intro') !== '0') intro.showGate(); // ?intro=0 la omite
 window.__ws = worldSel; // acceso para pruebas
 function enterMissions() {
   mode = 'worlds';
