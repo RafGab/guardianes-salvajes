@@ -14,8 +14,8 @@ import { modelUrl } from './scale.js';
 const TAU = Math.PI * 2;
 
 export const FRUIT_BY_LEVEL = {
-  flood: 'apple_manglate', ice: 'cloudberry', sandstorm: 'horned_melon', fire: 'granate',
-  hurricane: 'starfruit', quake: 'rambutan', rockslide: 'higo', campfire: 'dragon_fruit',
+  flood: 'apple_manglate', ice: 'blueberry', sandstorm: 'fruta_demonio', fire: 'granate',
+  hurricane: 'starfruit', quake: 'rambutan', rockslide: 'higo', campfire: 'raspberry',
   extreme: 'pina', // APOCALIA conserva la piña dorada original
 };
 
@@ -29,6 +29,9 @@ export const FRUIT_INFO = {
   rambutan: { name: 'Rambután', plural: 'Rambutanes', glow: 0xff5a20 },
   higo: { name: 'Higo', plural: 'Higos', glow: 0xff3ad0 },
   dragon_fruit: { name: 'Fruta del dragón', plural: 'Frutas del dragón', glow: 0xff3ab0 },
+  raspberry: { name: 'Frambuesa', plural: 'Frambuesas', glow: 0xff2a5a },
+  blueberry: { name: 'Arándano', plural: 'Arándanos', glow: 0x4a6aff },
+  fruta_demonio: { name: 'Fruta demonio', plural: 'Frutas demonio', glow: 0xff2ad0 },
   pina: { name: 'Piña dorada', plural: 'Piñas doradas', glow: 0xffb030 },
 };
 
@@ -422,6 +425,8 @@ BUILD.pina = function () {
   };
 };
 
+BUILD.raspberry = BUILD.dragon_fruit; BUILD.blueberry = BUILD.cloudberry; BUILD.fruta_demonio = BUILD.horned_melon;   // plan B si el modelo no carga
+
 /* ---------- caché: cada fruta se construye una sola vez ---------- */
 const CACHE = {};
 onEvict((urls) => { for (const id in CACHE) if (urls.some((u) => u.endsWith('/frutas/' + id + '.glb'))) delete CACHE[id]; });
@@ -434,6 +439,11 @@ function proto(id) {
    fruta por archivo) y sustituye a la fruta construida con código. Se normaliza como las demás: centrada en el origen
    y de unos 2 de ancho (la fruta final se escala al tamaño de la antigua piña). Sus cintas de energía vienen en el propio
    modelo. Si el archivo no se pudo cargar, se usa la fruta de código de siempre. */
+const VIVID = {
+  raspberry: { sat: 2.1, tint: 0xd8405e, emi: 0.38, rough: 0.42 },                       // rojo frambuesa profundo y vibrante
+  blueberry: { color: 0x2c2ed8, emissive: 0x6a1ab8, emi: 0.5, rough: 0.3, metal: 0.08 }, // azul intenso con reflejos violeta
+  fruta_demonio: { sat: 1.8, emi: 0.45, rough: 0.5 },                                     // mismo diseño, colores más intensos
+};
 function fromGLB(id) {
   const g = cachedGLB(modelUrl('props/frutas/' + id + '.glb'));
   if (!g) return null;
@@ -464,6 +474,16 @@ function fromGLB(id) {
   // un poco de brillo propio con su misma textura: la fruta se ve de lejos incluso a la sombra
   if (mat.map) { mat.emissive = new THREE.Color(0xffffff); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.32; }
   mat.metalness = Math.min(mat.metalness ?? 0, 0.15);
+  const V = VIVID[id];                       // frutas con color realzado (la luz del mundo no debe lavarlas)
+  if (V) {
+    if (V.color != null) mat.color = new THREE.Color(V.color);
+    if (V.tint) mat.color.multiply(new THREE.Color(V.tint));
+    if (V.emi != null) { mat.emissive = new THREE.Color(V.emissive ?? 0xffffff); if (mat.map) mat.emissiveMap = mat.map; else mat.emissive = new THREE.Color(V.emissive); mat.emissiveIntensity = V.emi; }
+    if (V.rough != null) mat.roughness = V.rough;
+    if (V.metal != null) mat.metalness = V.metal;
+    if (V.sat) { mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `float lu = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114)); gl_FragColor.rgb = clamp(mix(vec3(lu), gl_FragColor.rgb, ${V.sat.toFixed(2)}), 0.0, 1.0);\n#include <dithering_fragment>`); }; mat.customProgramCacheKey = () => 'vivid' + id; }
+    mat.needsUpdate = true;
+  }
   return { parts: [[geo, mat]], swirl: null, r: 1 };
 }
 let HALO = null;
