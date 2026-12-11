@@ -158,6 +158,7 @@ const PLANS = {
       placed.push({ x: p[0], z: p[1], r: rad });
       sc.vehicles = [...(sc.vehicles || []), { type: 'ship', x: p[0], z: p[1], ry: Math.atan2(S.x - p[0], S.z - p[1]) + Math.PI / 2 }];
       apocaliaPad(K, sc, scene, spot, placed, p);
+      apocaliaBases(K, sc, scene, spot, placed, p);
     },
   },
   // HURRICANE: pista de despegue de la avioneta (franja asfaltada con marcas, sin árboles ni sólidos en su corredor)
@@ -287,6 +288,66 @@ function apocaliaPad(K, sc, scene, spot, placed, shipAt) {
   scene.add(grp);
   sc.medals = [{ x, y: top + 1.5, z, kind: 'medal', secret: 'base', solid: true }];
   sc.eggPad = { x, z, top, hw: HW };
+}
+
+/* ---- BASES AÉREAS DE APOCALIA ----
+   Tres bases suspendidas sobre la ciudad (el suelo de Apocalia está demasiado ocupado por ruinas para posar una nave): losa de
+   25 × 30 m sostenida por un pilón, a 8 m por encima de lo más alto que haya debajo, con plataforma circular de aterrizaje con
+   balizas de neón, pista de despegue iluminada hacia +x, hangar abierto hacia la plataforma y torre de control con cabina de
+   cristal. La losa es sólida (la nave se posa encima; el borde está despejado, sin muros ni barandillas) y no ocupa el suelo:
+   el recorrido a pie por las calles no cambia. Se ven desde el aire por sus luces de neón. */
+function apocaliaBases(K, sc, scene, spot, placed, shipAt) {
+  const bases = [];
+  const metal = new THREE.MeshStandardMaterial({ color: 0x2a2640, metalness: 0.7, roughness: 0.4 });
+  const padM = new THREE.MeshStandardMaterial({ color: 0x1c1a2c, metalness: 0.4, roughness: 0.6 });
+  const neonC = new THREE.MeshBasicMaterial({ color: 0x59d8ff, toneMapped: false });
+  const neonV = new THREE.MeshBasicMaterial({ color: 0xb06aff, toneMapped: false });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x6adfff, emissive: 0x2a9ad0, emissiveIntensity: 0.9, transparent: true, opacity: 0.8 });
+  const grp = new THREE.Group(); grp.name = 'basesAereas'; scene.add(grp);
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = mat === metal || mat === padM; grp.add(m); return m; };
+  const box = (cx, cy, cz, sx, sy, sz, mat) => add(new THREE.BoxGeometry(sx, sy, sz), mat, cx, cy, cz);
+  const HX = 12.5, Z0 = -20, Z1 = 10;                                   // la losa cubre x ± 12,5 y z desde -20 hasta +10 respecto al centro de la pista
+  for (let n = 0; n < 3; n++) {
+    let q = null;
+    for (let i = 0; i < 60 && !q; i++) {
+      const c = spot(0, 96, 3.2, 3, 400, 0.4);
+      if (c && Math.abs(c[0]) < 84 && Math.abs(c[1]) < 84 && Math.hypot(c[0] - shipAt[0], c[1] - shipAt[1]) > 30 && bases.every((b) => Math.hypot(b.x - c[0], b.z - c[1]) > 55)) q = c;
+    }
+    if (!q) continue;
+    const [x, z] = q, R = 8;
+    let top = -1e9;
+    for (const sl of K.solids) if (sl.y1 - sl.y0 < 60 && sl.x0 < x + HX && sl.x1 > x - HX && sl.z0 < z + Z1 && sl.z1 > z + Z0) top = Math.max(top, sl.y1);
+    for (let u = -HX; u <= HX; u += 4) for (let v = Z0; v <= Z1; v += 4) top = Math.max(top, terrainH(x + u, z + v));
+    const py = top + 8, g0 = terrainH(x, z);
+    box(x, py - 0.45, z + (Z0 + Z1) / 2, HX * 2, 0.9, Z1 - Z0, metal);                       // losa
+    box(x, py - 0.95, z + (Z0 + Z1) / 2, HX * 2 - 1.5, 0.3, Z1 - Z0 - 1.5, neonV);            // luz bajo la losa
+    box(x, (g0 - 1 + py - 0.9) / 2, z, 1.8, py - 0.9 - g0 + 1, 1.8, metal);                  // pilón central
+    K.solid(x - HX, x + HX, py - 0.9, py, z + Z0, z + Z1, 'mundo');
+    K.solid(x - 0.9, x + 0.9, g0 - 1, py - 0.9, z - 0.9, z + 0.9, 'mundo');
+    add(new THREE.CylinderGeometry(R, R, 0.12, 40), padM, x, py + 0.06, z);
+    add(new THREE.TorusGeometry(R - 0.3, 0.12, 6, 48), neonC, x, py + 0.14, z).rotation.x = Math.PI / 2;
+    add(new THREE.TorusGeometry(R * 0.45, 0.1, 6, 36), neonV, x, py + 0.14, z).rotation.x = Math.PI / 2;
+    for (let a = 0; a < 8; a++) box(x + Math.cos(a * TAU / 8) * (R - 1.2), py + 0.13, z + Math.sin(a * TAU / 8) * (R - 1.2), 0.5, 0.08, 0.5, neonC);
+    for (let t = 0; t < 4; t++) box(x + R + 1.6 + t * 1.2, py + 0.1, z, 0.7, 0.06, 0.3, t % 2 ? neonC : neonV);   // pista hacia +x (el borde queda despejado)
+    // hangar (al norte, -z): tres muros y techo, abierto hacia la plataforma
+    const hz = z - R - 4.8, hw = 5.5, hd = 3.4, hh = 5.2;
+    box(x, py + hh / 2, hz - hd, hw * 2, hh, 0.6, metal); box(x - hw, py + hh / 2, hz, 0.6, hh, hd * 2, metal); box(x + hw, py + hh / 2, hz, 0.6, hh, hd * 2, metal);
+    box(x, py + hh + 0.25, hz, hw * 2 + 1, 0.5, hd * 2 + 1, metal); box(x, py + hh - 0.15, hz + hd, hw * 2, 0.12, 0.2, neonC);
+    K.solid(x - hw, x + hw, py, py + hh - 1.2, hz - hd - 0.3, hz - hd + 0.3, 'building');
+    K.solid(x - hw - 0.3, x - hw + 0.3, py, py + hh - 1.2, hz - hd, hz + hd, 'building');
+    K.solid(x + hw - 0.3, x + hw + 0.3, py, py + hh - 1.2, hz - hd, hz + hd, 'building');
+    // torre de control (oeste): fuste, cabina de cristal y aro de neón
+    const tx = x - HX + 2.2, tz = z + 6;
+    add(new THREE.CylinderGeometry(0.9, 1.2, 9, 12), metal, tx, py + 4.5, tz);
+    add(new THREE.CylinderGeometry(2.0, 1.6, 1.9, 12), glass, tx, py + 9.9, tz);
+    add(new THREE.CylinderGeometry(2.3, 2.3, 0.3, 12), metal, tx, py + 11, tz);
+    add(new THREE.TorusGeometry(1.8, 0.08, 6, 24), neonV, tx, py + 8.9, tz).rotation.x = Math.PI / 2;
+    K.solid(tx - 1.2, tx + 1.2, py, py + 9, tz - 1.2, tz + 1.2, 'building');
+    const L = new THREE.PointLight(n % 2 ? 0xb06aff : 0x59d8ff, 5, 36, 1.6); L.position.set(x, py + 5, z); grp.add(L);
+    placed.push({ x, z, r: 5 });
+    bases.push({ x, z, y: py, r: R, hx: HX, z0: z + Z0, z1: z + Z1 });
+  }
+  sc.baseAerea = bases;
 }
 
 /* ---- pista de la avioneta: franja de asfalto que sigue el relieve, con líneas de eje y de umbral (sin colisión) ---- */
