@@ -423,7 +423,9 @@ export function decorCampfire(K, scene, { clear }) {
     const p = spot(4.2, 1.2);
     if (!p) continue;
     const g = Math.min(...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => terrainH(p[0] + a * 3.5, p[1] + b * 3.5)));
-    const m = piece(group, 'mundo_campfire', name, { x: p[0], y: g - 0.35, z: p[1], h, ry: quarter() });
+    const ry = quarter();
+    if (name === 'casa_sur') continue;   // cabaña borrosa del oeste del río, retirada (el hueco se conserva para que el resto no cambie de sitio)
+    const m = piece(group, 'mundo_campfire', name, { x: p[0], y: g - 0.35, z: p[1], h, ry });
     if (m) fitSolid(K, m, 0.74, 0.92);
   }
   // SANTUARIO de piedra (bajo, decorado: se pasa por encima). El árbol de la maqueta se retiró: se veía borroso y con la copa rota

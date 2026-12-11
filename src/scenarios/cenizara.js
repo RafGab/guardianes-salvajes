@@ -766,12 +766,7 @@ export function build(K, { scene }) {
     crystals(lx + 1.4, lz - 1.4, 4, 0.8, top);
     for (const [ox, oz] of [[-1.6, 1.4], [0.4, 1.6], [1.8, -0.2]]) cone(lx + ox, top, lz + oz);
     K.cand('ledge', lx - 1.2, top + 0.02, lz, { zone: 'mirador de cristal', needsTool: 'rope' });
-    extra.platforms.push({ x: 31, z: lz, y: T3Y + 1.2, w: 2.4, d: 2.4, axis: 'y', amp: 1.2, sp: 0.8, ph: 0, kind: 'hang' });
-    extra.platforms.push({ x: 35.2, z: lz, y: T3Y + 3.5, w: 2.4, d: 2.4, axis: 'y', amp: 1.3, sp: 0.8, ph: 1.6, kind: 'hang' });
-    cone(31, T3Y + 2.6, lz); cone(35.2, T3Y + 5, lz);
-    // vigas de las que cuelgan las cadenas
-    K.box(33, T3Y + 13, lz, 8.5, 0.6, 0.6, 0x1a1616, { solid: false });
-    for (const x of [28.6, 37.6]) K.box(x, T3Y - 0.2, lz + 1.6, 0.6, 13.6, 0.6, 0x1a1616, { tag: 'pillar' });
+    // (se quitó el ascensor colgante de cadenas —las dos plataformas 'hang', su viga y sus pilares— por su mal acabado)
   }
   for (let i = 0; i < 16; i++) { const x = rr(-96, 96), z = rr(-90, -34); if (onTerrace(x, z) && volcR(x, z) > VOLC.R + 2 && !lavaNear(x, z, 1) && arenaFree(x, z, 1) && !nearSafe(x, z, 12) && free(x, z, 2, 2)) { cand(i % 3 ? 'street' : 'clearing', x, G(x, z), z, { zone: 'terraza del portal', type: i % 3 ? 'ground' : 'clearing' }); if (i % 2) coneG(x, z); } }
   for (const p of K.scatter(26, { x0: -100, x1: 100, z0: -96, z1: -32 }, { minDist: 7, accept: (x, z) => volcR(x, z) > VOLC.R && !lavaNear(x, z, 1) && arenaFree(x, z, 2) && !nearSafe(x, z, 16) && roadD(x, z) > 5 && free(x, z, 2, 2) })) {

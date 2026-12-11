@@ -46,7 +46,7 @@ const DOCK = { x: 12, z0: -78, z1: -100 };                  // muelle del sur (l
 // costa de la isla: radio según el ángulo
 const islandR = (a) => 84 + 8 * Math.sin(3 * a + 1) + 5 * Math.sin(5 * a - 0.4);
 // medidas de las piezas a altura 1 (para colocar las colisiones antes de que lleguen los modelos)
-const FB = { faro: [0.563, 0.57], tiki: [1.172, 0.325], rocas: [1.195, 1.182], coral: [1.279, 1.093], arrecife_lo: [0.923, 0.614], ciudad: [1.4, 1.394], castillo: [0.922, 0.831] };
+const FB = { faro: [0.563, 0.57], tiki: [1.172, 0.325], rocas: [1.195, 1.182], coral: [1.279, 1.093], arrecife_lo: [0.923, 0.614], ciudad: [1.4, 1.394], castillo: [0.922, 0.831], '*': [0.92, 1.21] };
 
 function tsunamiTerrain(x, z) {
   const d = Math.hypot(x, z), R = islandR(Math.atan2(z, x));
@@ -108,6 +108,35 @@ export function build(K, { scene }) {
   block(CIT.x, CIT.z, cit.hx + 2, cit.hz + 2);
   K.buildings.push({ x: CIT.x, z: CIT.z, w: cit.hx * 1.2, d: cit.hz * 1.2, h: CH * 0.8, roofY: cit.y + CH * 0.8, kind: 'ciudadela de las cúpulas', solid: null, model: 'mundo_agua' });
   for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + 0.5, x = CIT.x + Math.cos(a) * (cit.hx + 3.5), z = CIT.z + Math.sin(a) * (cit.hz + 3.5); K.cand('street', x, terrainH(x, z), z, { zone: 'ciudadela de las cúpulas', type: 'ground' }); }
+
+  /* ---- PORTALES MONUMENTALES (PORTAL_MUNDO_AGUA.glb): los grandes castillos de la civilización acuática ----
+     Son ~1 de cada 5 construcciones (las casas siguen siendo las viviendas de la población). Se colocan en puntos altos y
+     bien repartidos (separados 27 m como mínimo), fuera de caminos, laguna y arena del jefe; las casas se reparten
+     alrededor (bloquean su huella). Usan un generador propio: el resto del mundo no cambia de sitio. */
+  const PORTALS = [];
+  if (pieceInfo('portal_agua', '*') || !K.noPortal) {
+    let seed = 90211;
+    const prr = (a, b) => { seed = (seed * 1664525 + 1013904223) >>> 0; return a + (seed / 4294967296) * (b - a); };
+    const nP = mob ? 4 : 8, PH = 13;
+    for (let k = 0; k < nP; k++) {
+      let best = null;
+      for (let i = 0; i < 700; i++) {
+        const x = prr(-92, 92), z = prr(-84, 78), r = 8.5, hy = terrainH(x, z);
+        if (hy < 2.0 || inWater(x, z) || isBlocked(x, z, r) || nearRoute(x, z, r) || onPath(x, z, r + 2) || slopeAt(x, z, r * 0.7) > 2.4) continue;
+        if (PORTALS.some((q) => Math.hypot(q.x - x, q.z - z) < 27) || Math.hypot(x - CIT.x, z - CIT.z) < 26) continue;
+        const sc = hy + prr(0, 2.5);                       // mejor cuanto más alto (puntos elevados)
+        if (!best || sc > best.sc) best = { x, z, sc };
+      }
+      if (!best) continue;
+      // la fachada mira hacia el centro de la isla (el sendero y la ciudad), girada a múltiplos de 90°
+      const ry = Math.round(Math.atan2(-best.x, -best.z) / (Math.PI / 2)) * (Math.PI / 2);
+      put('portal_agua', '*', { x: best.x, z: best.z, h: PH, ry, sink: 0.35, solidK: 0.5, topK: 0.9, tag: 'building' });
+      block(best.x, best.z, 8, 8);
+      K.buildings.push({ x: best.x, z: best.z, w: 8, d: 8, h: PH * 0.8, roofY: terrainH(best.x, best.z) + PH * 0.8, kind: 'portal monumental', solid: null, model: 'portal_agua' });
+      PORTALS.push({ x: best.x, z: best.z });
+    }
+  }
+  K.extra && (K.extra.portales = PORTALS);
 
   /* ---- CASAS DE CÚPULAS: muros blancos, cúpulas y azoteas azules (colores de la ciudad de MUNDO AGUA) ---- */
   const wall = [0xeef2f4, 0xe4ecef, 0xf2efe8];
