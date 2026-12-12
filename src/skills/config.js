@@ -522,18 +522,21 @@ export const HEALTH = {
 
 // BOTIQUINES Y BEBIDAS: recuperación, capacidad de la mochila y aspecto. `flat` = puntos; `pct` = % de la vida máxima.
 export const HEAL_ITEMS = {
-  drink: { id: 'drink', name: 'Bebida energética', short: '+20', flat: 20, cap: 3, color: '#3de0c8', icon: '🥤' },
-  kit: { id: 'kit', name: 'Botiquín', short: '+50', flat: 50, cap: 3, color: '#f4f4f4', icon: '✚' },
-  kit25: { id: 'kit25', name: 'Botiquín amarillo', short: '25 %', pct: 0.25, cap: 3, color: '#ffd23a', icon: '✚' },
+  pot_fire: { id: 'pot_fire', name: 'Poción de fuego', short: '20 %', pct: 0.2, cap: 3, color: '#ff7a2a', icon: '🧪', potion: true, model: 'pocion_fire' },
+  pot_hurricane: { id: 'pot_hurricane', name: 'Poción de huracán', short: '20 %', pct: 0.2, cap: 3, color: '#5ac8ff', icon: '🧪', potion: true, model: 'pocion_hurricane' },
+  pot_plant: { id: 'pot_plant', name: 'Poción de naturaleza', short: '20 %', pct: 0.2, cap: 3, color: '#7be04a', icon: '🧪', potion: true, model: 'pocion_plant' },
+  kit25: { id: 'kit25', name: 'Botiquín verde', short: '25 %', pct: 0.25, cap: 3, color: '#2ee06a', icon: '✚' },
   kit50: { id: 'kit50', name: 'Botiquín azul', short: '50 %', pct: 0.5, cap: 3, color: '#3a8cff', icon: '✚' },
-  kit75: { id: 'kit75', name: 'Botiquín rojo', short: '75 %', pct: 0.75, cap: 3, color: '#ff3a3a', icon: '✚' },
-  kit100: { id: 'kit100', name: 'Botiquín verde', short: '100 %', pct: 1, cap: 3, color: '#2ee06a', icon: '✚' },
+  kit75: { id: 'kit75', name: 'Botiquín dorado', short: '75 %', pct: 0.75, cap: 3, color: '#ffc21a', icon: '✚' },
+  kit100: { id: 'kit100', name: 'Botiquín rojo', short: '100 %', pct: 1, cap: 3, color: '#ff2a2a', icon: '✚' },
 };
-export const HEAL_ORDER = ['drink', 'kit', 'kit25', 'kit50', 'kit75', 'kit100'];
+export const HEAL_ORDER = ['pot_fire', 'pot_hurricane', 'pot_plant', 'kit25', 'kit50', 'kit75', 'kit100'];
+// Poción temática de cada mundo ('potion' en el reparto)
+export const POTION_BY_LEVEL = { campfire: 'pot_fire', fire: 'pot_fire', sandstorm: 'pot_fire', hurricane: 'pot_hurricane', flood: 'pot_hurricane', ice: 'pot_hurricane', extreme: 'pot_hurricane', quake: 'pot_plant', rockslide: 'pot_plant' };
 // Reparto por nivel (cuántos de cada tipo aparecen en el mapa) y objetos extra dentro de la arena del jefe
 export const PICKUP_SPAWN = {
-  perLevel: { drink: 4, kit: 3, kit25: 2, kit50: 1, kit75: 1, kit100: 1 },
-  arena: ['drink', 'kit25'],
+  perLevel: { potion: 4, kit25: 4, kit50: 2, kit75: 1, kit100: 1 },
+  arena: ['potion', 'kit25'],
   radius: 1.7,           // distancia de recogida
 };
 // Escombros y obstáculos que los poderes pueden destruir (vida de cada uno)

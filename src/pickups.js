@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { terrainH, CFG } from './terrain.js';
 import { makeRng } from './utils.js';
-import { HEAL_ITEMS, PICKUP_SPAWN } from './skills/config.js';
+import { HEAL_ITEMS, PICKUP_SPAWN, POTION_BY_LEVEL } from './skills/config.js';
 import { Save } from './save.js';
 import { propModel } from './props.js';
 
@@ -38,6 +38,26 @@ function shared() {
   return G;
 }
 
+// Botiquín del color de su tipo: se repinta la textura del modelo (las zonas de color toman el tono; las claras, un tinte)
+const KIT_TEX = {};
+function kitTexture(map, hex, type) {
+  if (KIT_TEX[type]) return KIT_TEX[type];
+  const img = map.image, cv = document.createElement('canvas'); cv.width = cv.height = 512;
+  const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, 512, 512);
+  const d = x.getImageData(0, 0, 512, 512), p = d.data, t = [0, 0, 0];
+  t[0] = parseInt(hex.slice(1, 3), 16); t[1] = parseInt(hex.slice(3, 5), 16); t[2] = parseInt(hex.slice(5, 7), 16);
+  for (let i = 0; i < p.length; i += 4) {
+    const mx = Math.max(p[i], p[i + 1], p[i + 2]), mn = Math.min(p[i], p[i + 1], p[i + 2]), sat = mx ? (mx - mn) / mx : 0;
+    const lum = (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) / 255;
+    if (sat > 0.35 && mx > 60) { const k = Math.min(1.25, 0.45 + lum * 1.2); p[i] = t[0] * k; p[i + 1] = t[1] * k; p[i + 2] = t[2] * k; }
+    else if (mx > 110) { p[i] = p[i] * 0.45 + t[0] * 0.55 * lum * 1.2; p[i + 1] = p[i + 1] * 0.45 + t[1] * 0.55 * lum * 1.2; p[i + 2] = p[i + 2] * 0.45 + t[2] * 0.55 * lum * 1.2; }
+  }
+  x.putImageData(d, 0, 0);
+  const tex = new THREE.CanvasTexture(cv); tex.flipY = map.flipY; tex.colorSpace = map.colorSpace; tex.anisotropy = 4;
+  tex.wrapS = map.wrapS; tex.wrapT = map.wrapT; tex.offset.copy(map.offset); tex.repeat.copy(map.repeat);
+  return (KIT_TEX[type] = tex);
+}
+
 function makeMesh(type) {
   const g = shared();
   const it = HEAL_ITEMS[type];
@@ -45,21 +65,21 @@ function makeMesh(type) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  // MODELOS 3D (carpeta MUNDOS): la poción mágica sustituye a la lata y el maletín BOTIQUIN a la caja con cruz.
-  // Los botiquines especiales conservan su color (brillo del maletín, anillo, haz y etiqueta con el porcentaje).
-  const model = propModel(type === 'drink' ? 'pocion' : 'botiquin');
+  // pociones: cada una con su modelo original; botiquines: el mismo maletín repintado del color de su tipo
+  const model = propModel(it.potion ? it.model : 'botiquin');
   if (model) {
-    const h = type === 'drink' ? 0.72 : 0.56;
+    const h = it.potion ? 0.85 : 0.62;
     model.scale.setScalar(h);
-    model.position.y = -h / 2; // centrado en el cuerpo, como las piezas de antes (el cuerpo flota y gira)
-    const special = type !== 'kit' && type !== 'drink';
+    model.position.y = -h / 2; // centrado en el cuerpo (el cuerpo flota y gira)
     model.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = true;
-      if (special || type === 'drink') { o.material = o.material.clone(); o.material.emissive = col.clone(); o.material.emissiveIntensity = special ? 0.32 : 0.12; }
+      o.material = o.material.clone();
+      if (it.potion) { if (o.material.map) { o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0.25; } }
+      else if (o.material.map) { const tx = kitTexture(o.material.map, it.color, type); o.material.map = tx; o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveMap = tx; o.material.emissiveIntensity = 0.28; }
     });
     body.add(model);
-  } else if (type === 'drink') {
+  } else if (it.potion) {
     // lata de bebida energética: cuerpo de color, tapas metálicas y un rayo pintado
     const can = new THREE.Mesh(g.can, new THREE.MeshStandardMaterial({ color: col, roughness: 0.3, metalness: 0.4, emissive: col, emissiveIntensity: 0.35 }));
     can.castShadow = true;
@@ -71,8 +91,8 @@ function makeMesh(type) {
     const bolt2 = bolt.clone(); bolt2.position.z = -0.205; body.add(bolt2);
   } else {
     // maletín de botiquín de reserva (si el modelo aún no ha cargado): blanco con cruz roja; los especiales, de su color
-    const special = type !== 'kit';
-    const boxMat = special ? new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, emissive: col, emissiveIntensity: 0.45 }) : g.white;
+    const special = true;
+    const boxMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, emissive: col, emissiveIntensity: 0.45 });
     const box = new THREE.Mesh(g.box, boxMat);
     box.castShadow = true;
     body.add(box);
@@ -86,7 +106,7 @@ function makeMesh(type) {
     body.add(handle);
   }
   {
-    if (type !== 'drink' && type !== 'kit') {
+    if (!it.potion) {
       // etiqueta con el porcentaje sobre el maletín
       const c = document.createElement('canvas'); c.width = 128; c.height = 64;
       const x = c.getContext('2d');
@@ -153,7 +173,8 @@ export class Pickups {
     const rng = makeRng(hashStr(level.id + ':pickups'));
     for (let i = ok.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [ok[i], ok[j]] = [ok[j], ok[i]]; }
     const types = [];
-    for (const [type, n] of Object.entries(PICKUP_SPAWN.perLevel)) for (let k = 0; k < n; k++) types.push(type);
+    const potion = POTION_BY_LEVEL[level.id] || 'pot_plant';
+    for (const [type, n] of Object.entries(PICKUP_SPAWN.perLevel)) for (let k = 0; k < n; k++) types.push(type === 'potion' ? potion : type);
     const chosen = [];
     const far = (c, sep) => chosen.every((o) => Math.hypot(o.x - c.x, o.z - c.z) >= sep) && avoid.every((v) => Math.hypot(v.x - c.x, v.z - c.z) >= 2.5);
     const take = (filter, sep) => {
@@ -162,7 +183,7 @@ export class Pickups {
       return ok.splice(idx, 1)[0];
     };
     // antes del jefe: un botiquín y una bebida cerca de la zona del combate final
-    const preBoss = level.boss ? ['kit', 'drink'] : [];
+    const preBoss = level.boss ? ['kit50', potion] : [];
     for (const type of preBoss) {
       const c = take((q) => q.dArena > arena.r + 3 && q.dArena < arena.r + 34, 6);
       if (c) { chosen.push({ ...c, type }); types.splice(types.indexOf(type), 1); }
@@ -183,7 +204,8 @@ export class Pickups {
   // Objetos dentro de la arena del jefe (se pueden recoger durante el combate)
   placeArena(level, arena) {
     const picked = Save.pickedIn(level.id);
-    PICKUP_SPAWN.arena.forEach((type, k) => {
+    PICKUP_SPAWN.arena.forEach((t0, k) => {
+      const type = t0 === 'potion' ? POTION_BY_LEVEL[level.id] || 'pot_plant' : t0;
       const pid = `a${k}`;
       if (picked.has(pid)) return;
       const a = 0.9 + k * Math.PI, r = arena.r * 0.62;

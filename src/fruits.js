@@ -14,13 +14,22 @@ import { modelUrl } from './scale.js';
 const TAU = Math.PI * 2;
 
 export const FRUIT_BY_LEVEL = {
-  flood: 'apple_manglate', ice: 'cloudberry', sandstorm: 'horned_melon', fire: 'granate',
-  hurricane: 'starfruit', quake: 'rambutan', rockslide: 'higo', campfire: 'dragon_fruit',
-  extreme: 'pina', // APOCALIA conserva la piña dorada original
+  flood: 'blob_flood', ice: 'blob_ice', sandstorm: 'blob_sandstorm', fire: 'blob_fire',
+  hurricane: 'blob_hurricane', quake: 'blob_quake', rockslide: 'blob_rockslide', campfire: 'blob_campfire',
+  extreme: 'blob_extreme',
 };
 
 // nombre en el contador y color del brillo, las chispas y el aura (tomados de cada imagen)
 export const FRUIT_INFO = {
+  blob_flood: { name: 'Blob de agua', plural: 'Blobs de agua', glow: 0x3ab8ff },
+  blob_ice: { name: 'Blob de hielo', plural: 'Blobs de hielo', glow: 0x9fe4ff },
+  blob_sandstorm: { name: 'Blob de arena', plural: 'Blobs de arena', glow: 0xffc060 },
+  blob_fire: { name: 'Blob de lava', plural: 'Blobs de lava', glow: 0xff6a20 },
+  blob_hurricane: { name: 'Blob de trueno', plural: 'Blobs de trueno', glow: 0x8a7cff },
+  blob_quake: { name: 'Blob de tierra', plural: 'Blobs de tierra', glow: 0xff7ac8 },
+  blob_rockslide: { name: 'Blob de roca', plural: 'Blobs de roca', glow: 0xd8a060 },
+  blob_campfire: { name: 'Blob de Camp Fire', plural: 'Blobs de Camp Fire', glow: 0x4ac8ff },
+  blob_extreme: { name: 'Blob de Apocalia', plural: 'Blobs de Apocalia', glow: 0xc060ff },
   apple_manglate: { name: 'Apple Manglate', plural: 'Apple Manglates', glow: 0x6dff3a },
   cloudberry: { name: 'Cloudberry', plural: 'Cloudberries', glow: 0x4ad8ff },
   horned_melon: { name: 'Horned Melon', plural: 'Horned Melons', glow: 0x3a9cff },
@@ -427,6 +436,8 @@ BUILD.pina = function () {
 
 BUILD.raspberry = BUILD.dragon_fruit; BUILD.blueberry = BUILD.cloudberry; BUILD.fruta_demonio = BUILD.horned_melon;   // plan B si el modelo no carga
 
+for (const id of Object.values(FRUIT_BY_LEVEL)) BUILD[id] = BUILD.pina;   // plan B (sin cintas) si el modelo del blob no carga
+
 /* ---------- caché: cada fruta se construye una sola vez ---------- */
 const CACHE = {};
 onEvict((urls) => { for (const id in CACHE) if (urls.some((u) => u.endsWith('/frutas/' + id + '.glb'))) delete CACHE[id]; });
@@ -530,6 +541,18 @@ function quitarAros(geo) {
   for (let t = 0; t < idx.length; t += 3) if (!aro.has(find(rep[idx[t]]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
   geo.setIndex(new THREE.BufferAttribute(Uint16Array.from(keep), 1));
 }
+function soloMitad(geo) {
+  const p = geo.attributes.position, src = geo.index.array, keep = [];
+  for (let t = 0; t < src.length; t += 3) if ((p.getX(src[t]) + p.getX(src[t + 1]) + p.getX(src[t + 2])) < 0) keep.push(src[t], src[t + 1], src[t + 2]);
+  const used = new Map(), idx = [], at = { position: [], normal: [], uv: [] };
+  for (const i of keep) {
+    let j = used.get(i);
+    if (j === undefined) { j = used.size; used.set(i, j); for (const k in at) { const a = geo.attributes[k]; for (let c = 0; c < a.itemSize; c++) at[k].push(a.array[i * a.itemSize + c]); } }
+    idx.push(j);
+  }
+  for (const k in at) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(at[k]), geo.attributes[k].itemSize));
+  geo.setIndex(idx);
+}
 function fromGLB(id) {
   const g = cachedGLB(modelUrl('props/frutas/' + id + '.glb'));
   if (!g) return null;
@@ -552,10 +575,18 @@ function fromGLB(id) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   if (src.index) geo.setIndex(new THREE.BufferAttribute(src.index.array.slice(), 1));
   if (!na) geo.computeVertexNormals();
+  const isBlob = id.startsWith('blob_');
+  if (id === 'blob_campfire') soloMitad(geo);   // el archivo trae dos blobs juntos: se deja solo uno
   geo.computeBoundingBox();
   const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
   const k = 2.3 / Math.max(sz.x, sz.y, sz.z);
   geo.translate(-c.x, -c.y, -c.z); geo.scale(k, k, k);
+  if (isBlob) {                                  // los blobs conservan su material original (solo un poco de luz propia)
+    const m = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    if (m.map) { m.map.anisotropy = 8; m.emissive = new THREE.Color(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 0.2; }
+    m.metalness = Math.min(m.metalness ?? 0, 0.3); m.needsUpdate = true;
+    return { parts: [[geo, m]], swirl: null, r: 1 };
+  }
   const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
   quitarCintas(id, geo, mat.map);
   quitarAros(geo);
@@ -626,7 +657,7 @@ export function makeFruit(id, size = 0.32) {
 const _M = new THREE.Matrix4(), _M2 = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _V = new THREE.Vector3(), _S = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
 const HALO_GEO = new THREE.PlaneGeometry(1.4, 1.4);
 export class FruitBatch {
-  constructor(id, n, size = 0.32) {
+  constructor(id, n, size = id.startsWith('blob_') ? 0.42 : 0.32) {
     const P = proto(id);
     this.n = n; this.size = size;
     this.group = new THREE.Group();
@@ -643,6 +674,7 @@ export class FruitBatch {
     this.swirl = sw ? inst(sw.geometry, sw.material, n) : null;
     this.halo = inst(HALO_GEO, fruitHaloMaterial(id), n);
     this.halo.renderOrder = 2;
+    this.halo.visible = !id.startsWith('blob_');   // sin auras: solo el modelo
     if (P.crystals) {
       const cm = P.crystalM || (P.crystalM = new THREE.MeshStandardMaterial({ color: P.crystals, emissive: P.crystals, emissiveIntensity: 0.9, metalness: 0.3, roughness: 0.15, transparent: true, opacity: 0.9 }));
       this.crystals = inst(CRYSTAL, cm, n * 5);

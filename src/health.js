@@ -6,7 +6,10 @@ import { Save } from './save.js';
 export class Bag {
   constructor() { this.load(); }
   load() {
-    const saved = Save.bag;
+    const saved = { ...Save.bag };
+    // partidas antiguas: la bebida pasa a ser poción y el botiquín sin color pasa al azul
+    if (saved.drink) saved.pot_plant = (saved.pot_plant || 0) + saved.drink;
+    if (saved.kit) saved.kit50 = (saved.kit50 || 0) + saved.kit;
     this.n = {};
     for (const k of HEAL_ORDER) this.n[k] = Math.max(0, Math.min(HEAL_ITEMS[k].cap, saved[k] || 0));
   }

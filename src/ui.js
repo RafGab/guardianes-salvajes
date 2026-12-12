@@ -508,7 +508,7 @@ export const ui = {
       b.className = 'bag-item';
       b.dataset.type = type;
       b.style.setProperty('--ic', it.color);
-      const ico = type === 'drink' ? `<span class="ico">${it.icon}</span>` : `<span class="ico kit${type === 'kit' ? ' white' : ''}">✚</span>`;
+      const ico = it.potion ? `<span class="ico" style="background:${it.color}55;border-radius:50%">${it.icon}</span>` : `<span class="ico kit">✚</span>`;
       const fx = it.flat != null ? `+${it.flat} vida` : `+${Math.round(it.pct * 100)} % vida`;
       b.innerHTML = `${ico}<span class="nm">${it.name}</span><span class="fx">${fx}</span><span class="qty"></span>`;
       b.title = `${it.name}: recupera ${fx} · capacidad ${it.cap}`;

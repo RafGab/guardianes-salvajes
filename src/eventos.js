@@ -3,6 +3,62 @@ import { terrainH, CFG } from './terrain.js';
 import { HEALTH } from './skills/config.js';
 import { propModel } from './props.js';
 
+// MODELOS DE LOS EVENTOS (carpeta MUNDOS: AGUA_SALPICADURA, CARAMBANO, FALLA_TECTONICA). Si aún no han cargado, se usa
+// la geometría de reserva de cada evento. Las copias comparten geometría y materiales (no se liberan al terminar).
+const EV_MAT = {};
+const FALLA_W = 0.06185;   // el cargador normaliza la altura a 1 y la falla es plana: así 1 de escala vuelve a ser 1 m de ancho
+function evModel(name, tune) {
+  const m = propModel(name);
+  if (!m) return null;
+  m.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!EV_MAT[name]) { EV_MAT[name] = o.material.clone(); tune(EV_MAT[name]); }
+    o.material = EV_MAT[name];
+    if (name === 'ev_falla' && !o.geometry.attributes.color) pintaFalla(o.geometry);
+    o.userData.shared = true; o.geometry.userData.shared = true; o.material.userData.shared = true;
+  });
+  return m;
+}
+// la falla no trae textura (es una placa lobulada con anillos): se le pinta una fisura central a lo largo de su eje z,
+// de borde quebrado (hondo = negro, labios = tierra oscura, exterior = tierra revuelta)
+function pintaFalla(geo) {
+  const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox, cx = (bb.min.x + bb.max.x) / 2, hw = (bb.max.x - bb.min.x) / 2 || 1;
+  const negro = new THREE.Color(0x070302), labio = new THREE.Color(0x3a2313), tierra = new THREE.Color(0x8a6238);
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i) / hw, x = (p.getX(i) - cx) / hw - 0.13 * Math.sin(z * 7) - 0.07 * Math.sin(z * 17);
+    const d = Math.abs(x);
+    if (d < 0.17) c.copy(negro); else if (d < 0.42) c.copy(negro).lerp(labio, (d - 0.17) / 0.25); else c.copy(labio).lerp(tierra, Math.min(1, (d - 0.42) / 0.35));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+// quita una copia sin liberar lo compartido
+function drop(o) { if (o && o.parent) o.parent.remove(o); }
+const waterTune = (m) => { m.transparent = true; m.opacity = 0.9; m.roughness = 0.2; m.metalness = 0.05; m.depthWrite = true; if (m.map) { m.emissive = new THREE.Color(0x7fd8ff); m.emissiveMap = m.map; m.emissiveIntensity = 0.3; } };
+const iceTune = (m) => { m.transparent = true; m.opacity = 0.93; m.roughness = 0.15; if (m.map) { m.emissive = new THREE.Color(0xbfe8ff); m.emissiveMap = m.map; m.emissiveIntensity = 0.28; } };
+const rockTune = (m) => { m.color = new THREE.Color(0xffffff); m.vertexColors = true; m.roughness = 0.95; m.metalness = 0; m.flatShading = true; };
+// masa de agua: una fila de salpicaduras de `width` m de frente y `h` m de alto, orientada con el frente a lo largo de z
+export function mkSplashFront(width, h, n) {
+  const g = new THREE.Group(), parts = [];
+  for (let i = 0; i < n; i++) {
+    const m = evModel('ev_salpicadura', waterTune);
+    if (!m) return null;
+    const k = 1 - 0.3 * Math.abs((i + 0.5) / n - 0.5) * 2;
+    const hh = h * k * rnd(0.85, 1.15), wx = (width / n) * 1.6;
+    m.scale.set(wx / 1.64, hh, wx / 1.64); m.position.set(rnd(-0.4, 0.4), -hh * 0.08, ((i + 0.5) / n - 0.5) * width);
+    m.rotation.y = rnd(0, 6.283);
+    g.add(m); parts.push({ m, h: hh, w: wx / 1.64, ph: rnd(0, 6.283) });
+  }
+  g.userData.parts = parts;
+  return g;
+}
+// hace bullir la masa de agua: cada salpicadura sube, baja y se abre a su ritmo
+export function churn(front, t) {
+  for (const q of front.userData.parts || []) { const a = Math.sin(t * 5 + q.ph); q.m.scale.set(q.w * (1 + 0.1 * a), q.h * (1 + 0.22 * a), q.w * (1 - 0.08 * a)); q.m.rotation.y += 0.01 * Math.sin(q.ph); }
+}
+
 /* ======================================================================
    EVENTOS OCASIONALES DE CADA MUNDO (se AÑADEN a los peligros de siempre; no tocan el mapa ni sus elementos)
    · hurricane  «Rayo perseguidor»      · fire     «Llamas volcánicas»      · flood  «Pequeñas olas»
@@ -42,7 +98,7 @@ function mkShock(col) {
   const m = mkRing(col, 1); m.userData.t = 0; return m;
 }
 function freeObj(o) {
-  o.traverse((m) => { if (m.geometry && !m.userData.shared) m.geometry.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); });
+  o.traverse((m) => { if (m.geometry && !m.userData.shared && !m.geometry.userData.shared) m.geometry.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { if (!x.userData.shared) x.dispose(); }); });
   if (o.parent) o.parent.remove(o);
 }
 
@@ -349,7 +405,7 @@ class PequenasOlas extends Base {
       live = true;
       if (w.ph === 'wait') {
         if (e.t < w.d) continue;
-        w.m = mkWave(w.w); w.m.visible = false; this.group.add(w.m);
+        w.m = mkSplashFront(w.w, 2.4, 5) || mkWave(w.w); w.m.visible = false; this.group.add(w.m);
         w.rip = mkRing(0x9ff4ff, 1.6); this.group.add(w.rip); w.rip.position.set(w.cx, this.ground(w.cx, w.cz) + 0.12, w.cz);
         w.ph = 'warn'; w.t = 0; w.x = w.cx; w.z = w.cz; this.snd('hiss');
       }
@@ -363,7 +419,8 @@ class PequenasOlas extends Base {
       w.dist += w.speed * dt; w.x += w.dirx * w.speed * dt; w.z += w.dirz * w.speed * dt;
       const gy = this.ground(w.x, w.z), rise = Math.min(1, w.dist / 2.5) * (w.dist > w.len - 3 ? Math.max(0, (w.len - w.dist) / 3) : 1);
       w.m.position.set(w.x, gy + 0.05, w.z); w.m.rotation.y = Math.atan2(w.dirx, w.dirz) - Math.PI / 2; w.m.scale.set(1, Math.max(0.02, rise), 1);
-      w.m.userData.foam.position.y = 0.62 + 0.04 * Math.sin(w.dist * 4);
+      if (w.m.userData.foam) w.m.userData.foam.position.y = 0.62 + 0.04 * Math.sin(w.dist * 4); else churn(w.m, w.dist / w.speed);
+      if (Math.random() < 0.5) { const o = rnd(-w.w / 2, w.w / 2); ctx.fx.splash(w.x - w.dirz * o, gy + 0.2, w.z + w.dirx * o, 4, 0.7); }
       // cresta viva: rocío y espuma a lo ancho de la ola, burbujas que se quedan atrás y estela de agua
       for (let q = 0; q < 3; q++) { const o = rnd(-w.w / 2, w.w / 2); ctx.fx.spray(w.x - w.dirz * o, gy + 0.9 * rise, w.z + w.dirx * o, w.dirx * 1.5, rnd(1.5, 3.2) * rise, w.dirz * 1.5, 0.8); }
       if (Math.random() < 0.5) { const o = rnd(-w.w / 2, w.w / 2); ctx.fx.mist(w.x - w.dirz * o - w.dirx * 1.2, gy + 0.3, w.z + w.dirx * o - w.dirz * 1.2, 0xe8f8ff, 0.7); }
@@ -592,7 +649,10 @@ class GrietaSismica extends Base {
       // pequeñas grietas detrás del héroe avisan (temblor MUY leve, solo ambiental: nunca bloquea los controles)
       if (e.small.length < 7 && Math.random() < dt * 5) {
         const a = rnd(0, 6.28), r = rnd(5, 12), x = P.x - this.hdg.x * 10 + Math.cos(a) * r, z = P.z - this.hdg.z * 10 + Math.sin(a) * r;
-        const m = new THREE.Mesh(CRACK_GEO, new THREE.MeshBasicMaterial({ color: 0x1a0f08 })); m.userData.shared = true; m.scale.set(rnd(1.4, 3), 1, rnd(0.12, 0.25)); m.rotation.y = rnd(0, 3.14); m.position.set(x, this.ground(x, z) + 0.06, z);
+        let m = evModel('ev_falla', rockTune);
+        if (m) { const k = rnd(1, 1.8) * FALLA_W; m.scale.set(k, 0.12, k); }
+        else { m = new THREE.Mesh(CRACK_GEO, new THREE.MeshBasicMaterial({ color: 0x1a0f08 })); m.userData.shared = true; m.scale.set(rnd(1.4, 3), 1, rnd(0.12, 0.25)); }
+        m.rotation.y = rnd(0, 3.14); m.position.set(x, this.ground(x, z) + 0.06, z);
         this.group.add(m); e.small.push(m);
       }
       ctx.chase.shake(0.03 + 0.02 * Math.sin(e.t * 25));
@@ -609,14 +669,24 @@ class GrietaSismica extends Base {
         e.acc -= 1.5;
         e.hx += e.dx * 1.5 + (-e.dz) * Math.sin(e.segs.length * 0.9) * 0.35; e.hz += e.dz * 1.5 + e.dx * Math.sin(e.segs.length * 0.9) * 0.35;
         const w = rnd(1.4, 2.1), gy = this.ground(e.hx, e.hz), g = new THREE.Group();
-        const dark = new THREE.Mesh(CRACK_GEO, new THREE.MeshBasicMaterial({ color: 0x120a06 })); dark.userData.shared = true; dark.scale.set(w, 1, 1.7); g.add(dark);
-        const rim = new THREE.Mesh(CRACK_GEO, new THREE.MeshBasicMaterial({ color: 0x6a4a2a })); rim.userData.shared = true; rim.scale.set(w + 0.5, 1, 2.1); rim.position.y = -0.02; g.add(rim);
-        g.position.set(e.hx, gy + 0.07, e.hz); g.rotation.y = Math.atan2(e.dx, e.dz) + Math.PI / 2; g.userData.w = w;
+        const patch = (side, len) => {                       // un parche de la falla: se abre creciendo desde el anterior
+          const m = evModel('ev_falla', rockTune);
+          if (!m) return false;
+          m.scale.set(len * FALLA_W * 0.72, 0.24, len * FALLA_W * 1.25); m.rotation.y = (side ? Math.sign(side) * rnd(0.7, 1.1) : rnd(-0.18, 0.18)) + (Math.random() < 0.5 ? Math.PI : 0); m.position.x = side; g.add(m); return true;
+        };
+        if (patch(0, w + 1.1)) {
+          if (e.segs.length % 4 === 3) patch((Math.random() < 0.5 ? -1 : 1) * (w * 0.5 + 0.8), rnd(1.1, 1.6));   // ramificaciones
+          g.scale.setScalar(0.05);
+        } else {
+          const dark = new THREE.Mesh(CRACK_GEO, new THREE.MeshBasicMaterial({ color: 0x120a06 })); dark.userData.shared = true; dark.scale.set(w, 1, 1.7); g.add(dark);
+        }
+        g.position.set(e.hx, gy + 0.03, e.hz); g.rotation.y = Math.atan2(e.dx, e.dz); g.userData.w = w;
         this.group.add(g); e.segs.push({ g, x: e.hx, z: e.hz, w });
         ctx.fx.dustPuff(e.hx, gy + 0.3, e.hz, 1.6); ctx.fx.dustPuff(e.hx + rnd(-1, 1), gy + 0.9, e.hz + rnd(-1, 1), 1.9);
         for (let q = 0; q < 3; q++) ctx.fx.rock(e.hx + rnd(-0.8, 0.8), gy + 0.2, e.hz + rnd(-0.8, 0.8));
       }
       ctx.chase.shake(0.05);
+      for (const s of e.segs) if (s.g.scale.x < 1) s.g.scale.setScalar(Math.min(1, s.g.scale.x + dt * 3.2));
       // ¿pisa la grieta? (por el aire se salta; el escudo protege del todo)
       if (e.t > 0.3 && this.air() < 0.8) {
         for (const s of e.segs) {
@@ -633,12 +703,86 @@ class GrietaSismica extends Base {
     }
     // final: nube de polvo y la grieta se cierra poco a poco
     const k = Math.max(0, 1 - e.t / 2.5);
-    for (const s of e.segs) { s.g.scale.set(1, 1, Math.max(0.02, k)); s.g.position.y = this.ground(s.x, s.z) + 0.07; }
+    for (const s of e.segs) { s.g.scale.set(Math.max(0.02, k), Math.max(0.02, k), 1); s.g.position.y = this.ground(s.x, s.z) + 0.03 - (1 - k) * 0.3; }
     for (const m of e.small) m.scale.x *= 0.98;
     if (e.t < 1 && Math.random() < 0.6 && e.segs.length) { const s = e.segs[Math.floor(Math.random() * e.segs.length)]; ctx.fx.dustPuff(s.x, this.ground(s.x, s.z) + 0.6, s.z, 2); }
     return e.t > 2.5;
   }
-  kill(e) { for (const s of e.segs) freeObj(s.g); for (const m of e.small) freeObj(m); e.segs = []; e.small = []; }
+  kill(e) { for (const s of e.segs) { drop(s.g); } for (const m of e.small) drop(m); e.segs = []; e.small = []; }
+}
+
+/* ---------------------------------------------------------------------- */
+/*  NIEVE · CAÍDA DE CARÁMBANOS                                           */
+/* ---------------------------------------------------------------------- */
+const ICICLE_GEO = (() => { const g = new THREE.ConeGeometry(0.16, 1, 8); g.rotateX(Math.PI); g.translate(0, 0.5, 0); g.userData.shared = true; return g; })();
+const ICICLE_MAT = new THREE.MeshStandardMaterial({ color: 0xcfeeff, roughness: 0.1, emissive: 0x3a6a90, emissiveIntensity: 0.4 }); ICICLE_MAT.userData.shared = true;
+class Carambanos extends Base {
+  constructor(ctx) { super(ctx, { first: [10, 16], gap: [13, 22] }); }
+  launch() {
+    const p = this.prog, P = this.P, H = this.hdg, v = pick(['lluvia', 'linea', 'cerco']);
+    const n = Math.round(rnd(4, 6) + 3 * p), L = [];
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 10; k++) {
+        let x, z;
+        if (v === 'linea') { const d = 3 + i * 2.3; x = P.x + H.x * d + rnd(-1, 1); z = P.z + H.z * d + rnd(-1, 1); }
+        else if (v === 'cerco') { const a = (i / n) * 6.283 + rnd(-0.3, 0.3), r = rnd(3.5, 6); x = P.x + Math.cos(a) * r; z = P.z + Math.sin(a) * r; }
+        else { const a = rnd(0, 6.283), r = i === 0 ? rnd(0, 1.5) : rnd(2, 9); x = P.x + H.x * 3 + Math.cos(a) * r; z = P.z + H.z * 3 + Math.sin(a) * r; }
+        if (!this.okSpot(x, z, 4) || L.some((o) => Math.hypot(o.x - x, o.z - z) < 1.8)) continue;
+        L.push({ x, z, d: i * rnd(0.18, 0.4), h: rnd(1.4, 2.6), top: rnd(14, 21), ph: 'wait', t: 0 }); break;
+      }
+    }
+    if (!L.length) return null;
+    this.say('carambanos', '🧊 ¡Caen carámbanos!', 'Sal de los círculos azules o usa el escudo', false);
+    this.snd('crack');
+    return { v, L, t: 0 };
+  }
+  tick(e, dt) {
+    e.t += dt; const ctx = this.ctx; let live = false;
+    for (const l of e.L) {
+      if (l.ph === 'done') continue;
+      live = true;
+      if (l.ph === 'wait') {
+        if (e.t < l.d) continue;
+        l.gy = this.ground(l.x, l.z);
+        l.ring = mkRing(0x8fe0ff, 1.3); this.group.add(l.ring); l.ring.position.set(l.x, l.gy + 0.12, l.z);
+        l.mesh = evModel('ev_carambano', iceTune);
+        if (l.mesh) { l.mesh.scale.setScalar(l.h); l.mesh.rotation.x = Math.PI; l.mesh.userData.flip = true; }
+        else { l.mesh = new THREE.Mesh(ICICLE_GEO, ICICLE_MAT); l.mesh.userData.shared = true; l.mesh.scale.set(l.h, l.h, l.h); }
+        l.mesh.position.set(l.x, l.gy + l.top, l.z); this.group.add(l.mesh);
+        if (l.mesh.userData.flip) { l.mesh.rotation.x = 0; }
+        l.ph = 'warn'; l.t = 0; l.vy = 0;
+      }
+      l.t += dt;
+      if (l.ph === 'warn') {                                   // tiembla arriba y suelta escarcha antes de desprenderse
+        const k = Math.min(1, l.t / 1.3);
+        l.ring.userData.setOp(0.45 + 0.55 * Math.abs(Math.sin(l.t * (6 + 12 * k)))); l.ring.scale.set(1.3 * (1.3 - 0.35 * k), 1, 1.3 * (1.3 - 0.35 * k));
+        l.mesh.position.x = l.x + Math.sin(l.t * 40) * 0.06 * k;
+        if (Math.random() < 0.25) ctx.fx.mist(l.x, l.gy + l.top + 0.5, l.z, 0xeef8ff, 0.8);
+        if (l.t > 1.3) { l.ph = 'fall'; this.snd('wind'); }
+      } else if (l.ph === 'fall') {
+        l.vy -= 28 * dt; l.mesh.position.y += l.vy * dt; l.mesh.position.x = l.x;
+        if (Math.random() < 0.5) ctx.fx.iceShard(l.x, l.mesh.position.y + l.h, l.z, 0.4);
+        if (l.mesh.position.y <= l.gy + 0.05) this.land(l);
+      } else {
+        const k = Math.max(0, 1 - l.t / 1.4);
+        l.ring.userData.setOp(0.4 * k); l.mesh.scale.setScalar(Math.max(0.01, l.h * k)); l.mesh.position.y = l.gy - (1 - k) * 0.4;
+        if (l.t > 1.4) { drop(l.mesh); freeObj(l.ring); l.mesh = l.ring = null; l.ph = 'done'; }
+      }
+    }
+    return !live;
+  }
+  land(l) {
+    const ctx = this.ctx; l.ph = 'broken'; l.t = 0; l.mesh.position.y = l.gy;
+    ctx.chase.shake(0.1); this.snd('crack');
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; ctx.fx.iceShard(l.x + Math.cos(a) * rnd(0.1, 0.9), l.gy + rnd(0.2, 0.9), l.z + Math.sin(a) * rnd(0.1, 0.9), rnd(0.8, 1.6)); }
+    for (let i = 0; i < 7; i++) ctx.fx.mist(l.x + rnd(-1, 1), l.gy + 0.3, l.z + rnd(-1, 1), 0xf2faff, 1.4);
+    if (this.air() < 1.8) this.strikeAt(l.x, l.z, 1.2, 8, '🧊 ¡Te cae un carámbano!', 'Sal del círculo azul o usa el escudo');
+  }
+  kill(e) { for (const l of e.L) { drop(l.mesh); if (l.ring) freeObj(l.ring); l.mesh = l.ring = null; l.ph = 'done'; } }
+}
+// varios eventos a la vez en un mundo (Nieve: bola de nieve y carámbanos)
+function juntos(list) {
+  return { list, reset: () => list.forEach((e) => e.reset()), update: (dt) => list.forEach((e) => e.update(dt)), dispose: () => list.forEach((e) => e.dispose()) };
 }
 
 export function createEventos(scenario, ctx) {
@@ -648,11 +792,11 @@ export function createEventos(scenario, ctx) {
     case 'flood': return new PequenasOlas(ctx);
     case 'sandstorm': return new PlantasRodadoras(ctx);
     case 'campfire': return new CaidaTroncos(ctx);
-    case 'ice': return new BolaNieve(ctx);
+    case 'ice': return juntos([new BolaNieve(ctx), new Carambanos(ctx)]);
     case 'quake': return new GrietaSismica(ctx);
     default: return null;
   }
 }
 // peso para pruebas: acceso a las clases por nombre
-export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, GrietaSismica };
+export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, Carambanos, GrietaSismica };
 void HEALTH;

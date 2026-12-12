@@ -1,3 +1,4 @@
+import { mkSplashFront, churn } from '../eventos.js';
 import * as THREE from 'three';
 import { propPiece } from '../props.js';
 import { terrainH, CFG } from '../terrain.js';
@@ -252,9 +253,12 @@ export function makeWave() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 2;
   const surgeAt = CFG.SURGE_T ?? 120;
+  // masa de agua del tsunami con el modelo AGUA_SALPICADURA: una fila de salpicaduras enormes que avanza con el frente
+  let big = null;
+  const holder = new THREE.Group(); holder.add(mesh);
   const update = (W) => {
     const mt = W ? W.missionT : 0, k = (mt - (surgeAt - 14)) / 22; // 0 → 1: aparece, avanza, crece y rompe
-    if (!(k > 0 && k < 1)) { mesh.visible = false; return; }
+    if (!(k > 0 && k < 1)) { mesh.visible = false; if (big) big.visible = false; return; }
     mesh.visible = true;
     const wl = waterLevel(W);
     const front = 330 - 185 * Math.min(1, k / 0.72);            // del horizonte a la costa este (x ≈ 145)
@@ -272,8 +276,17 @@ export function makeWave() {
       }
     }
     geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+    if (!big) {                                              // dos filas intercaladas: masa de agua continua
+      const a = mkSplashFront(L * 0.72, 1, 18), b = mkSplashFront(L * 0.68, 0.72, 19);
+      if (a && b) { big = new THREE.Group(); b.position.x = -9; big.add(a, b); big.userData.parts = [...a.userData.parts, ...b.userData.parts]; holder.add(big); }
+    }
+    if (big) {
+      big.visible = true; big.position.set(front - 4, wl - 1, 0); big.scale.set(1 + H * 0.02, H * 0.85, 1);
+      churn(big, mt * 0.5);
+      mesh.visible = k > 0.05; mat.opacity *= 0.55;           // la cortina de fondo queda tenue detrás de la espuma
+    }
   };
-  return { mesh, update };
+  return { mesh: holder, update };
 }
 
 /* ======================================================================

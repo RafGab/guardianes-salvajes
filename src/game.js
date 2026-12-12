@@ -20,7 +20,7 @@ import { FrostFreeze } from './freeze.js';
 import { HeroSkills } from './skills/hero.js';
 import { Vfx2 } from './skills/vfx2.js';
 import { Team } from './team.js';
-import { TEAM, HERO_SKILLS, HEALTH, HEAL_ITEMS, MINIONS, DESTRUCTIBLE, BUTTON_TIMES, SPEED_DOUBLE } from './skills/config.js';
+import { TEAM, HERO_SKILLS, HEALTH, HEAL_ITEMS, POTION_BY_LEVEL, MINIONS, DESTRUCTIBLE, BUTTON_TIMES, SPEED_DOUBLE } from './skills/config.js';
 import { Bag, healAmount } from './health.js';
 import { Pickups } from './pickups.js';
 import { WeaponSystem } from './weapons/system.js';
@@ -1467,7 +1467,7 @@ export class Game {
     if (this.boss && this.bossStats) this.bossStats.soldiers++;
     ui.battleLog(`💥 ${m.cat.name} derrotado`, 'hero');
     const chance = m.kind === 'bruto' ? 0.6 : MINIONS.dropChance;
-    if (Math.random() < chance) this.pickups.drop(m.kind === 'bruto' ? 'kit25' : 'drink', m.pos.x, m.pos.z);
+    if (Math.random() < chance) this.pickups.drop(m.kind === 'bruto' ? 'kit25' : POTION_BY_LEVEL[this.mission.id] || 'pot_plant', m.pos.x, m.pos.z);
   }
   // Un héroe cae: entra el siguiente disponible; si no queda ninguno, el equipo es derrotado
   heroDown(name, wipe) {
