@@ -579,7 +579,8 @@ function fromGLB(id) {
   if (id === 'blob_campfire') soloMitad(geo);   // el archivo trae dos blobs juntos: se deja solo uno
   geo.computeBoundingBox();
   const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
-  const k = 2.3 / Math.max(sz.x, sz.y, sz.z);
+  // el Blob de Tierra es un murciélago: sus alas ocupan la medida mayor y el cuerpo quedaba pequeño (se iguala por el cuerpo)
+  const k = (id === 'blob_quake' ? 1.75 : 1) * 2.3 / Math.max(sz.x, sz.y, sz.z);
   geo.translate(-c.x, -c.y, -c.z); geo.scale(k, k, k);
   if (isBlob) {                                  // los blobs conservan su material original (solo un poco de luz propia)
     const m = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;

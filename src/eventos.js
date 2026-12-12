@@ -39,6 +39,11 @@ function drop(o) { if (o && o.parent) o.parent.remove(o); }
 const waterTune = (m) => { m.transparent = true; m.opacity = 0.9; m.roughness = 0.2; m.metalness = 0.05; m.depthWrite = true; if (m.map) { m.emissive = new THREE.Color(0x7fd8ff); m.emissiveMap = m.map; m.emissiveIntensity = 0.3; } };
 const iceTune = (m) => { m.transparent = true; m.opacity = 0.93; m.roughness = 0.15; if (m.map) { m.emissive = new THREE.Color(0xbfe8ff); m.emissiveMap = m.map; m.emissiveIntensity = 0.28; } };
 const rockTune = (m) => { m.color = new THREE.Color(0xffffff); m.vertexColors = true; m.roughness = 0.95; m.metalness = 0; m.flatShading = true; };
+const glow = (col, k) => (m) => { if (m.map) { m.emissive = new THREE.Color(col); m.emissiveMap = m.map; m.emissiveIntensity = k; } };
+const rayoTune = (m) => { glow(0xfff2b0, 0.9)(m); m.fog = false; };
+const nubeTune = (m) => { m.color = new THREE.Color(0x8a92a8); m.roughness = 1; m.metalness = 0; glow(0x2a3550, 0.25)(m); };
+const lluviaTune = (m) => { m.transparent = true; m.opacity = 0.3; m.depthWrite = false; m.color = new THREE.Color(0xcfe6ff); glow(0x9fd0ff, 0.8)(m); };
+const troncoTune = (m) => { m.roughness = 0.95; m.metalness = 0; if (m.color) m.color.setHex(0xc8a888); glow(0x3a1406, 0.35)(m); };
 // masa de agua: una fila de salpicaduras de `width` m de frente y `h` m de alto, orientada con el frente a lo largo de z
 export function mkSplashFront(width, h, n) {
   const g = new THREE.Group(), parts = [];
@@ -166,6 +171,88 @@ class Base {
 /* ---------------------------------------------------------------------- */
 /*  HURACÁN · RAYO PERSEGUIDOR                                            */
 /* ---------------------------------------------------------------------- */
+/*  HURACÁN · TORMENTA: nubes (NUBE_TORMENTA y NUBE_OSCURA), lluvia (LLUVIA) y relámpagos lejanos (RAYO),  */
+/*  con la intensidad subiendo y bajando; el rayo perseguidor ilumina el escenario a través de ella        */
+/* ---------------------------------------------------------------------- */
+class Tormenta {
+  constructor(ctx) {
+    this.ctx = ctx; this.group = new THREE.Group(); ctx.scene.add(this.group);
+    this.light = new THREE.PointLight(0xcfe4ff, 0, 60, 1.4); this.group.add(this.light);   // siempre presente: no recompila sombreadores
+    this.small = !!(ctx.world && ctx.world.mobile);
+    this.clouds = []; this.rains = []; this.sky = []; this.t = 0; this.k = 0.5; this.peak = 0; this.nextSky = 3; this.L = 0; this.rainA = null;
+  }
+  reset() { this.t = 0; this.peak = 0; this.nextSky = 3; this.L = 0; for (const b of this.sky) drop(b.m); this.sky = []; }
+  build() {
+    if (this.clouds.length) return true;
+    const P = this.ctx.player.pos, nc = this.small ? 9 : 15, nr = this.small ? 9 : 18;
+    for (let i = 0; i < nc; i++) {
+      const m = evModel(i % 3 === 0 ? 'ev_nube_oscura' : 'ev_nube', nubeTune);
+      if (!m) return false;
+      const a = (i / nc) * 6.283 + rnd(-0.2, 0.2), r = i < 3 ? rnd(6, 14) : rnd(20, 46), sc = rnd(7, 12);
+      m.scale.setScalar(sc); this.group.add(m);
+      this.clouds.push({ m, ox: Math.cos(a) * r, oz: Math.sin(a) * r, y: rnd(19, 27), sc, ph: rnd(0, 6.28), v: rnd(0.8, 2) });
+    }
+    for (let i = 0; i < nr; i++) {
+      const m = evModel('ev_lluvia', lluviaTune);
+      if (!m) break;
+      const sc = rnd(2.6, 3.8); m.scale.setScalar(sc); this.group.add(m);
+      this.rains.push({ m, x: P.x + rnd(-18, 18), z: P.z + rnd(-18, 18), y: rnd(0, 16), v: rnd(15, 21), sc });
+    }
+    return true;
+  }
+  flash(x, y, z, k = 1) { this.light.position.set(x, y + 4, z); this.L = k; }
+  update(dt) {
+    const ctx = this.ctx, g = ctx.game;
+    if (!g || g.state !== 'playing') return;
+    this.t += dt;
+    // intensidad: oleadas lentas + rachas fuertes
+    this.peak = Math.max(0, this.peak - dt / 9);
+    if (Math.random() < dt / 28) this.peak = 1;
+    this.k = clamp(0.5 + 0.28 * Math.sin(this.t * 0.11) + 0.12 * Math.sin(this.t * 0.37) + 0.45 * this.peak, 0.15, 1);
+    const rain = ctx.world && ctx.world.rain;
+    if (rain && rain.uniforms) { if (this.rainA === null) this.rainA = rain.uniforms.uAlpha.value; rain.uniforms.uAlpha.value = this.rainA * (0.55 + 0.9 * this.k); }
+    this.light.intensity = this.L * 120; this.L = Math.max(0, this.L - dt * 5);
+    if (!this.build()) return;
+    const P = ctx.player.pos, cam = ctx.camera.position;
+    for (const c of this.clouds) {
+      c.ox += c.v * dt * (0.6 + this.k); if (c.ox > 48) c.ox -= 96;
+      c.m.position.set(P.x + c.ox, P.y + c.y + Math.sin(this.t * 0.6 + c.ph) * 0.6, P.z + c.oz);
+      c.m.rotation.y = Math.atan2(cam.x - c.m.position.x, cam.z - c.m.position.z) + Math.sin(c.ph) * 0.35;
+      c.m.scale.setScalar(c.sc * (0.9 + 0.2 * this.k + 0.04 * Math.sin(this.t * 1.3 + c.ph)));
+    }
+    const on = Math.round(this.rains.length * (0.35 + 0.65 * this.k));
+    this.rains.forEach((r, i) => {
+      r.m.visible = i < on;
+      r.y -= r.v * dt * (0.8 + 0.4 * this.k); r.x += dt * 2.5 * this.k;
+      if (r.y < -1 || Math.hypot(r.x - P.x, r.z - P.z) > 26) {
+        if (r.y < -1 && i < on) ctx.fx.splash(r.x, terrainH(r.x, r.z), r.z, 3, 0.4);
+        r.x = P.x + rnd(-20, 20); r.z = P.z + rnd(-20, 20); r.y = rnd(12, 17);
+      }
+      r.m.position.set(r.x, terrainH(r.x, r.z) + r.y, r.z); r.m.rotation.y = Math.atan2(cam.x - r.x, cam.z - r.z); r.m.rotation.z = 0.12 * this.k;
+    });
+    // relámpagos lejanos entre las nubes (sin daño)
+    this.nextSky -= dt;
+    if (this.nextSky <= 0 && this.clouds.length) {
+      this.nextSky = rnd(2, 7) * (1.35 - this.k);
+      const c = this.clouds[Math.floor(Math.random() * this.clouds.length)], m = evModel('ev_rayo', rayoTune);
+      if (m) {
+        const h = rnd(7, 12); m.scale.setScalar(h); m.position.set(c.m.position.x + rnd(-3, 3), c.m.position.y - h * 0.9, c.m.position.z);
+        m.rotation.y = Math.atan2(cam.x - m.position.x, cam.z - m.position.z); this.group.add(m); this.sky.push({ m, t: 0 });
+        this.flash(m.position.x, m.position.y, m.position.z, 0.6);
+        if (this.k > 0.6) screenFlash('#cfe4ff', 0.18 * this.k, 260);
+        if (ctx.audio && ctx.audio.noiseBurst && Math.random() < 0.7) ctx.audio.noiseBurst(1.1, 130, 0.14 * this.k, 'lowpass');
+      }
+    }
+    for (let i = this.sky.length - 1; i >= 0; i--) { const b = this.sky[i]; b.t += dt; b.m.visible = b.t < 0.07 || (b.t > 0.12 && b.t < 0.28); if (b.t > 0.3) { drop(b.m); this.sky.splice(i, 1); } }
+  }
+  dispose() {
+    const rain = this.ctx.world && this.ctx.world.rain;
+    if (rain && rain.uniforms && this.rainA !== null) rain.uniforms.uAlpha.value = this.rainA;
+    this.ctx.scene.remove(this.group);
+  }
+}
+
+/* ---------------------------------------------------------------------- */
 const BOLT_GEO = new THREE.CylinderGeometry(1, 1, 1, 4); BOLT_GEO.userData.shared = true;
 const boltMat = () => new THREE.MeshBasicMaterial({ color: 0xeaffff, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
 class RayoPerseguidor extends Base {
@@ -250,6 +337,9 @@ class RayoPerseguidor extends Base {
     const ctx = this.ctx, gy = this.ground(s.x, s.z);
     s.ph = 'bolt'; s.t = 0;
     s.bolt = this.mkBolt(s.x, s.z, s.big); this.group.add(s.bolt);
+    const rm = evModel('ev_rayo', rayoTune);
+    if (rm) { const h = s.big ? 14 : 10; rm.scale.setScalar(h); rm.position.set(s.x, gy, s.z); const c = ctx.camera.position; rm.rotation.y = Math.atan2(c.x - s.x, c.z - s.z); s.bolt.add(rm); }
+    if (ctx.storm) ctx.storm.flash(s.x, gy, s.z, 1.4);
     ctx.chase.shake(0.22); this.snd('boom'); this.snd('blast');
     screenFlash(s.big ? '#ffffff' : '#cfeeff', s.big ? 0.6 : 0.4, s.big ? 460 : 320);
     s.shock = mkShock(0xcff6ff); s.shock.position.set(s.x, gy + 0.15, s.z); this.group.add(s.shock); s.shockT = 0;
@@ -367,6 +457,129 @@ class LlamasVolcanicas extends Base {
     return !live && !(e.burn > 0);
   }
   kill(e) { for (const f of e.F) { if (f.fl) freeObj(f.fl); if (f.crack) freeObj(f.crack); if (f.glow) freeObj(f.glow); f.fl = f.crack = f.glow = null; f.ph = 'done'; } }
+}
+
+/* ---------------------------------------------------------------------- */
+/*  VOLCÁN · FLUJO DE LAVA (modelo FLUJO_DE_LAVA): segundo evento, independiente de las llamas            */
+/* ---------------------------------------------------------------------- */
+const LAVA_VERT = `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const LAVA_FRAG = `uniform float uT; uniform float uCool; uniform vec2 uDir; varying vec3 vW;
+  float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 45758.5453); }
+  float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
+  void main() {
+    vec2 p = vW.xz * 0.9 - uDir * uT * 1.7;
+    float a = n(p) * 0.6 + n(p * 2.3 - uDir * uT * 0.8) * 0.3 + n(p * 5.0) * 0.1;
+    vec3 c = mix(vec3(1.0, 0.82, 0.18), vec3(1.0, 0.28, 0.02), smoothstep(0.28, 0.5, a));
+    c = mix(c, vec3(0.16, 0.04, 0.02), smoothstep(0.55, 0.7, a));           // costra que flota
+    c = mix(c, vec3(0.09, 0.06, 0.05), uCool);                              // al enfriarse se apaga
+    gl_FragColor = vec4(c * 1.15, 1.0);
+  }`;
+// geometría del modelo FLUJO_DE_LAVA sin sus vértices sueltos laterales, centrada y de 1×1×1 (para escalarla por tramos)
+let LAVA_GEO = null;
+function geoLava() {
+  if (LAVA_GEO) return LAVA_GEO;
+  const m = propModel('ev_lava');
+  if (!m) return null;
+  let mesh = null; m.updateMatrixWorld(true); m.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
+  const src = mesh.geometry, at = src.attributes.position, pts = [], v = new THREE.Vector3(), bb = new THREE.Box3();
+  for (let i = 0; i < at.count; i++) { pts.push(v.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).clone()); bb.expandByPoint(pts[i]); }
+  const idx = src.index ? src.index.array : [...pts.keys()], lim = bb.min.x + (bb.max.x - bb.min.x) * 0.74, out = [];
+  for (let t = 0; t < idx.length; t += 3) if ((pts[idx[t]].x + pts[idx[t + 1]].x + pts[idx[t + 2]].x) / 3 < lim) out.push(pts[idx[t]], pts[idx[t + 1]], pts[idx[t + 2]]);
+  const geo = new THREE.BufferGeometry().setFromPoints(out);
+  geo.computeBoundingBox();
+  const c = geo.boundingBox.getCenter(new THREE.Vector3()), size = geo.boundingBox.getSize(new THREE.Vector3());
+  geo.translate(-c.x, -geo.boundingBox.min.y, -c.z); geo.scale(1 / size.x, 1 / size.y, 1 / size.z);
+  geo.computeVertexNormals(); geo.userData.shared = true;
+  return (LAVA_GEO = geo);
+}
+class FlujoLava extends Base {
+  constructor(ctx) {
+    super(ctx, { first: [30, 42], gap: [34, 50] });
+    this.light = new THREE.PointLight(0xff6a1a, 0, 22, 1.5); this.group.add(this.light);
+  }
+  // cuántos tramos seguidos caben desde (x, z) en esa dirección (sin paredes, refugio ni víctimas)
+  recorre(x, z, dx, dz) {
+    let gy = this.ground(x, z), n = 0;
+    for (; n < 17; n++) {
+      const px = x + dx * 1.5 * n, pz = z + dz * 1.5 * n, y = this.ground(px, pz);
+      if (this.inSafe(px, pz, 2) || this.nearVictim(px, pz, 3) || Math.abs(y - gy) > 1.5) break;
+      gy = y;
+    }
+    return n;
+  }
+  launch() {
+    const P = this.P, H = this.hdg;
+    let best = null;
+    // se busca el mejor cauce que cruce por delante del héroe (ambos lados, varias distancias)
+    for (const ahead of [8, 5, 11]) for (const side of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
+      const dx = -H.z * side, dz = H.x * side, x = P.x + H.x * ahead - dx * 12, z = P.z + H.z * ahead - dz * 12;
+      if (!this.okSpot(x, z, 3)) continue;
+      const n = this.recorre(x, z, dx, dz);
+      if (n >= 8 && (!best || n > best.n)) best = { x, z, dx, dz, n };
+    }
+    if (!best) return null;
+    const { x, z, dx, dz } = best;
+    const mat = new THREE.ShaderMaterial({ vertexShader: LAVA_VERT, fragmentShader: LAVA_FRAG, uniforms: { uT: { value: 0 }, uCool: { value: 0 }, uDir: { value: new THREE.Vector2(dx, dz) } } });
+    this.say('flujo', '🌋 ¡Río de lava!', 'Sáltalo, rodéalo o usa el escudo', true);
+    this.snd('rumble');
+    return { t: 0, ph: 'warn', x, z, dx, dz, px: x, pz: z, gy: this.ground(x, z), segs: [], acc: 1.5, len: 0, mat, hit: 0 };
+  }
+  addPatch(e, x, z) {
+    const geo = geoLava();
+    if (!geo) return false;
+    const m = new THREE.Mesh(geo, e.mat);
+    // se adapta al terreno: orientada según la pendiente del punto
+    const n = new THREE.Vector3(this.ground(x - 0.8, z) - this.ground(x + 0.8, z), 1.6, this.ground(x, z - 0.8) - this.ground(x, z + 0.8)).normalize();
+    const g = new THREE.Group(); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n); g.position.set(x, this.ground(x, z) + 0.02, z);
+    m.scale.set(rnd(2.3, 2.9), 0.32, 3.6); m.rotation.y = Math.atan2(e.dx, e.dz) + (Math.random() < 0.5 ? Math.PI : 0) + rnd(-0.2, 0.2); g.add(m);
+    g.scale.setScalar(0.2); this.group.add(g); e.segs.push({ g, x, z });
+    return true;
+  }
+  tick(e, dt) {
+    e.t += dt; const P = this.P, ctx = this.ctx; e.mat.uniforms.uT.value += dt;
+    if (e.ph === 'warn') {
+      for (let q = 0; q < 2; q++) if (Math.random() < 0.7) ctx.fx.ember(e.x + rnd(-1.5, 1.5), e.gy + 0.2, e.z + rnd(-1.5, 1.5), 1.2);
+      if (Math.random() < 0.3) ctx.fx.smokePuff(e.x, e.gy + 0.6, e.z, 1.2, 0x3a2a22);
+      this.light.position.set(e.x, e.gy + 1.5, e.z); this.light.intensity = 14 * (e.t / 2);
+      if (e.t > 2) { e.ph = 'flow'; e.t = 0; this.snd('eruption'); ctx.chase.shake(0.14); }
+      return false;
+    }
+    if (e.ph === 'flow') {
+      const step = 4.2 * dt; e.acc += step; e.len += step;
+      while (e.acc >= 1.5 && e.ph === 'flow') {
+        e.acc -= 1.5;
+        const w = Math.sin(e.segs.length * 0.8) * 0.55, x = e.px - e.dz * w, z = e.pz + e.dx * w;
+        // la lava no sube paredes ni entra en el refugio o sobre las víctimas
+        if (this.inSafe(x, z, 2) || this.nearVictim(x, z, 3) || Math.abs(this.ground(x, z) - e.gy) > 1.5 || !this.addPatch(e, x, z)) { e.ph = 'hold'; e.t = 0; break; }
+        e.gy = this.ground(x, z); e.hx = x; e.hz = z; e.px += e.dx * 1.5; e.pz += e.dz * 1.5;
+        for (let q = 0; q < 5; q++) ctx.fx.ember(x + rnd(-1, 1), e.gy + 0.3, z + rnd(-1, 1), 1.2);
+      }
+      if (e.len > 26) { e.ph = 'hold'; e.t = 0; }
+    } else if (e.ph === 'hold' && e.t > 4.5) { e.ph = 'cool'; e.t = 0; this.snd('hiss'); }
+    const cool = e.ph === 'cool' ? Math.min(1, e.t / 2) : 0;
+    e.mat.uniforms.uCool.value = cool;
+    for (const s of e.segs) {
+      if (e.ph !== 'cool' && s.g.scale.x < 1) s.g.scale.setScalar(Math.min(1, s.g.scale.x + dt * 2.6));
+      if (e.ph === 'cool' && e.t > 2) s.g.position.y -= dt * 0.25;
+    }
+    // salpicaduras, humo y brasas a lo largo del río
+    if (e.segs.length) for (let q = 0; q < 3; q++) {
+      const s = e.segs[Math.floor(Math.random() * e.segs.length)], gy = this.ground(s.x, s.z);
+      if (cool < 0.5 && Math.random() < 0.5) ctx.fx.ember(s.x + rnd(-1.2, 1.2), gy + 0.3, s.z + rnd(-1.2, 1.2), 1);
+      if (cool < 0.3 && Math.random() < 0.12) ctx.fx.flame(s.x + rnd(-1, 1), gy + 0.3, s.z + rnd(-1, 1), 0.7, 0.3);
+      if (Math.random() < 0.09) ctx.fx.smokePuff(s.x, gy + 0.8, s.z, 1, 0x3a2a22);
+    }
+    if (e.hx !== undefined) this.light.position.set(e.hx, e.gy + 1.6, e.hz);
+    this.light.intensity = 22 * (1 - cool) * (0.85 + 0.15 * Math.sin(e.mat.uniforms.uT.value * 9));
+    // peligro: pisar la lava quema (saltando se pasa por encima; el escudo protege)
+    e.hit -= dt;
+    if (cool < 0.4 && e.hit <= 0 && this.air() < 0.7) {
+      const s = e.segs.find((q) => q.g.scale.x > 0.6 && Math.hypot(P.x - q.x, P.z - q.z) < 1.3);
+      if (s && this.strikeAt(s.x, s.z, 1.3, 7, '🌋 ¡Pisas la lava!', 'Salta el río, rodéalo o usa el escudo')) { e.hit = 1.1; for (let q = 0; q < 6; q++) ctx.fx.flame(P.x, P.y + 0.4, P.z, 0.7, 0.35); }
+    }
+    return e.ph === 'cool' && e.t > 3.6;
+  }
+  kill(e) { for (const s of e.segs) drop(s.g); e.segs = []; e.mat.dispose(); this.light.intensity = 0; }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -514,6 +727,13 @@ class PlantasRodadoras extends Base {
 const LOG_GEO = (() => { const g = new THREE.CylinderGeometry(0.34, 0.4, 3, 9); g.rotateZ(Math.PI / 2); g.userData.shared = true; return g; })();
 function mkLog() {
   const g = new THREE.Group();
+  const tr = evModel('ev_tronco', troncoTune);
+  if (tr) {   // el tocón del modelo mide 1 de alto y 1,3 de ancho: se tumba y se centra para que ruede sobre su eje
+    const k = 1.55, lay = new THREE.Group(); tr.scale.setScalar(k); tr.position.y = -k / 2; lay.add(tr); lay.rotation.z = Math.PI / 2; g.add(lay);
+    g.userData.rest = 0.65 * k - 0.05; g.userData.k = rnd(0.85, 1.2); g.scale.setScalar(g.userData.k); g.userData.rest *= g.userData.k;
+    return g;
+  }
+  g.userData.rest = 0.4;
   const m = new THREE.Mesh(LOG_GEO, new THREE.MeshStandardMaterial({ color: 0x2b1b12, roughness: 1, flatShading: true, emissive: 0x401006, emissiveIntensity: 0.6 })); m.userData.shared = true; g.add(m);
   for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.16), new THREE.MeshBasicMaterial({ color: 0xff6a1a })); b.position.set(rnd(-1.1, 1.1), 0.36, rnd(-0.12, 0.12)); b.rotation.y = rnd(-0.5, 0.5); g.add(b); }
   return g;
@@ -555,12 +775,18 @@ class CaidaTroncos extends Base {
         l.ring.userData.setOp(0.55 + 0.45 * Math.sin(l.t * (8 + 18 * k))); l.ring.scale.set(1.7 * (1.25 - 0.3 * k), 1, 1.7 * (1.25 - 0.3 * k));
         if (l.t > 1.0 && !l.mesh.visible) { l.mesh.visible = true; this.snd('wind'); }
         if (l.mesh.visible) {
-          l.vy -= 32 * dt; l.mesh.position.y += l.vy * dt; l.mesh.rotation.z += dt * 2.5;
+          l.vy -= 32 * dt; l.mesh.position.y += l.vy * dt; l.mesh.rotation.z += dt * 1.3; l.mesh.rotation.x += dt * 4.2;
           if (Math.random() < 0.7) { ctx.fx.flame(l.mesh.position.x, l.mesh.position.y, l.mesh.position.z, 0.5, 0.3); ctx.fx.smokePuff(l.mesh.position.x, l.mesh.position.y + 0.4, l.mesh.position.z, 0.6, 0x2a2420); }
-          if (l.mesh.position.y <= l.gy + 0.5) this.land(l);
+          if (l.mesh.position.y <= l.gy + l.mesh.userData.rest) this.land(l);
         }
       } else if (l.ph === 'ground') {
         l.ring.userData.setOp(Math.max(0, 0.5 - l.t));
+        if (l.bv) {   // rebote y rodada corta tras el golpe
+          l.bv -= 22 * dt; l.mesh.position.y += l.bv * dt; l.mesh.rotation.x += dt * 5;
+          const floor = this.ground(l.x, l.z) + l.mesh.userData.rest;
+          if (l.mesh.position.y <= floor) { l.mesh.position.y = floor; l.bv = l.bv < -3 ? -l.bv * 0.35 : 0; if (!l.bv) l.mesh.rotation.x = 0; }
+        }
+        if (l.t > 3.2) l.mesh.scale.multiplyScalar(Math.max(0, 1 - dt * 1.6));
         if (l.t > 2.6) l.mesh.position.y -= dt * 0.7; // se hunde y desaparece (no es sólido: nunca estorba)
         if (Math.random() < 0.15) ctx.fx.ember(l.x, l.gy + 0.4, l.z, 0.8);
         if (l.t > 4.2) { freeObj(l.mesh); freeObj(l.ring); l.ph = 'done'; }
@@ -569,7 +795,8 @@ class CaidaTroncos extends Base {
     return !live;
   }
   land(l) {
-    const ctx = this.ctx; l.ph = 'ground'; l.t = 0; l.mesh.position.y = l.gy + 0.4; l.mesh.rotation.z = 0;
+    const ctx = this.ctx; l.ph = 'ground'; l.t = 0; l.mesh.position.y = l.gy + l.mesh.userData.rest; l.mesh.rotation.z = 0; l.mesh.rotation.x = 0; l.bv = 5.5;
+    for (let i = 0; i < 12; i++) ctx.fx.rock(l.x + rnd(-1.2, 1.2), l.gy + rnd(0.3, 1.2), l.z + rnd(-1.2, 1.2));   // astillas y piedras
     ctx.chase.shake(0.2); this.snd('boom');
     for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283; ctx.fx.dustPuff(l.x + Math.cos(a) * 1.4, l.gy + 0.2, l.z + Math.sin(a) * 1.4, 1.3); ctx.fx.rock(l.x + Math.cos(a) * 0.8, l.gy + 0.3, l.z + Math.sin(a) * 0.8); }
     for (let i = 0; i < 8; i++) ctx.fx.dustPuff(l.x + rnd(-1.5, 1.5), l.gy + 0.2, l.z + rnd(-1.5, 1.5), 1.2);
@@ -787,8 +1014,8 @@ function juntos(list) {
 
 export function createEventos(scenario, ctx) {
   switch (scenario) {
-    case 'hurricane': return new RayoPerseguidor(ctx);
-    case 'fire': return new LlamasVolcanicas(ctx);
+    case 'hurricane': { ctx.storm = new Tormenta(ctx); return juntos([ctx.storm, new RayoPerseguidor(ctx)]); }
+    case 'fire': return juntos([new LlamasVolcanicas(ctx), new FlujoLava(ctx)]);
     case 'flood': return new PequenasOlas(ctx);
     case 'sandstorm': return new PlantasRodadoras(ctx);
     case 'campfire': return new CaidaTroncos(ctx);
@@ -798,5 +1025,5 @@ export function createEventos(scenario, ctx) {
   }
 }
 // peso para pruebas: acceso a las clases por nombre
-export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, Carambanos, GrietaSismica };
+export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, Carambanos, GrietaSismica, Tormenta, FlujoLava };
 void HEALTH;

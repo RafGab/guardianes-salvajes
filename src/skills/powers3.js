@@ -1,3 +1,4 @@
+import { propModel } from '../props.js';
 import * as THREE from 'three';
 import { rnd, TAU } from './attack.js';
 import { Skill, ease, lerp, clamp, V, boneWorld } from './base.js';
@@ -352,7 +353,25 @@ export class ElectricStormSkill extends Skill {
     for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU + rnd(-0.2, 0.2), r = i < 3 ? rnd(0, 1.5) : rnd(1.5, d.radius * 0.62); add(this.mats[0], Math.cos(a) * r, rnd(-0.3, 0.3), Math.sin(a) * r, rnd(2.4, 3.6), rnd(1.0, 1.5), rnd(2.4, 3.6), r / d.radius * 0.5); }
     for (let i = 0; i < 9; i++) { const a = rnd(0, TAU), r = rnd(0, d.radius * 0.45); add(this.mats[1], Math.cos(a) * r, rnd(1.0, 2.2), Math.sin(a) * r, rnd(1.8, 2.8), rnd(1.4, 2.2), rnd(1.8, 2.8), 0.25 + r / d.radius * 0.4); }
     for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, r = rnd(1, d.radius * 0.5); add(this.mats[2], Math.cos(a) * r, rnd(-1.3, -0.9), Math.sin(a) * r, rnd(1.2, 2), rnd(0.5, 0.8), rnd(1.2, 2), 0.45); }
-    this.track({ kill: () => { for (const m of this.mats) m.dispose(); } });
+    // NUBE_OSCURA (modelo): el cuerpo visible de la nube, con varias copias alrededor para que se vea desde cualquier lado
+    this.models = []; const own = [];
+    for (let i = 0; i < 5; i++) {
+      const m = propModel('ev_nube_oscura');
+      if (!m) break;
+      const a = (i / 4) * TAU, r = i === 4 ? 0 : d.radius * 0.42, sc = i === 4 ? 6.4 : 4;
+      m.traverse((o) => {
+        if (!o.isMesh) return;
+        o.material = o.material.clone(); own.push(o.material);
+        o.material.color.setHex(0x8b93ad); o.material.roughness = 1;
+        o.material.emissive = new THREE.Color(0x000000); o.material.emissiveMap = o.material.map;
+        o.geometry.userData.shared = true;
+      });
+      m.position.set(i === 4 ? 0 : Math.cos(a) * r, i === 4 ? -3.2 : -1.8, i === 4 ? 0 : Math.sin(a) * r);
+      m.userData.sc = sc; m.userData.center = i === 4; m.scale.setScalar(0.001);
+      this.cloud.add(m); this.models.push(m);
+    }
+    this.modelMats = own;
+    this.track({ kill: () => { for (const m of this.mats) m.dispose(); for (const m of own) m.dispose(); } });
     this.cloudK = 0;
     this.cloud.scale.setScalar(1);
     this.prop(this.cloud);
@@ -386,10 +405,18 @@ export class ElectricStormSkill extends Skill {
       m.scale.set(Math.max(0.001, s.x * ee * b), Math.max(0.001, s.y * ee * (2 - b)), Math.max(0.001, s.z * ee * b));
     }
     this.cloud.rotation.y += 0.0035;
+    // las copias del modelo miran a la cámara (el modelo es poco profundo) y crecen con la nube
+    const cam = this.g.camera.position;
+    for (const m of this.models || []) {
+      const e = clamp(k * 1.25 - (m.userData.center ? 0 : 0.2), 0, 1), pulse = 1 + 0.04 * Math.sin(tt * 2 + m.userData.sc);
+      m.scale.setScalar(Math.max(0.001, m.userData.sc * e * pulse));
+      m.rotation.y = Math.atan2(cam.x - this.cloud.position.x, cam.z - this.cloud.position.z) - this.cloud.rotation.y;
+    }
     this.flashK = Math.max(0, this.flashK - 1 / 60 * 6);
     // nube negra: solo se ilumina por dentro con los relámpagos (y un leve resplandor mientras se carga)
     const fl = this.flashK * this.flashK, glow = g * 0.12 + fl;
     this.mats.forEach((m, i) => { m.uniforms.uT.value = tt; m.uniforms.uLight.value.copy(this.light0[i]).lerp(_flashCol, Math.min(1, glow * (i === 2 ? 0.9 : 0.75))); m.uniforms.uOp.value = [0.96, 0.9, 0.7][i] * Math.min(1, k * 1.6); });
+    for (const m of this.modelMats || []) m.emissive.setRGB(0.05 + fl * 0.75 + g * 0.08, 0.07 + fl * 0.85 + g * 0.1, 0.14 + fl + g * 0.16);
     this.boltLight = Math.max(0, (this.boltLight || 0) - 1 / 60 * 7);
     if (this.boltLight <= 0.01) this.light.position.copy(this.cloud.position).y -= 1;
     this.light.intensity = (g * 3 + this.flashK * 26 + this.boltLight * 40) * k;

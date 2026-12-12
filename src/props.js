@@ -46,10 +46,10 @@ const FILES = {
 };
 
 // modelos que NO son objetos del escenario (piezas de personajes, armas y efectos): la Aurora no los congela aparte
-const NOT_FROSTABLE = new Set(['soldado', 'hacha', 'martillo', 'guadana', 'baculo', 'botiquin', 'pocion_fire', 'pocion_hurricane', 'pocion_plant', 'ev_salpicadura', 'ev_carambano', 'ev_falla', 'roca', 'trono_roca', 'fantasy_ring']);
+const NOT_FROSTABLE = new Set(['soldado', 'hacha', 'martillo', 'guadana', 'baculo', 'botiquin', 'pocion_fire', 'pocion_hurricane', 'pocion_plant', 'ev_salpicadura', 'ev_carambano', 'ev_falla', 'ev_rayo', 'ev_nube', 'ev_nube_oscura', 'ev_roca', 'ev_tronco', 'ev_lava', 'ev_lluvia', 'roca', 'trono_roca', 'fantasy_ring']);
 
 // MODELOS POR MUNDO (enemigos y árboles nuevos): solo se descargan al entrar en su mundo, no en el arranque
-const LAZY = { ev_salpicadura: 'props/eventos/ev_salpicadura.glb', ev_carambano: 'props/eventos/ev_carambano.glb', ev_falla: 'props/eventos/ev_falla.glb', portal_egipcio: 'props/mundos/portal_egipcio.glb', fantasy_staff: 'props/mundos/fantasy_staff.glb', jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jefe_lava: 'props/jefe_lava.glb', jefe_orco: 'props/jefe_orco.glb', arbol_otono: 'props/arbol_otono.glb',
+const LAZY = { ev_rayo: 'props/eventos/ev_rayo.glb', ev_nube: 'props/eventos/ev_nube.glb', ev_nube_oscura: 'props/eventos/ev_nube_oscura.glb', ev_roca: 'props/eventos/ev_roca.glb', ev_tronco: 'props/eventos/ev_tronco.glb', ev_lava: 'props/eventos/ev_lava.glb', ev_lluvia: 'props/eventos/ev_lluvia.glb', ev_salpicadura: 'props/eventos/ev_salpicadura.glb', ev_carambano: 'props/eventos/ev_carambano.glb', ev_falla: 'props/eventos/ev_falla.glb', portal_egipcio: 'props/mundos/portal_egipcio.glb', fantasy_staff: 'props/mundos/fantasy_staff.glb', jeti: 'props/jeti_rig.glb', jefe_jeti: 'props/jefe_jeti.glb', jefe_lava: 'props/jefe_lava.glb', jefe_orco: 'props/jefe_orco.glb', arbol_otono: 'props/arbol_otono.glb',
   // Glacier (Nivoria): casa de nieve (CASA DE NIEVE, sus 256 piezas unidas en una), puente de piedra helada e isla de hielo
   casa_nieve: 'props/casa_nieve.glb', puente_hielo: 'props/puente_hielo.glb', isla_hielo: 'props/isla_hielo.glb',
   // Apocalia (carpeta SOLDADOS): ALIEN (ALLIEN.glb) y MONSTRUO con esqueleto propio, JEFE APOCALIA (esqueleto de Tripo)
@@ -87,10 +87,10 @@ const LAZY = { ev_salpicadura: 'props/eventos/ev_salpicadura.glb', ev_carambano:
   palmera_azul: 'props/mundos/palmera_azul.glb', palmera_azul2: 'props/mundos/palmera_azul2.glb', mechon_hierba: 'props/mundos/mechon_hierba.glb', arbol_seco_fantasia: 'props/mundos/arbol_seco_fantasia.glb' };
 // HUEVOS COLECCIONABLES (carpeta EGGS, aligerados): cada mundo descarga solo el suyo
 for (const [lv, f] of Object.entries({ campfire: 'campfire', flood: 'agua', rockslide: 'roca', sandstorm: 'desierto', quake: 'quake', extreme: 'eter', fire: 'lava', ice: 'nieve', hurricane: 'trueno' })) LAZY['huevo_' + lv] = 'props/mundos/huevo_' + f + '.glb';
-const WORLD_PROPS = { ice: ['ev_carambano', 'arbusto_nieve', 'pino_nieve1', 'pino_nieve2', 'jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo', 'castillo_nieve', 'faroles_nieve'], fire: ['arbol_de_fuego', 'llama_fuego', 'arbol_seco_fantasia', 'volcan_fantasia', 'jefe_lava', 'arbol_otono', 'mundo_lava', 'hidrante', 'casa_pantano', 'casas_mundo_lava', 'casa_mundo_lava', 'letrero_leer_cartel', 'arbol_seco_roble'],
+const WORLD_PROPS = { ice: ['ev_carambano', 'arbusto_nieve', 'pino_nieve1', 'pino_nieve2', 'jeti', 'jefe_jeti', 'casa_nieve', 'puente_hielo', 'isla_hielo', 'castillo_nieve', 'faroles_nieve'], fire: ['ev_lava', 'arbol_de_fuego', 'llama_fuego', 'arbol_seco_fantasia', 'volcan_fantasia', 'jefe_lava', 'arbol_otono', 'mundo_lava', 'hidrante', 'casa_pantano', 'casas_mundo_lava', 'casa_mundo_lava', 'letrero_leer_cartel', 'arbol_seco_roble'],
   flood: ['ev_salpicadura', 'planta_tropical', 'fantasy_staff', 'casa_agua', 'portal_agua', 'mundo_agua', 'coral_agua', 'coral_blue', 'faro', 'rocas_agua', 'tiki', 'lancha', 'pez_bailarina', 'pez_angel', 'tortuga'],
-  hurricane: ['palmera_azul', 'palmera_azul2', 'palmeras_fantasia', 'puente_madera', 'casas_palmeras', 'casa_tierra', 'rock', 'arbol_caido', 'casa_pantano', 'avioneta'], sandstorm: ['planta_rodante', 'portal_egipcio', 'mechon_hierba', 'arbol_seco_roble', 'mundo_arena', 'casa_desierto', 'escorpion', 'coche_dakar_cuerpo', 'rueda', 'oasis', 'roca_desierto', 'castillo_fantasia', 'esfinge', 'cactus'], campfire: ['troncos_caidos', 'escaleras', 'mundo_campfire', 'puente_campfire', 'casas_campfire', 'arbol', 'arbol_encantado', 'hongos', 'arbol_caido', 'arbol_magico'],
-  rockslide: ['jefe_orco', 'casa_roca_azul', 'casa_roca_nueva', 'casa_medieval', 'rock_pile', 'ladera1', 'ladera2', 'helecho', 'casa_roca', 'torre_roca', 'rock', 'rock_tower', 'casa_calavera', 'casa_ruinas'], quake: ['ev_falla', 'cerezo', 'puente_roca', 'jefe_orco', 'casa_tierra', 'casas', 'edificios', 'coche_futurista_cuerpo', 'moto_cuerpo', 'rueda', 'hidrante', 'bus', 'noria', 'catedral', 'casa_gotica', 'edificio2', 'arbol_blanco', 'arbol_blue'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo', 'nave_space'] };
+  hurricane: ['ev_nube', 'ev_nube_oscura', 'ev_lluvia', 'ev_rayo', 'palmera_azul', 'palmera_azul2', 'palmeras_fantasia', 'puente_madera', 'casas_palmeras', 'casa_tierra', 'rock', 'arbol_caido', 'casa_pantano', 'avioneta'], sandstorm: ['planta_rodante', 'portal_egipcio', 'mechon_hierba', 'arbol_seco_roble', 'mundo_arena', 'casa_desierto', 'escorpion', 'coche_dakar_cuerpo', 'rueda', 'oasis', 'roca_desierto', 'castillo_fantasia', 'esfinge', 'cactus'], campfire: ['troncos_caidos', 'escaleras', 'mundo_campfire', 'puente_campfire', 'casas_campfire', 'arbol', 'arbol_encantado', 'hongos', 'arbol_caido', 'arbol_magico'],
+  rockslide: ['ev_roca', 'jefe_orco', 'casa_roca_azul', 'casa_roca_nueva', 'casa_medieval', 'rock_pile', 'ladera1', 'ladera2', 'helecho', 'casa_roca', 'torre_roca', 'rock', 'rock_tower', 'casa_calavera', 'casa_ruinas'], quake: ['ev_falla', 'cerezo', 'puente_roca', 'jefe_orco', 'casa_tierra', 'casas', 'edificios', 'coche_futurista_cuerpo', 'moto_cuerpo', 'rueda', 'hidrante', 'bus', 'noria', 'catedral', 'casa_gotica', 'edificio2', 'arbol_blanco', 'arbol_blue'], extreme: ['alien', 'monstruo', 'jefe_apocalia', 'ojo', 'nave_space'] };
 // el portal de rescate (PORTAL_FANTASIA) se usa en todos los mundos
 // FRUTAS (FRUITS.glb separado en una fruta por archivo): cada mundo descarga solo la suya (ver fruits.js)
 // los obstáculos de rescate (ramas, troncos, tablones) usan ARBOL_CAIDO y ARBOLES_CAIDOS en todos los mundos
@@ -104,16 +104,19 @@ for (const [lv, f] of Object.entries(FRUIT_BY_LEVEL)) {
 // cargas propias de un mundo además de sus modelos (p. ej. el modelo y el relieve de la isla de Apocalia): las registra
 // el propio escenario al importarse
 const WORLD_LOADERS = {};
+const SIEMPRE = ['ev_nube_oscura'];   // la nube del poder de Ámbar: se necesita en cualquier mundo
+const EXTRA = { campfire: ['ev_tronco'] };
+const delMundo = (id) => [...(WORLD_PROPS[id] || []), ...(EXTRA[id] || []), ...SIEMPRE];
 export function registerWorldLoader(id, fn) { WORLD_LOADERS[id] = fn; }
 // ¿Es un modelo propio de OTRO mundo? (para soltarlo de la memoria al cambiar de mundo)
 export function isOtherWorldModel(url, id) {
-  const mine = new Set((WORLD_PROPS[id] || []).map((n) => modelUrl(LAZY[n])));
+  const mine = new Set(delMundo(id).map((n) => modelUrl(LAZY[n])));
   if (mine.has(url)) return false;
   return Object.values(LAZY).some((f) => modelUrl(f) === url) || (url.includes('/apocalia/') && id !== 'extreme');
 }
 export function preloadWorldProps(id) {
   const extra = WORLD_LOADERS[id] ? [WORLD_LOADERS[id]().catch(() => null)] : [];
-  return Promise.all([...(WORLD_PROPS[id] || []).map((n) => loadGLB(modelUrl(LAZY[n])).catch(() => null)), ...extra]);
+  return Promise.all([...delMundo(id).map((n) => loadGLB(modelUrl(LAZY[n])).catch(() => null)), ...extra]);
 }
 // Modelo CON ESQUELETO (jefes de Tripo): se clona con sus huesos para que cada copia se pueda animar por separado
 export function propModelRig(name) {

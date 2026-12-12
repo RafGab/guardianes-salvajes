@@ -1,3 +1,4 @@
+import { propModel } from './props.js';
 import * as THREE from 'three';
 import { terrainH } from './terrain.js';
 import { clamp, damp, TAU } from './utils.js';
@@ -68,13 +69,40 @@ export class RockslideHazard {
   spawnRock(li, size) {
     if (this.rocks.length > 40) this.removeRock(this.rocks.shift());
     const L = this.lanes[li];
-    const mesh = new THREE.Mesh(this.geos[Math.floor(Math.random() * 3)], this.mats[Math.floor(Math.random() * 3)]);
+    const mesh = this.rockMesh();
+    size *= rnd(0.8, 1.3);
     mesh.scale.setScalar(size);
-    mesh.castShadow = true;
+    mesh.rotation.set(rnd(0, 6.28), rnd(0, 6.28), rnd(0, 6.28));
     this.group.add(mesh);
     const b = { li, s: 0, v: rnd(2, 4), size, off: rnd(-1.6, 1.6), mesh, x: L[0][0], z: L[0][1], y: terrainH(L[0][0], L[0][1]) + size, hop: 0, vy: 0, rest: false, age: 0, dirx: 0, dirz: 1, run: 0 };
+    if (size > 0.7) { b.y += rnd(5, 12); mesh.position.set(b.x, b.y, b.z); b.air = true; }
     this.rocks.push(b);
     return b;
+  }
+
+  // ROCA_VOLCANICA.glb centrada y con radio 1 (como la roca de antes); si no ha cargado, la roca de reserva
+  rockMesh() {
+    const m = propModel('ev_roca');
+    if (!m) { const r = new THREE.Mesh(this.geos[Math.floor(Math.random() * 3)], this.mats[Math.floor(Math.random() * 3)]); r.castShadow = true; return r; }
+    const g = new THREE.Group(); m.scale.setScalar(2.1); m.position.y = -1.05;
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      if (!this.rockMat) { this.rockMat = o.material.clone(); if (this.rockMat.map) { this.rockMat.emissive = new THREE.Color(0xff8a3a); this.rockMat.emissiveMap = this.rockMat.map; this.rockMat.emissiveIntensity = 0.45; } }
+      o.material = this.rockMat;
+    });
+    g.add(m);
+    return g;
+  }
+
+  // golpe contra el suelo: polvo, fragmentos y brasas
+  impact(x, z, size, force) {
+    const fx = this.ctx.fx, y = terrainH(x, z);
+    for (let q = 0; q < 8; q++) { const a = (q / 8) * 6.283; fx.dustPuff(x + Math.cos(a) * size, y + 0.2, z + Math.sin(a) * size, 0.8 + size); }
+    for (let q = 0; q < 6; q++) fx.rock(x + rnd(-size, size), y + 0.3, z + rnd(-size, size));
+    for (let q = 0; q < 5; q++) fx.ember(x + rnd(-size, size), y + 0.3, z + rnd(-size, size), 0.9);
+    const P = this.ctx.player.pos, d = Math.hypot(P.x - x, P.z - z);
+    if (d < 22) this.ctx.chase.shake(Math.min(0.14, force * size * 0.006 * (1 - d / 22)));
   }
 
   removeRock(b) {
@@ -87,6 +115,7 @@ export class RockslideHazard {
     const i = this.rocks.indexOf(b);
     if (i >= 0) this.rocks.splice(i, 1);
     this.removeRock(b);
+    for (let q = 0; q < 6; q++) this.ctx.fx.ember(b.x, b.y, b.z, 1.2);
     for (let q = 0; q < 10; q++) { this.ctx.fx.rock(b.x, b.y, b.z); if (q % 3 === 0) this.ctx.fx.dustPuff(b.x, b.y, b.z, 1.8); }
   }
 
@@ -145,6 +174,7 @@ export class RockslideHazard {
       const b = this.rocks[i];
       b.age += dt;
       if (b.rest) {
+        if (b.age > 26) b.mesh.scale.setScalar(b.size * Math.max(0.05, (28 - b.age) / 2));
         if (b.age > 28) { this.removeRock(b); this.rocks.splice(i, 1); }
         continue;
       }
@@ -186,7 +216,8 @@ export class RockslideHazard {
       if (b.y <= gy + 0.01 && Math.random() < dt * 3 * (b.v / 19)) b.vy = rnd(2, 5);
       b.vy -= 22 * dt;
       b.y = Math.max(gy, b.y + b.vy * dt);
-      if (b.y <= gy) { b.vy = 0; if (b.v > 6 && Math.random() < dt * 6) fx.rock(x, gy, z); }
+      if (b.y <= gy && b.vy < -7) { this.impact(x, z, b.size, -b.vy); b.air = false; b.vy = -b.vy * 0.32; b.y = gy + 0.01; }
+      else if (b.y <= gy) { b.vy = 0; if (b.v > 6 && Math.random() < dt * 6) fx.rock(x, gy, z); }
       b.mesh.position.set(x, b.y, z);
       // gira sobre el eje perpendicular a su avance
       q.set(b.dirz, 0, -b.dirx);
