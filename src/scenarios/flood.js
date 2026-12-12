@@ -180,13 +180,10 @@ export function build(K, { scene }) {
     tikiAt(x, z, Math.atan2(-Math.cos(a), -Math.sin(a)));     // la cara (+z del modelo) hacia el centro
   }
   const tg = terrainH(TIKI.x, TIKI.z);
-  K.batch.add(unitCyl, 'flat', M4(TIKI.x, tg - 0.2, TIKI.z, 1.6, 0.55, 1.6), 0x6a6258);       // hoguera de piedra
-  for (let k = 0; k < 5; k++) K.batch.add(unitCyl, 'flat', M4(TIKI.x + Math.cos(k) * 0.4, tg + 0.3, TIKI.z + Math.sin(k) * 0.4, 0.12, 1.2, 0.12, 0, Math.cos(k * 2) * 0.6, Math.sin(k * 2) * 0.6), 0x5a3a22);
   K.solid(TIKI.x - 1.6, TIKI.x + 1.6, tg - 1, tg + 0.5, TIKI.z - 1.6, TIKI.z + 1.6, 'rock');
   block(TIKI.x, TIKI.z, 10);
   K.cand('street', TIKI.x + 4.5, terrainH(TIKI.x + 4.5, TIKI.z + 1), TIKI.z + 1, { zone: 'santuario tiki', type: 'ground' });
   K.cand('street', TIKI.x - 3, terrainH(TIKI.x - 3, TIKI.z - 4), TIKI.z - 4, { zone: 'santuario tiki', type: 'ground' });
-  const fire = new THREE.PointLight(0xff9a40, 0, 22, 1.6); fire.position.set(TIKI.x, tg + 1.6, TIKI.z); scene.add(fire);
   // tikis guardianes: mirador de la laguna, entrada del muelle, camino del inicio y bancos de arena
   const lookA = Math.PI * 0.85;
   for (const da of [-0.22, 0.22]) { const a = lookA + da, x = LAG.x + Math.cos(a) * (LAG.r + 5), z = LAG.z + Math.sin(a) * (LAG.r + 5); tikiAt(x, z, Math.atan2(LAG.x - x, LAG.z - z)); }
@@ -367,7 +364,7 @@ export function build(K, { scene }) {
   placeDeco(); placeFauna();
   const wave = makeWave(); deco.add(wave.mesh);
   ticks.push((dt, t, W) => wave.update(W));
-  ticks.push((dt, t) => { rotor.rotation.y = t * 0.9; fire.intensity = 1.6 + 0.5 * Math.sin(t * 9) * Math.sin(t * 5.3); });
+  ticks.push((dt, t) => { rotor.rotation.y = t * 0.9; });
 
   const paint = () => K.paintGround({
     colorAt: (x, z, h, sl) => {
@@ -399,7 +396,7 @@ export function build(K, { scene }) {
   const desc = makeDescriptor(K, scene, {
     id: 'flood', look, paint, refugeStyle: 'camp', mapView: { cx: 0, cz: 0, half: 118 },
     water: { mode: 'rise', base: 0.1, max: 5.0, surgeAt: 120, surge: 1.25, colors: { shallow: 0x3fb0a6, deep: 0x0f3f5e, mud: 0x6f6a4a }, amp: 1 },
-    extra: {
+    extra: { fogatas: [{ x: TIKI.x, z: TIKI.z, h: 2.6, glow: 7 }],
       seed, hazard: 'flood', windCover: false, bossArena: { x: ARENA.x, z: ARENA.z, r: ARENA.r },
       // BUCEO: en la laguna, nadando y con ⇧ / V / » pulsado, el héroe se sumerge hasta el fondo (player.js); el huevo
       // secreto del mundo reposa en el fondo, entre los peces y las tortugas

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WIND } from './wind.js';
 import { CrushHazard } from './crush.js';
 import { createEventos } from './eventos.js';
+import { Fogatas } from './fogata.js';
 import { CFG, terrainH } from './terrain.js';
 import { clamp, damp, smoothstep, makeRng, TAU } from './utils.js';
 import { HurricaneHazard, SandstormHazard } from './hazards2.js';
@@ -504,27 +505,12 @@ class IceHazard {
     ctx.scene.add(this.group);
     this.warm = [];
     const spots = (ctx.sc && ctx.sc.warmSpots) || [[0, 50], [-30, 30], [30, 10], [-30, -18], [30, -34], [0, -52], [-6, -78]];
-    const barrelMat = new THREE.MeshStandardMaterial({ color: 0x3a2a24, roughness: 0.7, metalness: 0.4 });
-    const emberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff8a30).multiplyScalar(2.2) });
-    spots.forEach(([x, z], i) => {
-      const y = terrainH(x, z);
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 1.1, 14), barrelMat);
-      b.position.set(x, y + 0.55, z);
-      b.castShadow = true;
-      this.group.add(b);
-      const e = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.06, 14), emberMat);
-      e.position.set(x, y + 1.08, z);
-      this.group.add(e);
-      const ring = new THREE.Mesh(new THREE.RingGeometry(5.4, 6, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a40).multiplyScalar(1.3), transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }));
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(x, y + 0.14, z);
-      this.group.add(ring);
-      const solid = { x0: x - 0.6, x1: x + 0.6, y0: y - 1, y1: y + 1.1, z0: z - 0.6, z1: z + 0.6, tag: 'barrel', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
+    this.fogatas = new Fogatas(ctx.scene, spots.map(([x, z]) => ({ x, z, h: 1.8, glow: 6 })), { mobile: !!(ctx.world && ctx.world.mobile) });
+    for (const { x, y, z } of this.fogatas.list) {
+      const solid = { x0: x - 0.6, x1: x + 0.6, y0: y - 1, y1: y + 0.7, z0: z - 0.6, z1: z + 0.6, tag: 'barrel', dyn: true, dx: 0, dy: 0, dz: 0, _q: 0 };
       ctx.world.dynSolids.push(solid);
-      const light = i < 3 ? new THREE.PointLight(0xff8a30, 0, 22, 1.5) : null;
-      if (light) { light.position.set(x, y + 2, z); this.group.add(light); }
-      this.warm.push({ x, y, z, light, solid });
-    });
+      this.warm.push({ x, y, z, solid });
+    }
     this.reset();
   }
 
@@ -619,14 +605,7 @@ class IceHazard {
     player.env.speedMul = this.cold > 0.75 ? Math.max(0.55, 1 - (this.cold - 0.75) * 1.8) : 1;
     ui.setOverlay('cold', Math.max(0, (this.cold - 0.45) * 1.6));
     // fuego de las hogueras
-    const camP = ctx.camera.position;
-    for (const w of this.warm) {
-      if (Math.hypot(camP.x - w.x, camP.z - w.z) < 70) {
-        if (Math.random() < dt * 20) fx.flame(w.x + rnd(-0.25, 0.25), w.y + 1.1, w.z + rnd(-0.25, 0.25), 0.9, 0.05);
-        if (Math.random() < dt * 5) fx.ember(w.x, w.y + 1.2, w.z, 0.8);
-      }
-      if (w.light) w.light.intensity = damp(w.light.intensity, 9 + Math.sin(performance.now() / 110) * 2, 6, dt);
-    }
+    this.fogatas.update(dt, player.pos, ctx.camera.position, fx);
     // copos brillantes cerca (pocos: no se quedan delante de la vista)
     if (Math.random() < dt * 2.5) fx.snow(player.pos.x, player.pos.y + 1, player.pos.z);
   }
@@ -718,6 +697,7 @@ class IceHazard {
       const i = this.ctx.world.dynSolids.indexOf(w.solid);
       if (i >= 0) this.ctx.world.dynSolids.splice(i, 1);
     }
+    this.fogatas.dispose();
     this.ctx.scene.remove(this.group);
   }
 }
@@ -727,9 +707,14 @@ class IceHazard {
 export const QUAKE_INTENSITY = 0;
 
 export class FloodHazard {
-  constructor(ctx) { this.ctx = ctx; }
+  constructor(ctx) {
+    this.ctx = ctx;
+    const list = ctx.sc && ctx.sc.fogatas;            // hoguera del santuario tiki
+    this.fogatas = list ? new Fogatas(ctx.scene, list, { mobile: !!(ctx.world && ctx.world.mobile) }) : null;
+  }
   reset() {}
-  update() {}
+  update(dt) { if (this.fogatas) this.fogatas.update(dt, this.ctx.player.pos, this.ctx.camera.position, this.ctx.fx); }
+  dispose() { if (this.fogatas) this.fogatas.dispose(); }
   urgentAt() { return false; }
   gauge() { return null; }
   onPower() {}

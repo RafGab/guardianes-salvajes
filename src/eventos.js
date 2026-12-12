@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fuegoModel } from './fogata.js';
 import { terrainH, CFG } from './terrain.js';
 import { HEALTH } from './skills/config.js';
 import { propModel } from './props.js';
@@ -1187,6 +1188,150 @@ class FlorDepredadora extends Base {
   kill(e) { if (e.g) { drop(e.g); freeObj(e.ring); } e.g = null; }
 }
 
+/* ---------------------------------------------------------------------- */
+/*  APOCALIA · COMETA DE FUEGO (COMETA.glb) y LLAMAS DEL APOCALIPSIS (LLAMA.glb)                          */
+/* ---------------------------------------------------------------------- */
+// suelo pisable de la ciudad flotante, fuera del refugio y a una altura parecida a la del suelo bajo el héroe
+function sueloApocalia(b, x, z) {
+  const v = b.ctx.sc && b.ctx.sc.void;
+  return !(v && v(x, z)) && !b.inSafe(x, z) && Math.abs(b.ground(x, z) - b.ground(b.P.x, b.P.z)) < 7;
+}
+class CometaFuego extends Base {
+  constructor(ctx) {
+    super(ctx, { first: [28, 42], gap: [60, 95] });
+    this.light = new THREE.PointLight(0xff7a20, 0, 80, 1.3); this.group.add(this.light);   // siempre presente: no recompila sombreadores
+  }
+  launch() {
+    const P = this.P, H = this.hdg;
+    let x, z, ok = false;
+    for (let k = 0; k < 16 && !ok; k++) { x = P.x + H.x * rnd(0, 6) + rnd(-3, 3); z = P.z + H.z * rnd(0, 6) + rnd(-3, 3); ok = sueloApocalia(this, x, z); }
+    const mdl = ok && fuegoModel('ev_cometa', 0.0, 0.02);
+    if (!mdl) return null;
+    const gy = this.ground(x, z), a = rnd(0, 6.283);
+    const from = new THREE.Vector3(x + Math.cos(a) * 42, gy + 62, z + Math.sin(a) * 42), to = new THREE.Vector3(x, gy + 1, z);
+    const dir = to.clone().sub(from).normalize();
+    const g = new THREE.Group(); mdl.scale.setScalar(6); mdl.position.y = -3; g.add(mdl);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);      // la cabeza del cometa es su +x
+    g.position.copy(from); this.group.add(g);
+    const ring = mkRing(0xff3a10, 6); ring.position.set(x, gy + 0.2, z); this.group.add(ring);
+    this.say('cometa', '☄️ ¡Cometa de fuego!', 'Sal del círculo rojo antes de que caiga', true);
+    this.snd('wind'); this.snd('rumble');
+    return { g, ring, from, to, dir, x, z, gy, t: 0, T: 3.8, ph: 'cae', restos: [] };
+  }
+  tick(e, dt) {
+    const ctx = this.ctx, fx = ctx.fx, P = this.P;
+    e.t += dt;
+    if (e.ph === 'cae') {
+      const k = Math.min(1, e.t / e.T), u = Math.pow(k, 1.5);
+      e.g.position.lerpVectors(e.from, e.to, u);
+      e.g.rotateX(dt * 5);                                                 // gira sobre su trayectoria
+      const c = e.g.position;
+      this.light.position.copy(c); this.light.intensity = 250 + 500 * k;
+      for (let i = 0; i < 9; i++) {
+        const d = rnd(1.5, 11), px = c.x - e.dir.x * d + rnd(-1, 1), py = c.y - e.dir.y * d + rnd(-1, 1), pz = c.z - e.dir.z * d + rnd(-1, 1);
+        fx.flame(px, py, pz, rnd(2, 3.6) * (1 - d / 16), 0.8);
+        if (i < 3) fx.sparkle(px, py, pz, i ? 0xffa020 : 0xffe060, 5);
+        if (i === 3) fx.smokePuff(px - e.dir.x * 4, py - e.dir.y * 4, pz - e.dir.z * 4, 3.2, 0x3a2a2a);
+        if (i === 4) fx.ember(px, py, pz, 2);
+      }
+      e.ring.userData.setOp(0.55 + 0.45 * Math.sin(e.t * (8 + 22 * k)));
+      e.ring.scale.set(6, 1, 6);
+      if (k >= 1) this.impacto(e);
+    } else {
+      // explosión: llamaradas que saltan hacia fuera, onda expansiva y suelo quemado que se apaga
+      const k = e.t / 0.9;
+      for (const r of e.restos) {
+        const q = Math.min(1, e.t / r.T), d = r.d * (1 - (1 - q) * (1 - q));
+        r.m.position.set(e.x + Math.cos(r.a) * d, e.gy + Math.sin(q * Math.PI) * r.up, e.z + Math.sin(r.a) * d);
+        r.m.scale.setScalar(Math.max(0.01, r.s * (q < 0.2 ? q / 0.2 : 1 - (q - 0.2) / 0.8)));
+      }
+      if (e.shock) { const s = 1 + Math.min(1, k) * 13; e.shock.scale.set(s, 1, s); e.shock.userData.setOp(Math.max(0, 1 - k)); }
+      this.light.intensity = 900 * Math.max(0, 1 - e.t / 1.6);
+      e.ring.userData.setOp(Math.max(0, 0.8 - e.t / 4)); e.ring.userData.setCol(0x1a0e08);
+      if (e.t < 3 && Math.random() < dt * 14) { fx.smokePuff(e.x + rnd(-3, 3), e.gy + 0.5, e.z + rnd(-3, 3), 2.4, 0x2c2426); fx.ember(e.x + rnd(-4, 4), e.gy + 0.4, e.z + rnd(-4, 4), 1.6); }
+      if (e.t > 3.4) { this.light.intensity = 0; return true; }
+    }
+    return false;
+  }
+  impacto(e) {
+    const ctx = this.ctx, fx = ctx.fx, P = this.P;
+    e.ph = 'boom'; e.t = 0;
+    this.group.remove(e.g);
+    this.light.position.set(e.x, e.gy + 3, e.z);
+    screenFlash('#ffb060', 0.8, 700); ctx.chase.shake(0.7); this.snd('boom'); this.snd('blast');
+    for (let i = 0; i < 60; i++) { const a = rnd(0, 6.283), d = rnd(0, 5); fx.flame(e.x + Math.cos(a) * d, e.gy + rnd(0, 3.5), e.z + Math.sin(a) * d, rnd(1.5, 3.2), 1); if (i % 2) fx.sparkle(e.x, e.gy + 1, e.z, i % 4 === 1 ? 0xffe060 : 0xff6a10, 9); if (i % 4 === 0) fx.smokePuff(e.x + Math.cos(a) * d, e.gy + rnd(0.5, 4), e.z + Math.sin(a) * d, 2.8, 0x33282a); }
+    for (let i = 0; i < 12; i++) { const m = fuegoModel('ev_llama', 0.1, 0.09); if (!m) break; this.group.add(m); e.restos.push({ m, a: (i / 12) * 6.283 + rnd(-0.2, 0.2), d: rnd(3.5, 8), up: rnd(0.3, 2.6), s: rnd(1.6, 3.2), T: rnd(0.7, 1.2) }); }
+    e.shock = mkShock(0xffb040); e.shock.position.set(e.x, e.gy + 0.25, e.z); this.group.add(e.shock);
+    const dist = Math.hypot(P.x - e.x, P.y - e.gy, P.z - e.z);            // en 3D: volando alto no alcanza
+    if (dist < 6 + ctx.player.R * 0.6 && !this.inSafe(P.x, P.z, 0)) {
+      const r = this.golpePct(e.x, e.z, 0.3, '☄️ ¡El cometa te alcanza!', 'Sal del círculo rojo o usa el escudo');
+      if (r === 'hit') { this.push(P.x - e.x, P.z - e.z, 13); ctx.player.hurtAnim = 0.8; }
+    }
+  }
+  reset() { super.reset(); if (this.light) this.light.intensity = 0; }
+  kill(e) { if (e.g) this.group.remove(e.g); if (e.ring) freeObj(e.ring); if (e.shock) freeObj(e.shock); for (const r of e.restos || []) this.group.remove(r.m); e.g = e.ring = e.shock = null; e.restos = []; }
+}
+
+class LlamasApocalipsis extends Base {
+  constructor(ctx) {
+    super(ctx, { first: [12, 18], gap: [26, 42] });
+    this.lights = [0, 1].map(() => { const l = new THREE.PointLight(0xff5a18, 0, 26, 1.4); this.group.add(l); return l; });
+  }
+  launch() {
+    const P = this.P, H = this.hdg, spots = [], n = 5 + Math.floor(rnd(0, 3 + 2 * this.prog));
+    for (let k = 0; k < 90 && spots.length < n; k++) {
+      const a = Math.atan2(H.z, H.x) + rnd(-2.2, 2.2), d = rnd(5, 19), x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d;
+      if (!sueloApocalia(this, x, z) || this.nearVictim(x, z, 3) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 5)) continue;
+      const gy = this.ground(x, z), g = new THREE.Group(), parts = [];
+      for (const [ox, oz, h] of [[0, 0, rnd(2.8, 3.8)], [1.05, 0.5, rnd(1.4, 2.1)], [-0.9, -0.7, rnd(1.3, 2)], [-0.4, 1, rnd(0.9, 1.5)]]) {
+        const m = fuegoModel('ev_llama', 0.1, 0.09); if (!m) return null;
+        m.position.set(ox, this.ground(x + ox, z + oz) - gy - 0.05, oz); m.rotation.y = rnd(0, 6.283); m.scale.setScalar(0.01); g.add(m); parts.push({ m, h, ph: rnd(0, 6.28) });
+      }
+      g.position.set(x, gy, z); this.group.add(g);
+      const ring = mkRing(0xff6a10, 2.2); ring.position.set(x, gy + 0.15, z); this.group.add(ring);
+      spots.push({ x, z, gy, g, ring, parts, d: spots.length * 0.35 });       // prenden uno tras otro
+    }
+    if (!spots.length) return null;
+    this.say('llamas', '🔥 ¡La ciudad arde!', 'No pises las llamas: rodéalas, sáltalas o usa el escudo', true);
+    this.snd('wind');
+    return { spots, t: 0, hurt: 0 };
+  }
+  tick(e, dt) {
+    const ctx = this.ctx, fx = ctx.fx, P = this.P, AVISO = 1.8, ARDE = 10, APAGA = 2.5;
+    e.t += dt; e.hurt = Math.max(0, e.hurt - dt);
+    for (const s of e.spots) {
+      const t = e.t - s.d;
+      const k = t < AVISO ? 0 : t < AVISO + ARDE ? Math.min(1, (t - AVISO) / 0.7) : Math.max(0, 1 - (t - AVISO - ARDE) / APAGA);
+      s.k = k;
+      const surge = 1 + 0.22 * Math.sin(t * 2.4 + s.d * 5) * Math.sin(t * 0.9 + s.d);
+      for (const p of s.parts) {
+        const f = 1 + 0.12 * Math.sin(t * 11 + p.ph) + 0.07 * Math.sin(t * 23 + p.ph * 2), h = Math.max(0.01, p.h * k * surge);
+        p.m.visible = k > 0.02; p.m.scale.set(h * (2 - f), h * f, h * (2 - f)); p.m.rotation.y += dt * 0.6;
+      }
+      s.ring.userData.setOp(t < 0 ? 0 : t < AVISO ? 0.5 + 0.5 * Math.sin(t * 16) : 0.75 * k);
+      if (t > 0 && t < AVISO && Math.random() < dt * 14) fx.ember(s.x + rnd(-1.4, 1.4), s.gy + 0.2, s.z + rnd(-1.4, 1.4), 1.2);
+      if (k > 0.1) {
+        if (Math.random() < dt * 14 * k) fx.flame(s.x + rnd(-1.3, 1.3), s.gy + rnd(0.3, 2.4), s.z + rnd(-1.3, 1.3), 1.1 * k, 0.4);
+        if (Math.random() < dt * 7) fx.ember(s.x + rnd(-1, 1), s.gy + 2, s.z + rnd(-1, 1), 1.4);
+        if (Math.random() < dt * 2.5) fx.smokePuff(s.x, s.gy + 3.4, s.z, 1.8, 0x33282c);
+      }
+      // contacto: quema cada 0,8 s mientras se está dentro
+      if (k > 0.6 && e.hurt <= 0 && !this.inSafe(P.x, P.z, 0) && this.air() < 2.6 && Math.hypot(P.x - s.x, P.z - s.z) < 1.8 + ctx.player.R * 0.4) {
+        const r = this.golpePct(s.x, s.z, 0.07, '🔥 ¡Te quemas!', 'Sal de las llamas');
+        if (r) e.hurt = 0.8;
+        if (r === 'hit') { ctx.player.hurtAnim = 0.4; for (let q = 0; q < 6; q++) fx.flame(P.x, P.y + 0.5, P.z, 0.8, 0.4); }
+      }
+    }
+    const near = e.spots.filter((s) => s.k > 0).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z));
+    this.lights.forEach((l, i) => { const s = near[i]; if (!s) { l.intensity = 0; return; } l.position.set(s.x, s.gy + 2.4, s.z); l.intensity = s.k * (55 + 18 * Math.sin(e.t * 13 + i * 2)); });
+    const fin = e.t > AVISO + ARDE + APAGA + e.spots.length * 0.35;
+    if (fin) this.lights.forEach((l) => { l.intensity = 0; });
+    return fin;
+  }
+  reset() { super.reset(); for (const l of this.lights || []) l.intensity = 0; }
+  kill(e) { for (const s of e.spots) { this.group.remove(s.g); freeObj(s.ring); } e.spots = []; }
+}
+
 export function createEventos(scenario, ctx) {
   switch (scenario) {
     case 'hurricane': { ctx.storm = new Tormenta(ctx); return juntos([ctx.storm, new RayoPerseguidor(ctx)]); }
@@ -1196,9 +1341,10 @@ export function createEventos(scenario, ctx) {
     case 'campfire': return new CaidaTroncos(ctx);
     case 'ice': return juntos([new BolaNieve(ctx), new Carambanos(ctx)]);
     case 'quake': return new GrietaSismica(ctx);
+    case 'extreme': return juntos([new CometaFuego(ctx), new LlamasApocalipsis(ctx)]);
     default: return null;
   }
 }
 // peso para pruebas: acceso a las clases por nombre
-export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, Carambanos, GrietaSismica, Tormenta, FlujoLava, FlorDepredadora };
+export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, Carambanos, GrietaSismica, Tormenta, FlujoLava, FlorDepredadora, CometaFuego, LlamasApocalipsis };
 void HEALTH;
