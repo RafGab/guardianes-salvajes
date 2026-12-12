@@ -208,7 +208,7 @@ const PLANS = {
       // (las dos torres de roca ya no van en lo alto: las coloca rockslide.js en el fondo del valle)
       // EL TRONO, a un lado del camino y mirando hacia él, en un sitio FIJO (igual en PC y en móvil), con la medalla
       // secreta del mundo encima: se sube trepando por delante. El dibujo (teñido) lo pone campfire_rt.js
-      const x = -7.2, z = -7.1, h = 5.5, yaw = Math.PI / 2;
+      const x = -16, z = -20, h = 5.5, yaw = Math.PI / 2;   // fuera de los corredores por los que caen las rocas
       let lo = terrainH(x, z);
       for (const [dx, dz] of [[3.5, 0], [-3.5, 0], [0, 3.5], [0, -3.5]]) lo = Math.min(lo, terrainH(x + dx, z + dz));
       const y = lo - 0.15, seatY = y + 0.44 * h, seatX = x + 0.48 * h, seatZ = z + 0.05 * h;

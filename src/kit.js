@@ -324,7 +324,7 @@ export function createKit({ scene, seed = 1, mobile = false } = {}) {
     const sx = s * rng.range(0.8, 1.3), sy = s * rng.range(0.6, 1.1), sz = s * rng.range(0.8, 1.3);
     if (s < 3 && portalFront(x, z)) return; // delante del portal de rescate: sin rocas que tapen
     const ry = rng.range(0, 3);
-    if (K.keepOut && K.keepOut(x, z)) return; // claro reservado por el escenario
+    if (K.keepOut && K.keepOut(x, z, s)) return; // claro reservado por el escenario
     batch.add(unitIco, 'flat', M4(x, y + sy * 0.3, z, sx, sy, sz, ry), color);
     if (solidBox && s > 1.1) solid(x - sx * 0.8, x + sx * 0.8, y - 1, y + sy * 1.0, z - sz * 0.8, z + sz * 0.8, 'rock');
   };

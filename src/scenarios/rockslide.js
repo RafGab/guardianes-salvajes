@@ -51,7 +51,10 @@ export function build(K, { scene }) {
   const G = (x, z) => terrainH(x, z);
   const road = []; for (let z = 76; z >= -62; z -= 6) road.push([cx(z), z]);
   const laneD = (x, z) => Math.min(...LANES.map((L) => pathDist(x, z, L).d));
-  const free = (x, z, r = 6) => Math.hypot(x - T.x, z - T.z) > 13 + r && Math.hypot(x - S.x, z - S.z) > 15 + r && !K.solids.some((s) => s.x0 < x + r && s.x1 > x - r && s.z0 < z + r && s.z1 > z - r && s.y1 > G(x, z) + 0.3);
+  // CORREDOR DE CAÍDA: en los canales por los que bajan las rocas no se coloca nada (piedras, matas, árboles ni modelos)
+  const CORREDOR = 3.6;
+  K.keepOut = (x, z, s = 0) => laneD(x, z) < CORREDOR + 0.6 + s * 1.1;   // s = tamaño de la roca
+  const free = (x, z, r = 6) => Math.hypot(x + 16, z + 20) > 6 + r && /* solar del trono */ Math.hypot(x - T.x, z - T.z) > 13 + r && Math.hypot(x - S.x, z - S.z) > 15 + r && !K.solids.some((s) => s.x0 < x + r && s.x1 > x - r && s.z0 < z + r && s.z1 > z - r && s.y1 > G(x, z) + 0.3);
   const stone = [0x8a8a90, 0x7a7a82, 0x9a9890, 0x6e6e76, 0x8c8478];
   const roofs = [0x3a3c44, 0x4a4c54, 0x2e3036, 0x5a4a40];
   const grays = [0x6b6c76, 0x5c5d66, 0x7a7b84, 0x4e4f58];
@@ -72,7 +75,7 @@ export function build(K, { scene }) {
   try {
   for (let i = 0; i < 40 && houses.length < 16; i++) {
     const z = rr(-44, 62), side = rng.chance(0.5) ? 1 : -1, x = cx(z) + side * rr(10, 17);
-    if (!free(x, z, 6) || laneD(x, z) < 7 || houses.some((h) => Math.hypot(h[0] - x, h[1] - z) < 13)) continue;
+    if (!free(x, z, 6) || laneD(x, z) < 9 || houses.some((h) => Math.hypot(h[0] - x, h[1] - z) < 13)) continue;
     houses.push([x, z]);
     const w = rr(7, 9.5), d = rr(6, 7.5), tall = rng.chance(0.3), face = side > 0 ? -Math.PI / 2 : Math.PI / 2;
     const hb = K.house({ x, z, w, d, h: tall ? 6 : 3.4, color: rng.pick(stone), roofColor: rng.pick(roofs), roof: tall ? 'flat' : 'gable', facing: face, chimney: rng.chance(0.6), cand: 'casas del pueblo minero' });
@@ -114,7 +117,7 @@ export function build(K, { scene }) {
     const end = LANES[i][LANES[i].length - 1], side = i < 4 ? -1 : 1;
     for (const [du, dz, h] of [[3.5, 6.5, 2.6], [5.5, -6, 1.8]]) {
       const z = end[1] + dz, x = cx(z) + side * (7 + du);
-      if (laneD(x, z) < 3.6 || !free(x, z, 1.6) || nearCand(x, z, 2.5) || Math.hypot(x - AR.x, z - AR.z) < AR.r + 3) continue;
+      if (laneD(x, z) < CORREDOR + h * 0.8 || !free(x, z, 1.6) || nearCand(x, z, 2.5) || Math.hypot(x - AR.x, z - AR.z) < AR.r + 3) continue;
       placeModel(K, M, 'rock_pile', '*', { x, z, h, ry: rr(0, 6.28), sink: 0.25, solidK: 0.6, topK: 0.7, tag: 'rock' });
     }
   }
@@ -129,7 +132,7 @@ export function build(K, { scene }) {
       for (let i = 0; i < 700; i++) {
         const L = LANES[(i * 3 + towers.length * 2) % LANES.length], end = L[L.length - 1], side = end[0] > cx(end[1]) ? 1 : -1;
         const z = i < 350 ? end[1] + rr(-12, 12) : rr(-52, 66), x = cx(z) + side * rr(9, 23);
-        if (G(x, z) > 14 || slope(x, z, r * 0.7) > 3.5 || laneD(x, z) < r * 0.8 + 1 || pathDist(x, z, road).d < r + gap || portalFront(x, z)) continue;
+        if (G(x, z) > 14 || slope(x, z, r * 0.7) > 3.5 || laneD(x, z) < r + CORREDOR || pathDist(x, z, road).d < r + gap || portalFront(x, z)) continue;
         if (!free(x, z, r * 0.85) || nearCand(x, z, r + cg) || Math.hypot(x - AR.x, z - AR.z) < AR.r + r || towers.some((t) => Math.hypot(t.x - x, t.z - z) < sep)) continue;
         towers.push({ x, z, r });
         return [x, z];
@@ -152,7 +155,7 @@ export function build(K, { scene }) {
     const spotOn = (r, u0, u1, z0, z1, maxH = 14, maxSl = 3) => {
       for (let i = 0; i < 300; i++) {
         const z = rr(z0, z1), x = cx(z) + (rng.chance(0.5) ? 1 : -1) * rr(u0, u1);
-        if (G(x, z) > maxH || slope(x, z, r * 0.7) > maxSl || laneD(x, z) < r + 3 || !free(x, z, r) || nearCand(x, z, r + 2) || Math.hypot(x - AR.x, z - AR.z) < AR.r + r + 2) continue;
+        if (G(x, z) > maxH || slope(x, z, r * 0.7) > maxSl || laneD(x, z) < r + CORREDOR + 0.4 || !free(x, z, r) || nearCand(x, z, r + 2) || Math.hypot(x - AR.x, z - AR.z) < AR.r + r + 2) continue;
         return [x, z];
       }
       return null;
@@ -215,7 +218,7 @@ export function build(K, { scene }) {
     const R = makeRng(8181), r2 = (a, b) => a + R.next() * (b - a), LD = [];
     const put = (x, z, h, ry, file) => {
       const r = halfSize(file, '*', h, ry);
-      if (!r || portalFront(x, z) || laneD(x, z) < r * 0.55 + 2.5 || pathDist(x, z, road).d < r + 4 || G(x, z) > 24) return false;
+      if (!r || portalFront(x, z) || laneD(x, z) < r + CORREDOR || pathDist(x, z, road).d < r + 4 || G(x, z) > 24) return false;
       if (Math.hypot(x - AR.x, z - AR.z) < AR.r + r || Math.hypot(x - S.x, z - S.z) < 16 + r || Math.hypot(x - T.x, z - T.z) < 10 + r || !clearSpot(K, x, z, r * 0.6, 2)) return false;
       // la base del modelo es irregular (la de LADERA2, en diagonal): se hunde según su forma para que no quede aire debajo
       placeModel(K, M, file, '*', { x, z, h, ry, sink: h * (file === 'ladera2' ? 0.28 : 0.12), solidK: 0.72, topK: 0.92, tag: 'rock' });
@@ -233,7 +236,7 @@ export function build(K, { scene }) {
     if (pieceInfo('helecho', '*')) {
       const fern = (x, z) => {
         const h = r2(0.9, 1.9);
-        if (G(x, z) > 18 || laneD(x, z) < 4 || pathDist(x, z, road).d < 4.5 || portalFront(x, z) || !clearSpot(K, x, z, 0.5, 1.8)) return 0;
+        if (G(x, z) > 18 || laneD(x, z) < CORREDOR + 1 || pathDist(x, z, road).d < 4.5 || portalFront(x, z) || !clearSpot(K, x, z, 0.5, 1.8)) return 0;
         placeModel(K, M, 'helecho', '*', { x, z, h, ry: r2(0, Math.PI * 2), y: G(x, z) - 0.12, solid: false }); // a la altura de su tronco: en pendiente no se entierra
         return 1;
       };
@@ -247,6 +250,6 @@ export function build(K, { scene }) {
   M.flush(scene);
   return makeDescriptor(K, scene, {
     id: 'rockslide', look, paint, refugeStyle: 'mine', mapView: { cx: 0, cz: 5, half: 105 }, windAmp: 0.8,
-    extra: { rockLanes: LANES, worldColor: ROCK, towerSpot: magic ? { x: magic[0], z: magic[1], h: 12 } : null, noSpawn: (x, z) => laneD(x, z) < 3 && Math.abs(x - cx(z)) > 12 },
+    extra: { rockLanes: LANES, worldColor: ROCK, towerSpot: magic ? { x: magic[0], z: magic[1], h: 12 } : null, noSpawn: (x, z) => laneD(x, z) < 3 && Math.abs(x - cx(z)) > 12, noDecor: (x, z) => laneD(x, z) < CORREDOR + 0.4 },
   });
 }

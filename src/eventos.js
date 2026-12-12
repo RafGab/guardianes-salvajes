@@ -143,6 +143,15 @@ class Base {
     if (g.shielded) { g.shieldBlock({ x, z }); return 'shield'; }
     return g.hurtHero(dmg, { from: { x, z }, label, sub }) ? 'hit' : null;
   }
+  // golpe que quita un porcentaje de la vida máxima y NUNCA deja al héroe a cero
+  golpePct(x, z, pct, label, sub) {
+    const g = this.ctx.game;
+    if (g.shielded) { g.shieldBlock({ x, z }); return 'shield'; }
+    const L = g.hpRef; if (!L) return null;
+    const dmg = Math.min(L.max * pct, L.hp - 1);
+    if (dmg <= 0) return null;
+    return g.hurtHero(dmg, { from: { x, z }, label, sub }) ? 'hit' : null;
+  }
   push(dx, dz, k = 7) { const l = Math.hypot(dx, dz) || 1; this.ctx.player.vx = (dx / l) * k; this.ctx.player.vz = (dz / l) * k; }
   update(dt) {
     const { ctx } = this, g = ctx.game;
@@ -174,6 +183,25 @@ class Base {
 /*  HURACÁN · TORMENTA: nubes (NUBE_TORMENTA y NUBE_OSCURA), lluvia (LLUVIA) y relámpagos lejanos (RAYO),  */
 /*  con la intensidad subiendo y bajando; el rayo perseguidor ilumina el escenario a través de ella        */
 /* ---------------------------------------------------------------------- */
+// masa suave e irregular pintada en un lienzo: base de cada jirón de nube
+let PUFF_TEX = null;
+function puffTex() {
+  if (PUFF_TEX) return PUFF_TEX;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  const blob = (px, py, r, a) => { const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.55, `rgba(255,255,255,${a * 0.55})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 6.283); x.fill(); };
+  blob(128, 140, 92, 0.85);
+  for (let i = 0; i < 46; i++) { const a = Math.random() * 6.283, d = Math.random() * 72; blob(128 + Math.cos(a) * d, 132 + Math.sin(a) * d * 0.62, 18 + Math.random() * 34, 0.28 + Math.random() * 0.34); }
+  // parte de abajo más oscura: da volumen
+  x.globalCompositeOperation = 'source-atop';
+  const s = x.createLinearGradient(0, 40, 0, 220); s.addColorStop(0, 'rgba(255,255,255,0.15)'); s.addColorStop(1, 'rgba(40,46,62,0.55)'); x.fillStyle = s; x.fillRect(0, 0, 256, 256);
+  PUFF_TEX = new THREE.CanvasTexture(c); PUFF_TEX.colorSpace = THREE.SRGBColorSpace; PUFF_TEX.userData.shared = true;
+  return PUFF_TEX;
+}
+let FAR_BOLT = null;
+function farBoltMat() { if (!FAR_BOLT) { FAR_BOLT = new THREE.MeshBasicMaterial({ color: 0xdcecff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); FAR_BOLT.userData.shared = true; } return FAR_BOLT; }
+const CLOUD_FLASH = new THREE.Color(0xdcebff);
+const CLOUD_TONES = [0xf2f4f8, 0xb4bac6, 0x6a7080, 0x363b48, 0x161920];
 class Tormenta {
   constructor(ctx) {
     this.ctx = ctx; this.group = new THREE.Group(); ctx.scene.add(this.group);
@@ -184,13 +212,22 @@ class Tormenta {
   reset() { this.t = 0; this.peak = 0; this.nextSky = 3; this.L = 0; for (const b of this.sky) drop(b.m); this.sky = []; }
   build() {
     if (this.clouds.length) return true;
-    const P = this.ctx.player.pos, nc = this.small ? 9 : 15, nr = this.small ? 9 : 18;
+    const P = this.ctx.player.pos, nc = this.small ? 10 : 16, nr = this.small ? 9 : 18;
+    this.mats = CLOUD_TONES.map((c) => new THREE.SpriteMaterial({ map: puffTex(), color: c, transparent: true, opacity: 0.93, depthWrite: false, fog: false }));
+    this.mats.forEach((m) => { m.userData.base = m.color.clone(); });
+    const np = this.small ? 7 : 11;
     for (let i = 0; i < nc; i++) {
-      const m = evModel(i % 3 === 0 ? 'ev_nube_oscura' : 'ev_nube', nubeTune);
-      if (!m) return false;
-      const a = (i / nc) * 6.283 + rnd(-0.2, 0.2), r = i < 3 ? rnd(6, 14) : rnd(20, 46), sc = rnd(7, 12);
-      m.scale.setScalar(sc); this.group.add(m);
-      this.clouds.push({ m, ox: Math.cos(a) * r, oz: Math.sin(a) * r, y: rnd(19, 27), sc, ph: rnd(0, 6.28), v: rnd(0.8, 2) });
+      const g = new THREE.Group(), white = i % 4 === 0;      // unas pocas blancas entre las negras, para el contraste
+      for (let k = 0; k < np; k++) {
+        const top = k < np * 0.4, tone = white ? (top ? 0 : 1 + (k % 2)) : (top ? 2 + (k % 2) - (k === 0 ? 1 : 0) : 3 + (k % 2));
+        const sp = new THREE.Sprite(this.mats[tone]);
+        const w = top ? rnd(0.55, 0.9) : rnd(0.8, 1.25);
+        sp.position.set(rnd(-0.85, 0.85), top ? rnd(0.12, 0.42) : rnd(-0.12, 0.1), rnd(-0.4, 0.4));
+        sp.scale.set(w, w * rnd(0.6, 0.75), 1); sp.renderOrder = top ? 3 : 2; g.add(sp);
+      }
+      const a = (i / nc) * 6.283 + rnd(-0.2, 0.2), r = i < 3 ? rnd(6, 14) : rnd(18, 46), sc = rnd(10, 16);
+      g.scale.setScalar(sc); this.group.add(g);
+      this.clouds.push({ m: g, ox: Math.cos(a) * r, oz: Math.sin(a) * r, y: rnd(19, 27), sc, ph: rnd(0, 6.28), v: rnd(0.8, 2) });
     }
     for (let i = 0; i < nr; i++) {
       const m = evModel('ev_lluvia', lluviaTune);
@@ -217,9 +254,11 @@ class Tormenta {
     for (const c of this.clouds) {
       c.ox += c.v * dt * (0.6 + this.k); if (c.ox > 48) c.ox -= 96;
       c.m.position.set(P.x + c.ox, P.y + c.y + Math.sin(this.t * 0.6 + c.ph) * 0.6, P.z + c.oz);
-      c.m.rotation.y = Math.atan2(cam.x - c.m.position.x, cam.z - c.m.position.z) + Math.sin(c.ph) * 0.35;
       c.m.scale.setScalar(c.sc * (0.9 + 0.2 * this.k + 0.04 * Math.sin(this.t * 1.3 + c.ph)));
     }
+    // las nubes se encienden por dentro con cada relámpago
+    const fl = Math.min(1, this.L);
+    for (const m of this.mats || []) m.color.copy(m.userData.base).lerp(CLOUD_FLASH, fl * 0.6);
     const on = Math.round(this.rains.length * (0.35 + 0.65 * this.k));
     this.rains.forEach((r, i) => {
       r.m.visible = i < on;
@@ -236,7 +275,7 @@ class Tormenta {
       this.nextSky = rnd(2, 7) * (1.35 - this.k);
       const c = this.clouds[Math.floor(Math.random() * this.clouds.length)], m = evModel('ev_rayo', rayoTune);
       if (m) {
-        const h = rnd(7, 12); m.scale.setScalar(h); m.position.set(c.m.position.x + rnd(-3, 3), c.m.position.y - h * 0.9, c.m.position.z);
+        const h = rnd(7, 12); m.scale.set(h * 0.45, h, h * 0.45); m.traverse((o) => { if (o.isMesh) o.material = farBoltMat(); }); m.position.set(c.m.position.x + rnd(-3, 3), c.m.position.y - h * 0.9, c.m.position.z);
         m.rotation.y = Math.atan2(cam.x - m.position.x, cam.z - m.position.z); this.group.add(m); this.sky.push({ m, t: 0 });
         this.flash(m.position.x, m.position.y, m.position.z, 0.6);
         if (this.k > 0.6) screenFlash('#cfe4ff', 0.18 * this.k, 260);
@@ -248,6 +287,7 @@ class Tormenta {
   dispose() {
     const rain = this.ctx.world && this.ctx.world.rain;
     if (rain && rain.uniforms && this.rainA !== null) rain.uniforms.uAlpha.value = this.rainA;
+    for (const m of this.mats || []) m.dispose();
     this.ctx.scene.remove(this.group);
   }
 }
@@ -255,6 +295,12 @@ class Tormenta {
 /* ---------------------------------------------------------------------- */
 const BOLT_GEO = new THREE.CylinderGeometry(1, 1, 1, 4); BOLT_GEO.userData.shared = true;
 const boltMat = () => new THREE.MeshBasicMaterial({ color: 0xeaffff, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
+// tres intensidades: cada una con su color, su grosor y el porcentaje de vida que quita
+const NIVELES = {
+  azul: { tinte: 0x2a7cff, pct: 0.1, core: 0xbfe0ff, halo: 0x1f6cff, ring: 0x2a8cff, flash: '#7ab8ff', peak: 0.35, w: 0.1, ramas: 3, shake: 0.18, nombre: '🔵 Rayo azul', luz: 1 },
+  amarillo: { tinte: 0xffc010, pct: 0.2, core: 0xfff8c8, halo: 0xffa800, ring: 0xffd020, flash: '#ffe27a', peak: 0.5, w: 0.15, ramas: 5, shake: 0.28, nombre: '🟡 Rayo amarillo', luz: 1.4 },
+  blanco: { tinte: 0xffffff, pct: 0.3, core: 0xffffff, halo: 0xdfe8ff, ring: 0xffffff, flash: '#ffffff', peak: 0.85, w: 0.26, ramas: 10, shake: 0.5, nombre: '⚪ ¡RAYO BLANCO!', luz: 2.4 },
+};
 class RayoPerseguidor extends Base {
   constructor(ctx) { super(ctx, { first: [16, 24], gap: [24, 38] }); }
   launch() {
@@ -268,14 +314,16 @@ class RayoPerseguidor extends Base {
       const H = this.hdg, P = this.P, side = rnd(-1, 1);
       for (let i = 0; i < 5; i++) { const dist = 6 + i * 4.2; S.push({ d: i * 0.5, track: 0, fix: 1.1 * fx, r: 2.3, x: P.x + H.x * dist - H.z * side * 2, z: P.z + H.z * dist + H.x * side * 2, zone: 5.5 }); }
     }
+    for (const s of S) { const q = Math.random(); s.lv = s.big || q > 0.82 - 0.1 * p ? 'blanco' : q > 0.48 - 0.1 * p ? 'amarillo' : 'azul'; }
     this.say('rayo', '⚡ ¡Rayo perseguidor!', v === 'shield' ? 'Activa el escudo justo cuando caiga' : 'Salta, esquiva o usa el escudo antes de que caiga', true);
     this.snd('wind');
     return { v, t: 0, S: S.map((s) => ({ ...s, ph: 'wait', t: 0 })), zones: [] };
   }
-  mkBolt(x, z, big) {
+  mkBolt(x, z, lv) {
     // rayo con camino quebrado (más desvío arriba que abajo), ramas finas que se bifurcan y brillo exterior; cada rayo es distinto
     const g = new THREE.Group(), gy = this.ground(x, z), top = gy + 36;
-    const core = boltMat(), glow = new THREE.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
+    const N = NIVELES[lv], core = boltMat(); core.color.setHex(N.core);
+    const glow = new THREE.MeshBasicMaterial({ color: N.halo, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
     const A = new THREE.Vector3(), B = new THREE.Vector3(), U = new THREE.Vector3(0, 1, 0);
     const seg = (a, b, w) => {
       const len = a.distanceTo(b);
@@ -288,10 +336,10 @@ class RayoPerseguidor extends Base {
       const t = i / n, j = i === n ? 0 : (1 - t) * 3.2 + 0.3;
       path.push(new THREE.Vector3(x + (i === n ? 0 : rnd(-j, j)), top - t * (top - gy), z + (i === n ? 0 : rnd(-j, j))));
     }
-    for (let i = 0; i < n; i++) seg(path[i], path[i + 1], big ? 0.16 : 0.11);
-    for (let b = 0; b < 3; b++) { // ramas
+    for (let i = 0; i < n; i++) seg(path[i], path[i + 1], N.w);
+    for (let b = 0; b < N.ramas; b++) { // ramas
       let p = path[2 + Math.floor(Math.random() * 6)].clone(), dx = rnd(-1, 1), dz = rnd(-1, 1);
-      for (let k = 0; k < 4; k++) { const q = p.clone().add(new THREE.Vector3(dx * rnd(1.2, 2.4), -rnd(1.6, 3.2), dz * rnd(1.2, 2.4))); seg(p, q, 0.05); p = q; if (Math.random() < 0.3) break; }
+      for (let k = 0; k < 4; k++) { const q = p.clone().add(new THREE.Vector3(dx * rnd(1.2, 2.4), -rnd(1.6, 3.2), dz * rnd(1.2, 2.4))); seg(p, q, N.w * 0.4); p = q; if (Math.random() < 0.3) break; }
     }
     g.userData.mats = [core, glow];
     return g;
@@ -307,12 +355,12 @@ class RayoPerseguidor extends Base {
       if (s.ph === 'wait') {
         if (e.t < s.d) continue;
         if (s.x === undefined) { s.x = P.x; s.z = P.z; }
-        s.ring = mkRing(0x7fe8ff, s.r); this.group.add(s.ring); s.ph = 'track'; s.t = 0; this.snd('shimmer');
+        s.ring = mkRing(NIVELES[s.lv].ring, s.r); this.group.add(s.ring); s.ph = 'track'; s.t = 0; this.snd('shimmer');
       }
       s.t += dt;
       const gy = this.ground(s.x, s.z);
       if (s.ph === 'track') {
-        if (s.t < s.track) { s.x += (P.x - s.x) * Math.min(1, dt * 3.2); s.z += (P.z - s.z) * Math.min(1, dt * 3.2); } else { s.ph = 'fixed'; s.t = 0; s.ring.userData.setCol(0xffe45a); this.snd('crack'); }
+        if (s.t < s.track) { s.x += (P.x - s.x) * Math.min(1, dt * 3.2); s.z += (P.z - s.z) * Math.min(1, dt * 3.2); } else { s.ph = 'fixed'; s.t = 0; s.ring.userData.setCol(NIVELES[s.lv].ring); this.snd('crack'); }
       }
       if (s.ph === 'fixed') {
         const k = s.t / s.fix;
@@ -326,7 +374,6 @@ class RayoPerseguidor extends Base {
         // zona electrificada: cosquilleo de chispas y daño continuo (el escudo la anula)
         s.ring.userData.setOp(0.5 + 0.4 * Math.sin(s.t * 20)); s.ring.userData.setCol(0xb48cff);
         if (Math.random() < 0.5) ctx.fx.sparkle(s.x + rnd(-s.r, s.r) * 0.8, this.ground(s.x, s.z) + 0.3, s.z + rnd(-s.r, s.r) * 0.8, 0xb9a0ff, 2);
-        if (!ctx.game.shielded && Math.hypot(P.x - s.x, P.z - s.z) < s.r * 0.9 && this.air() < 0.7) ctx.game.hurtHero(5.5 * dt, { dot: true });
         if (s.t > s.zone) { freeObj(s.ring); s.ph = 'done'; }
       }
       if (s.ring && s.ph !== 'done') s.ring.position.set(s.x, gy + 0.12, s.z);
@@ -334,22 +381,73 @@ class RayoPerseguidor extends Base {
     return !live;
   }
   strike(e, s) {
-    const ctx = this.ctx, gy = this.ground(s.x, s.z);
+    const ctx = this.ctx, g = ctx.game, P = this.P, N = NIVELES[s.lv];
+    // ¿alcanza al héroe? Entonces el rayo cae SOBRE él, para que el golpe se vea
+    const alcanza = !this.inSafe(P.x, P.z, 0) && this.air() < 1.1 && Math.hypot(P.x - s.x, P.z - s.z) < s.r + ctx.player.R * 0.6 && !(this.protegido > 0);
+    if (alcanza) { s.x = P.x; s.z = P.z; }
+    const gy = this.ground(s.x, s.z);
     s.ph = 'bolt'; s.t = 0;
-    s.bolt = this.mkBolt(s.x, s.z, s.big); this.group.add(s.bolt);
+    s.bolt = this.mkBolt(s.x, s.z, s.lv); this.group.add(s.bolt);
     const rm = evModel('ev_rayo', rayoTune);
-    if (rm) { const h = s.big ? 14 : 10; rm.scale.setScalar(h); rm.position.set(s.x, gy, s.z); const c = ctx.camera.position; rm.rotation.y = Math.atan2(c.x - s.x, c.z - s.z); s.bolt.add(rm); }
-    if (ctx.storm) ctx.storm.flash(s.x, gy, s.z, 1.4);
-    ctx.chase.shake(0.22); this.snd('boom'); this.snd('blast');
-    screenFlash(s.big ? '#ffffff' : '#cfeeff', s.big ? 0.6 : 0.4, s.big ? 460 : 320);
-    s.shock = mkShock(0xcff6ff); s.shock.position.set(s.x, gy + 0.15, s.z); this.group.add(s.shock); s.shockT = 0;
-    for (let i = 0; i < 6; i++) ctx.fx.smokePuff(s.x + rnd(-1, 1), gy + rnd(0.2, 3), s.z + rnd(-1, 1), 0.9, 0x6a7080);
-    for (let i = 0; i < 14; i++) ctx.fx.sparkle(s.x + rnd(-1, 1), gy + 0.3, s.z + rnd(-1, 1), 0xbff4ff, 4);
+    if (rm) {
+      // el modelo RAYO toma el color de su nivel (azul, amarillo o blanco) y va estrecho para no tapar la vista
+      rm.traverse((o) => { if (o.isMesh) o.material = (N.mat ||= Object.assign(new THREE.MeshBasicMaterial({ color: N.tinte, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), { userData: { shared: true } })); });
+      const h = s.lv === 'blanco' ? 11 : s.lv === 'amarillo' ? 8 : 6; rm.scale.set(h * 0.4, h, h * 0.4); rm.position.set(s.x, alcanza ? P.y + 2.2 : gy, s.z); const c = ctx.camera.position; rm.rotation.y = Math.atan2(c.x - s.x, c.z - s.z); s.bolt.add(rm); }
+    if (ctx.storm) ctx.storm.flash(s.x, gy, s.z, N.luz);
+    ctx.chase.shake(N.shake); this.snd('boom'); this.snd('blast');
+    screenFlash(N.flash, N.peak, s.lv === 'blanco' ? 620 : 340);
+    s.shock = mkShock(N.core); s.shock.position.set(s.x, gy + 0.15, s.z); this.group.add(s.shock); s.shockT = 0;
+    const big = s.lv === 'blanco' ? 2 : 1;
+    for (let i = 0; i < 6 * big; i++) ctx.fx.smokePuff(s.x + rnd(-1, 1), gy + rnd(0.2, 3), s.z + rnd(-1, 1), 0.9, 0x6a7080);
+    for (let i = 0; i < 16 * big; i++) ctx.fx.sparkle(s.x + rnd(-1, 1), gy + 0.3, s.z + rnd(-1, 1), N.ring, 4 * big);
     for (let i = 0; i < 5; i++) ctx.fx.dustPuff(s.x + rnd(-s.r, s.r) * 0.6, gy + 0.2, s.z + rnd(-s.r, s.r) * 0.6, 1.1);
-    // el que está en el aire (salto) se libra; el escudo lo para del todo
-    if (this.air() < 1.1) this.strikeAt(s.x, s.z, s.r, 13, '⚡ ¡Un rayo te alcanza!', 'Salta, esquiva o usa el escudo cuando se cierre el círculo');
+    if (alcanza) {
+      // un solo golpe por rayo y un respiro antes de que otro pueda volver a quitar vida
+      const r = this.golpePct(s.x, s.z, N.pct, `${N.nombre}: −${Math.round(N.pct * 100)} % de vida`, 'Sal del círculo, salta o usa el escudo');
+      if (r) this.protegido = 2.5;
+      if (r === 'hit') {
+        const a = rnd(0, 6.28);
+        this.push(Math.cos(a), Math.sin(a), 4 + N.pct * 20);        // retroceso breve; el control sigue siendo del jugador
+        ctx.player.hurtAnim = 0.75;
+        this.calambre(N);
+      }
+    }
     s.ring.userData.setCol(0xffffff); s.ring.userData.setOp(1);
   }
+  // electricidad recorriendo el cuerpo y sacudida del modelo durante un instante
+  calambre(N) {
+    this.quitarCalambre();
+    const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: N.core, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(BOLT_GEO, mat); m.userData.shared = true; g.add(m); }
+    this.group.add(g);
+    this.zap = { g, mat, t: 0, col: N.ring, root: this.ctx.player.model && this.ctx.player.model.root };
+    this.zap.rz = this.zap.root ? this.zap.root.rotation.z : 0;
+  }
+  quitarCalambre() {
+    const z = this.zap; if (!z) return;
+    if (z.root) z.root.rotation.z = z.rz;
+    this.group.remove(z.g); z.mat.dispose(); this.zap = null;
+  }
+  update(dt) {
+    super.update(dt);
+    this.protegido = Math.max(0, (this.protegido || 0) - dt);
+    const z = this.zap; if (!z) return;
+    z.t += dt;
+    if (z.t > 1.1) { this.quitarCalambre(); return; }
+    const P = this.P, H = this.ctx.player.H || 2, A = new THREE.Vector3(), B = new THREE.Vector3(), U = new THREE.Vector3(0, 1, 0);
+    const punto = (v) => v.set(P.x + rnd(-0.6, 0.6), P.y + rnd(0.1, H), P.z + rnd(-0.6, 0.6));
+    for (const m of z.g.children) {
+      punto(A); punto(B).lerpVectors(A, B, 0.6);
+      const len = A.distanceTo(B);
+      m.position.copy(A).lerp(B, 0.5); m.scale.set(0.028, len, 0.028); m.quaternion.setFromUnitVectors(U, B.sub(A).normalize()); m.visible = Math.random() < 0.8;
+    }
+    z.mat.opacity = 1 - z.t / 1.1;
+    if (Math.random() < 0.6) this.ctx.fx.sparkle(P.x + rnd(-0.5, 0.5), P.y + rnd(0.2, H), P.z + rnd(-0.5, 0.5), z.col, 2.5);
+    if (z.root && z.t < 0.55) { const k = 1 - z.t / 0.55; z.root.position.x += Math.sin(z.t * 90) * 0.09 * k; z.root.position.z += Math.cos(z.t * 77) * 0.09 * k; z.root.rotation.z = z.rz + Math.sin(z.t * 60) * 0.16 * k; }
+    else if (z.root) z.root.rotation.z = z.rz;
+  }
+  reset() { this.quitarCalambre(); this.protegido = 0; super.reset(); }
+  dispose() { this.quitarCalambre(); super.dispose(); }
   kill(e) { for (const s of e.S) { if (s.ring) freeObj(s.ring); if (s.bolt) freeObj(s.bolt); if (s.shock) freeObj(s.shock); s.ring = s.bolt = s.shock = null; s.ph = 'done'; } }
 }
 
@@ -810,11 +908,18 @@ class CaidaTroncos extends Base {
 /*  NIEVE · BOLA DE NIEVE GIGANTE (una sola, siempre desde atrás)          */
 /* ---------------------------------------------------------------------- */
 const SNOWBALL_GEO = (() => { const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + 0.06 * Math.sin(v.x * 5 + v.y * 4) * Math.cos(v.z * 6); p.setXYZ(i, v.x * k, v.y * k, v.z * k); } g.computeVertexNormals(); g.userData.shared = true; return g; })();
+// BOMBA_MALVADA.glb (cuerpo repintado de blanco): centrada y con radio 1, como la bola de antes
+function mkBomba() {
+  const mdl = evModel('ev_bomba', (m) => { m.metalness = 0; m.roughness = 0.75; if (m.map) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 0.12; } });
+  if (!mdl) { const b = new THREE.Mesh(SNOWBALL_GEO, new THREE.MeshStandardMaterial({ color: 0xf2f9ff, roughness: 0.85 })); b.userData.shared = true; return b; }
+  const g = new THREE.Group(); mdl.scale.setScalar(2); mdl.position.y = -1; g.add(mdl);
+  return g;
+}
 class BolaNieve extends Base {
   constructor(ctx) { super(ctx, { first: [30, 45], gap: [55, 80] }); }
   launch() {
-    const P = this.P, ball = new THREE.Mesh(SNOWBALL_GEO, new THREE.MeshStandardMaterial({ color: 0xf2f9ff, roughness: 0.85, emissive: 0x2a3a50, emissiveIntensity: 0.35 }));
-    ball.userData.shared = true; ball.visible = false; this.group.add(ball);
+    const P = this.P, ball = mkBomba();
+    ball.visible = false; this.group.add(ball);
     this.say('bola', '❄️ ¡Algo enorme se acerca por detrás!', 'Corre hacia delante o protégete con el escudo', true);
     this.snd('wind'); this.snd('avalanche');
     return { ball, t: 0, ph: 'warn', R: 3.1, x: 0, z: 0, hit: false, dirx: 0, dirz: 1 };
@@ -843,6 +948,8 @@ class BolaNieve extends Base {
     const sc = e.ball.scale.x;
     e.ball.position.set(e.x, this.ground(e.x, e.z) + sc * 0.95, e.z);
     e.ball.rotation.x += e.dirz * spd / sc * dt; e.ball.rotation.z -= e.dirx * spd / sc * dt;
+    // nieve que levanta al rodar, a los dos lados
+    for (const l of [-1, 1]) if (Math.random() < 0.7) ctx.fx.dustPuff(e.x - e.dirz * l * sc * 0.8, gy + 0.3, e.z + e.dirx * l * sc * 0.8, 1.6);
     for (let q = 0; q < 2; q++) { const o = rnd(-sc, sc); ctx.fx.mist(e.x - e.dirx * sc * 0.9 - e.dirz * o, gy + rnd(0.3, sc * 0.7), e.z - e.dirz * sc * 0.9 + e.dirx * o, 0xeef8ff, 1.6); }
     if (Math.random() < 0.6) ctx.fx.iceShard(e.x + e.dirz * rnd(-sc, sc), gy + 0.5, e.z - e.dirx * rnd(-sc, sc), 1.2);
     if (Math.random() < 0.35) ctx.fx.dustPuff(e.x - e.dirx * sc, gy + 0.4, e.z - e.dirz * sc, 1.8);
@@ -850,7 +957,10 @@ class BolaNieve extends Base {
     if (!e.hit && e.ph === 'chase' && Math.hypot(P.x - e.x, P.z - e.z) < e.R + 0.6 && this.air() < e.R * 1.2) {
       e.hit = true; e.ph = 'pass'; e.t = 0;
       if (ctx.game.shielded) ctx.game.shieldBlock({ x: e.x, z: e.z });
-      else { this.push(e.dirx, e.dirz, 9); ctx.game.hurtHero(12, { from: { x: e.x, z: e.z }, label: '❄️ ¡La bola de nieve te alcanza!', sub: 'Corre hacia delante o usa el escudo' }); }
+      else { this.push(e.dirx, e.dirz, 11); ctx.player.hurtAnim = 0.8; this.golpePct(e.x, e.z, 0.2, '❄️ ¡La bola de nieve te arrolla!', 'Corre hacia delante o usa el escudo'); }
+      // impacto: estallido de nieve y hielo
+      for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283; ctx.fx.mist(P.x + Math.cos(a) * rnd(0.5, 2.4), P.y + rnd(0.2, 2), P.z + Math.sin(a) * rnd(0.5, 2.4), 0xffffff, 2.2); ctx.fx.iceShard(P.x + Math.cos(a) * 1.2, P.y + rnd(0.3, 1.6), P.z + Math.sin(a) * 1.2, 1.6); }
+      ctx.chase.shake(0.4); this.snd('boom'); screenFlash('#eaf6ff', 0.4, 300);
     }
     return false;
   }
@@ -1012,12 +1122,91 @@ function juntos(list) {
   return { list, reset: () => list.forEach((e) => e.reset()), update: (dt) => list.forEach((e) => e.update(dt)), dispose: () => list.forEach((e) => e.dispose()) };
 }
 
+/* ---------------------------------------------------------------------- */
+/*  DESIERTO · LA FLOR DEPREDADORA (FLOR_NEGRA.glb): persigue, se agazapa y embiste                       */
+/* ---------------------------------------------------------------------- */
+const florTune = (m) => { m.roughness = 0.85; if (m.map) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 0.3; } };
+class FlorDepredadora extends Base {
+  constructor(ctx) { super(ctx, { first: [20, 30], gap: [28, 40] }); }
+  launch() {
+    const P = this.P, H = this.hdg;
+    let x, z, ok = false;
+    for (let k = 0; k < 12 && !ok; k++) { const a = Math.atan2(-H.z, -H.x) + rnd(-1.4, 1.4); x = P.x + Math.cos(a) * 17; z = P.z + Math.sin(a) * 17; ok = this.okSpot(x, z, 3); }
+    const mdl = ok && evModel('ev_flor', florTune);
+    if (!mdl) return null;
+    const g = new THREE.Group(), spin = new THREE.Group(); mdl.scale.setScalar(2.4); spin.add(mdl); g.add(spin); g.visible = false; this.group.add(g);
+    const ring = mkRing(0x9a2cff, 1.6); ring.visible = false; this.group.add(ring);
+    this.say('flor', '🥀 ¡La flor depredadora!', 'Te persigue: aléjate, salta cuando embista o usa el escudo', true);
+    this.snd('rumble');
+    return { g, spin, mdl, ring, x, z, dx: 0, dz: 1, t: 0, age: 0, ph: 'brota', strikes: 0, hit: false, seed: rnd(0, 6.28) };
+  }
+  sand(x, z, n, k) { for (let i = 0; i < n; i++) this.ctx.fx.dustPuff(x + rnd(-1.2, 1.2), this.ground(x, z) + rnd(0.1, 0.5), z + rnd(-1.2, 1.2), k); }
+  tick(e, dt) {
+    e.t += dt; e.age += dt; const P = this.P, ctx = this.ctx, d = Math.hypot(P.x - e.x, P.z - e.z) || 1e-3;
+    let y = 0, sq = 1, tilt = 0;
+    const irse = () => { e.ph = 'huye'; e.t = 0; e.ring.visible = false; this.snd('hiss'); };
+    if (e.ph === 'brota') {                               // sale de la arena (aviso)
+      if (Math.random() < 0.7) this.sand(e.x, e.z, 2, 1.4);
+      const k = Math.min(1, e.t / 1.4);
+      e.g.visible = true; y = -2.4 * (1 - k); e.spin.rotation.y += dt * 9 * (1 - k);
+      if (k >= 1) { e.ph = 'caza'; e.t = 0; this.snd('crack'); }
+    } else if (e.ph === 'caza') {                         // persecución con bandazos
+      const w = Math.sin(e.age * 2.3 + e.seed) * 0.65 * Math.min(1, d / 8);
+      const tx = (P.x - e.x) / d, tz = (P.z - e.z) / d, a = Math.min(1, dt * 2.6);
+      e.dx += (tx - tz * w - e.dx) * a; e.dz += (tz + tx * w - e.dz) * a;
+      const n = Math.hypot(e.dx, e.dz) || 1; e.dx /= n; e.dz /= n;
+      const spd = 5.4 + 1.4 * this.prog + (d > 14 ? 1.6 : 0);
+      e.x += e.dx * spd * dt; e.z += e.dz * spd * dt;
+      y = Math.abs(Math.sin(e.age * 7)) * 0.45; tilt = 0.28; sq = 1 + 0.1 * Math.sin(e.age * 14);
+      e.spin.rotation.y += dt * 4.5;
+      if (Math.random() < 0.8) this.sand(e.x - e.dx, e.z - e.dz, 1, 1.2);
+      if (d < 4.6 && e.t > 0.6) { e.ph = 'amaga'; e.t = 0; e.hit = false; this.snd('snap'); }
+      if (e.age > 16 || d > 46) irse();
+    } else if (e.ph === 'amaga') {                        // se encoge y tiembla antes de saltar: se puede esquivar
+      const k = e.t / 0.55;
+      sq = 1 - 0.35 * Math.min(1, k); tilt = -0.25 * Math.min(1, k); y = 0;
+      e.spin.rotation.y += dt * 18;
+      e.ring.visible = true; e.ring.userData.setOp(0.5 + 0.5 * Math.sin(e.t * 30));
+      if (k < 0.7) { e.dx = (P.x - e.x) / d; e.dz = (P.z - e.z) / d; }
+      this.sand(e.x, e.z, 1, 1);
+      if (k >= 1) { e.ph = 'embiste'; e.t = 0; e.strikes++; this.snd('wind'); }
+    } else if (e.ph === 'embiste') {
+      const k = e.t / 0.42;
+      e.x += e.dx * 14 * dt; e.z += e.dz * 14 * dt;
+      y = Math.sin(Math.min(1, k) * Math.PI) * 1.3; tilt = 0.6; sq = 1.25;
+      e.spin.rotation.y += dt * 22;
+      if (!e.hit && Math.hypot(P.x - e.x, P.z - e.z) < 1.5 && this.air() < 1.9) {
+        e.hit = true;
+        const r = this.golpePct(e.x, e.z, 0.15, '🥀 ¡La flor te muerde!', 'Muévete de lado cuando se encoja');
+        if (r === 'hit') { this.push(e.dx, e.dz, 10); ctx.player.hurtAnim = 0.7; }
+        ctx.chase.shake(0.3); this.snd('boom');
+        for (let i = 0; i < 20; i++) ctx.fx.sparkle(P.x + rnd(-0.8, 0.8), P.y + rnd(0.3, 1.8), P.z + rnd(-0.8, 0.8), 0xb050ff, 3.5);
+        this.sand(P.x, P.z, 10, 1.8);
+      }
+      if (k >= 1) { e.ph = 'cansa'; e.t = 0; e.ring.visible = false; this.sand(e.x, e.z, 8, 1.6); }
+    } else if (e.ph === 'cansa') {                        // recupera aliento (ventana para escapar)
+      sq = 1 + 0.05 * Math.sin(e.t * 8); e.spin.rotation.y += dt * 1.5;
+      if (e.t > 1.6) { if (e.strikes >= 3 || e.age > 16) irse(); else { e.ph = 'caza'; e.t = 0; } }
+    } else {                                              // se entierra y desaparece
+      y = -e.t * 2.6; e.spin.rotation.y += dt * 12; this.sand(e.x, e.z, 2, 1.5);
+      if (e.t > 1.1) return true;
+    }
+    if (e.ph !== 'huye' && this.inSafe(e.x, e.z, 1)) irse();
+    const gy = this.ground(e.x, e.z);
+    e.g.position.set(e.x, gy + y, e.z); e.g.rotation.set(0, Math.atan2(e.dx, e.dz), 0); e.g.rotateX(tilt);
+    e.g.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+    e.ring.position.set(e.x, gy + 0.12, e.z); e.ring.scale.set(2, 1, 2);
+    return false;
+  }
+  kill(e) { if (e.g) { drop(e.g); freeObj(e.ring); } e.g = null; }
+}
+
 export function createEventos(scenario, ctx) {
   switch (scenario) {
     case 'hurricane': { ctx.storm = new Tormenta(ctx); return juntos([ctx.storm, new RayoPerseguidor(ctx)]); }
     case 'fire': return juntos([new LlamasVolcanicas(ctx), new FlujoLava(ctx)]);
     case 'flood': return new PequenasOlas(ctx);
-    case 'sandstorm': return new PlantasRodadoras(ctx);
+    case 'sandstorm': return juntos([new PlantasRodadoras(ctx), new FlorDepredadora(ctx)]);
     case 'campfire': return new CaidaTroncos(ctx);
     case 'ice': return juntos([new BolaNieve(ctx), new Carambanos(ctx)]);
     case 'quake': return new GrietaSismica(ctx);
@@ -1025,5 +1214,5 @@ export function createEventos(scenario, ctx) {
   }
 }
 // peso para pruebas: acceso a las clases por nombre
-export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, Carambanos, GrietaSismica, Tormenta, FlujoLava };
+export const EVENTOS_DEBUG = { RayoPerseguidor, LlamasVolcanicas, PequenasOlas, PlantasRodadoras, CaidaTroncos, BolaNieve, Carambanos, GrietaSismica, Tormenta, FlujoLava, FlorDepredadora };
 void HEALTH;
