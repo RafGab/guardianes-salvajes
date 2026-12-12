@@ -41,7 +41,6 @@ const iceTune = (m) => { m.transparent = true; m.opacity = 0.93; m.roughness = 0
 const rockTune = (m) => { m.color = new THREE.Color(0xffffff); m.vertexColors = true; m.roughness = 0.95; m.metalness = 0; m.flatShading = true; };
 const glow = (col, k) => (m) => { if (m.map) { m.emissive = new THREE.Color(col); m.emissiveMap = m.map; m.emissiveIntensity = k; } };
 const rayoTune = (m) => { glow(0xfff2b0, 0.9)(m); m.fog = false; };
-const nubeTune = (m) => { m.color = new THREE.Color(0x8a92a8); m.roughness = 1; m.metalness = 0; glow(0x2a3550, 0.25)(m); };
 const lluviaTune = (m) => { m.transparent = true; m.opacity = 0.3; m.depthWrite = false; m.color = new THREE.Color(0xcfe6ff); glow(0x9fd0ff, 0.8)(m); };
 const troncoTune = (m) => { m.roughness = 0.95; m.metalness = 0; if (m.color) m.color.setHex(0xc8a888); glow(0x3a1406, 0.35)(m); };
 // masa de agua: una fila de salpicaduras de `width` m de frente y `h` m de alto, orientada con el frente a lo largo de z
@@ -183,25 +182,32 @@ class Base {
 /*  HURACÁN · TORMENTA: nubes (NUBE_TORMENTA y NUBE_OSCURA), lluvia (LLUVIA) y relámpagos lejanos (RAYO),  */
 /*  con la intensidad subiendo y bajando; el rayo perseguidor ilumina el escenario a través de ella        */
 /* ---------------------------------------------------------------------- */
-// masa suave e irregular pintada en un lienzo: base de cada jirón de nube
-let PUFF_TEX = null;
-function puffTex() {
-  if (PUFF_TEX) return PUFF_TEX;
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d');
-  const blob = (px, py, r, a) => { const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.55, `rgba(255,255,255,${a * 0.55})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 6.283); x.fill(); };
-  blob(128, 140, 92, 0.85);
-  for (let i = 0; i < 46; i++) { const a = Math.random() * 6.283, d = Math.random() * 72; blob(128 + Math.cos(a) * d, 132 + Math.sin(a) * d * 0.62, 18 + Math.random() * 34, 0.28 + Math.random() * 0.34); }
-  // parte de abajo más oscura: da volumen
-  x.globalCompositeOperation = 'source-atop';
-  const s = x.createLinearGradient(0, 40, 0, 220); s.addColorStop(0, 'rgba(255,255,255,0.15)'); s.addColorStop(1, 'rgba(40,46,62,0.55)'); x.fillStyle = s; x.fillRect(0, 0, 256, 256);
-  PUFF_TEX = new THREE.CanvasTexture(c); PUFF_TEX.colorSpace = THREE.SRGBColorSpace; PUFF_TEX.userData.shared = true;
-  return PUFF_TEX;
+// NUBE_TORMENTA y NUBE_OSCURA con su textura original, en material mate (sin brillos ni reflejos) y un degradado
+// que oscurece la panza para que conserven el volumen
+const NUBE_MAT = {};
+function mkNube(name) {
+  const m = propModel(name);
+  if (!m) return null;
+  m.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!NUBE_MAT[name]) {
+      const geo = o.geometry.clone(), P = geo.attributes.position;
+      geo.computeBoundingBox();
+      const y0 = geo.boundingBox.min.y, h = geo.boundingBox.max.y - y0 || 1, col = new Float32Array(P.count * 3);
+      for (let i = 0; i < P.count; i++) { const k = 0.5 + 0.55 * ((P.getY(i) - y0) / h); col[i * 3] = k * 0.97; col[i * 3 + 1] = k * 0.98; col[i * 3 + 2] = k * 1.02; }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const mat = new THREE.MeshBasicMaterial({ map: o.material.map, vertexColors: true, fog: false });
+      geo.userData.shared = true; mat.userData.shared = true;
+      NUBE_MAT[name] = { geo, mat };
+    }
+    o.geometry = NUBE_MAT[name].geo; o.material = NUBE_MAT[name].mat; o.userData.shared = true; o.castShadow = o.receiveShadow = false;
+  });
+  return m;
 }
 let FAR_BOLT = null;
 function farBoltMat() { if (!FAR_BOLT) { FAR_BOLT = new THREE.MeshBasicMaterial({ color: 0xdcecff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); FAR_BOLT.userData.shared = true; } return FAR_BOLT; }
 const CLOUD_FLASH = new THREE.Color(0xdcebff);
-const CLOUD_TONES = [0xf2f4f8, 0xb4bac6, 0x6a7080, 0x363b48, 0x161920];
+const CLOUD_DIM = new THREE.Color(0.82, 0.84, 0.9);
 class Tormenta {
   constructor(ctx) {
     this.ctx = ctx; this.group = new THREE.Group(); ctx.scene.add(this.group);
@@ -213,21 +219,12 @@ class Tormenta {
   build() {
     if (this.clouds.length) return true;
     const P = this.ctx.player.pos, nc = this.small ? 10 : 16, nr = this.small ? 9 : 18;
-    this.mats = CLOUD_TONES.map((c) => new THREE.SpriteMaterial({ map: puffTex(), color: c, transparent: true, opacity: 0.93, depthWrite: false, fog: false }));
-    this.mats.forEach((m) => { m.userData.base = m.color.clone(); });
-    const np = this.small ? 7 : 11;
     for (let i = 0; i < nc; i++) {
-      const g = new THREE.Group(), white = i % 4 === 0;      // unas pocas blancas entre las negras, para el contraste
-      for (let k = 0; k < np; k++) {
-        const top = k < np * 0.4, tone = white ? (top ? 0 : 1 + (k % 2)) : (top ? 2 + (k % 2) - (k === 0 ? 1 : 0) : 3 + (k % 2));
-        const sp = new THREE.Sprite(this.mats[tone]);
-        const w = top ? rnd(0.55, 0.9) : rnd(0.8, 1.25);
-        sp.position.set(rnd(-0.85, 0.85), top ? rnd(0.12, 0.42) : rnd(-0.12, 0.1), rnd(-0.4, 0.4));
-        sp.scale.set(w, w * rnd(0.6, 0.75), 1); sp.renderOrder = top ? 3 : 2; g.add(sp);
-      }
-      const a = (i / nc) * 6.283 + rnd(-0.2, 0.2), r = i < 3 ? rnd(6, 14) : rnd(18, 46), sc = rnd(10, 16);
-      g.scale.setScalar(sc); this.group.add(g);
-      this.clouds.push({ m: g, ox: Math.cos(a) * r, oz: Math.sin(a) * r, y: rnd(19, 27), sc, ph: rnd(0, 6.28), v: rnd(0.8, 2) });
+      const m = mkNube(i % 2 === 0 ? 'ev_nube' : 'ev_nube_oscura');
+      if (!m) return false;
+      const a = (i / nc) * 6.283 + rnd(-0.2, 0.2), r = i < 3 ? rnd(7, 14) : rnd(20, 46), sc = rnd(7, 12);
+      m.scale.setScalar(0.01); this.group.add(m);
+      this.clouds.push({ m, ox: Math.cos(a) * r, oz: Math.sin(a) * r, y: rnd(19, 27), sc, ph: rnd(0, 6.28), v: rnd(0.8, 2), born: i * 0.35, age: 0 });
     }
     for (let i = 0; i < nr; i++) {
       const m = evModel('ev_lluvia', lluviaTune);
@@ -254,11 +251,13 @@ class Tormenta {
     for (const c of this.clouds) {
       c.ox += c.v * dt * (0.6 + this.k); if (c.ox > 48) c.ox -= 96;
       c.m.position.set(P.x + c.ox, P.y + c.y + Math.sin(this.t * 0.6 + c.ph) * 0.6, P.z + c.oz);
-      c.m.scale.setScalar(c.sc * (0.9 + 0.2 * this.k + 0.04 * Math.sin(this.t * 1.3 + c.ph)));
+      c.age += dt;                                         // van apareciendo una tras otra al empezar la tormenta
+      c.m.rotation.y = Math.atan2(cam.x - c.m.position.x, cam.z - c.m.position.z) + Math.sin(this.t * 0.25 + c.ph) * 0.35;
+      c.m.scale.setScalar(Math.max(0.01, clamp((c.age - c.born) / 2.5, 0, 1)) * c.sc * (0.9 + 0.2 * this.k + 0.04 * Math.sin(this.t * 1.3 + c.ph)));
     }
     // las nubes se encienden por dentro con cada relámpago
     const fl = Math.min(1, this.L);
-    for (const m of this.mats || []) m.color.copy(m.userData.base).lerp(CLOUD_FLASH, fl * 0.6);
+    for (const n of Object.values(NUBE_MAT)) n.mat.color.copy(CLOUD_DIM).multiplyScalar(1.05 - 0.2 * this.k).lerp(CLOUD_FLASH, fl * 0.7);
     const on = Math.round(this.rains.length * (0.35 + 0.65 * this.k));
     this.rains.forEach((r, i) => {
       r.m.visible = i < on;
@@ -287,7 +286,6 @@ class Tormenta {
   dispose() {
     const rain = this.ctx.world && this.ctx.world.rain;
     if (rain && rain.uniforms && this.rainA !== null) rain.uniforms.uAlpha.value = this.rainA;
-    for (const m of this.mats || []) m.dispose();
     this.ctx.scene.remove(this.group);
   }
 }
@@ -297,9 +295,9 @@ const BOLT_GEO = new THREE.CylinderGeometry(1, 1, 1, 4); BOLT_GEO.userData.share
 const boltMat = () => new THREE.MeshBasicMaterial({ color: 0xeaffff, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
 // tres intensidades: cada una con su color, su grosor y el porcentaje de vida que quita
 const NIVELES = {
-  azul: { tinte: 0x2a7cff, pct: 0.1, core: 0xbfe0ff, halo: 0x1f6cff, ring: 0x2a8cff, flash: '#7ab8ff', peak: 0.35, w: 0.1, ramas: 3, shake: 0.18, nombre: '🔵 Rayo azul', luz: 1 },
-  amarillo: { tinte: 0xffc010, pct: 0.2, core: 0xfff8c8, halo: 0xffa800, ring: 0xffd020, flash: '#ffe27a', peak: 0.5, w: 0.15, ramas: 5, shake: 0.28, nombre: '🟡 Rayo amarillo', luz: 1.4 },
-  blanco: { tinte: 0xffffff, pct: 0.3, core: 0xffffff, halo: 0xdfe8ff, ring: 0xffffff, flash: '#ffffff', peak: 0.85, w: 0.26, ramas: 10, shake: 0.5, nombre: '⚪ ¡RAYO BLANCO!', luz: 2.4 },
+  azul: { ancho: 1.5, tinte: 0x2a7cff, pct: 0.1, core: 0xbfe0ff, halo: 0x1f6cff, ring: 0x2a8cff, flash: '#7ab8ff', peak: 0.35, w: 0.1, ramas: 3, shake: 0.18, nombre: '🔵 Rayo azul', luz: 1 },
+  amarillo: { ancho: 2.2, tinte: 0xffc010, pct: 0.2, core: 0xfff8c8, halo: 0xffa800, ring: 0xffd020, flash: '#ffe27a', peak: 0.5, w: 0.15, ramas: 5, shake: 0.28, nombre: '🟡 Rayo amarillo', luz: 1.4 },
+  blanco: { ancho: 3.2, tinte: 0xffffff, pct: 0.3, core: 0xffffff, halo: 0xdfe8ff, ring: 0xffffff, flash: '#ffffff', peak: 0.85, w: 0.26, ramas: 10, shake: 0.5, nombre: '⚪ ¡RAYO BLANCO!', luz: 2.4 },
 };
 class RayoPerseguidor extends Base {
   constructor(ctx) { super(ctx, { first: [16, 24], gap: [24, 38] }); }
@@ -320,28 +318,21 @@ class RayoPerseguidor extends Base {
     return { v, t: 0, S: S.map((s) => ({ ...s, ph: 'wait', t: 0 })), zones: [] };
   }
   mkBolt(x, z, lv) {
-    // rayo con camino quebrado (más desvío arriba que abajo), ramas finas que se bifurcan y brillo exterior; cada rayo es distinto
-    const g = new THREE.Group(), gy = this.ground(x, z), top = gy + 36;
-    const N = NIVELES[lv], core = boltMat(); core.color.setHex(N.core);
-    const glow = new THREE.MeshBasicMaterial({ color: N.halo, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
-    const A = new THREE.Vector3(), B = new THREE.Vector3(), U = new THREE.Vector3(0, 1, 0);
-    const seg = (a, b, w) => {
-      const len = a.distanceTo(b);
-      const s = new THREE.Mesh(BOLT_GEO, core); s.userData.shared = true; s.position.copy(a).lerp(b, 0.5); s.scale.set(w, len, w); s.quaternion.setFromUnitVectors(U, B.copy(b).sub(a).normalize());
-      const o = new THREE.Mesh(BOLT_GEO, glow); o.userData.shared = true; o.position.copy(s.position); o.scale.set(w * 4.2, len, w * 4.2); o.quaternion.copy(s.quaternion);
-      g.add(s, o);
+    const g = new THREE.Group(), gy = this.ground(x, z), N = NIVELES[lv], cam = this.ctx.camera.position;
+    const core = new THREE.MeshBasicMaterial({ color: N.tinte, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    const halo = new THREE.MeshBasicMaterial({ color: N.halo, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+    const pieza = (px, py, pz, h, w, tilt, espejo) => {
+      for (const [mat, k] of [[core, 1], [halo, 1.7]]) {
+        const m = evModel('ev_rayo', rayoTune); if (!m) return;
+        m.traverse((o) => { if (o.isMesh) o.material = mat; });
+        const piv = new THREE.Group(); piv.position.set(px, py, pz); piv.rotation.y = Math.atan2(cam.x - px, cam.z - pz); piv.rotateZ(tilt);
+        m.scale.set((espejo ? -w : w) * k, h, w * k); piv.add(m); g.add(piv);
+      }
     };
-    const path = [], n = 11;
-    for (let i = 0; i <= n; i++) {
-      const t = i / n, j = i === n ? 0 : (1 - t) * 3.2 + 0.3;
-      path.push(new THREE.Vector3(x + (i === n ? 0 : rnd(-j, j)), top - t * (top - gy), z + (i === n ? 0 : rnd(-j, j))));
-    }
-    for (let i = 0; i < n; i++) seg(path[i], path[i + 1], N.w);
-    for (let b = 0; b < N.ramas; b++) { // ramas
-      let p = path[2 + Math.floor(Math.random() * 6)].clone(), dx = rnd(-1, 1), dz = rnd(-1, 1);
-      for (let k = 0; k < 4; k++) { const q = p.clone().add(new THREE.Vector3(dx * rnd(1.2, 2.4), -rnd(1.6, 3.2), dz * rnd(1.2, 2.4))); seg(p, q, N.w * 0.4); p = q; if (Math.random() < 0.3) break; }
-    }
-    g.userData.mats = [core, glow];
+    const H = 22, n = 3;
+    for (let i = 0; i < n; i++) pieza(x, gy + (H / n) * i - 0.2, z, H / n + 0.8, N.ancho, 0, i % 2 === 1);        // tronco: nube → suelo
+    for (let b = 0; b < N.ramas; b++) { const l = b % 2 ? 1 : -1; pieza(x + l * rnd(0.4, 1.6), gy + rnd(5, 17), z + rnd(-1, 1), rnd(3, 6), N.ancho * 0.55, l * rnd(0.6, 1.2), l < 0); }
+    g.userData.mats = [core, halo];
     return g;
   }
   tick(e, dt) {
@@ -368,8 +359,8 @@ class RayoPerseguidor extends Base {
         if (Math.random() < 0.35) ctx.fx.sparkle(s.x + rnd(-s.r, s.r) * 0.8, this.ground(s.x, s.z) + 0.2, s.z + rnd(-s.r, s.r) * 0.8, 0x9fe8ff, 1.5);
         if (s.t >= s.fix) this.strike(e, s);
       } else if (s.ph === 'bolt') {
-        const fl = 0.65 + 0.35 * Math.sin(s.t * 110); s.bolt.userData.mats[0].opacity = Math.max(0, 1 - s.t * 3.6) * fl; s.bolt.userData.mats[1].opacity = Math.max(0, 0.5 - s.t * 1.8) * fl; if (!s.re && s.t > 0.11) { s.re = true; screenFlash('#e8f8ff', 0.3, 220); ctx.fx.sparkle(s.x, this.ground(s.x, s.z) + 0.4, s.z, 0xbff4ff, 5); }
-        if (s.t > 0.28) { freeObj(s.bolt); s.bolt = null; s.ph = s.zone ? 'zone' : 'done'; s.t = 0; if (!s.zone) freeObj(s.ring); }
+        const fl = 0.65 + 0.35 * Math.sin(s.t * 110); s.bolt.userData.mats[0].opacity = Math.min(1, Math.max(0, (0.55 - s.t) * 4)) * (0.8 + 0.2 * fl); s.bolt.userData.mats[1].opacity = Math.max(0, 0.45 - s.t * 0.8) * fl; if (!s.re && s.t > 0.11) { s.re = true; screenFlash('#e8f8ff', 0.3, 220); ctx.fx.sparkle(s.x, this.ground(s.x, s.z) + 0.4, s.z, 0xbff4ff, 5); }
+        if (s.t > 0.55) { freeObj(s.bolt); s.bolt = null; s.ph = s.zone ? 'zone' : 'done'; s.t = 0; if (!s.zone) freeObj(s.ring); }
       } else if (s.ph === 'zone') {
         // zona electrificada: cosquilleo de chispas y daño continuo (el escudo la anula)
         s.ring.userData.setOp(0.5 + 0.4 * Math.sin(s.t * 20)); s.ring.userData.setCol(0xb48cff);
@@ -388,11 +379,6 @@ class RayoPerseguidor extends Base {
     const gy = this.ground(s.x, s.z);
     s.ph = 'bolt'; s.t = 0;
     s.bolt = this.mkBolt(s.x, s.z, s.lv); this.group.add(s.bolt);
-    const rm = evModel('ev_rayo', rayoTune);
-    if (rm) {
-      // el modelo RAYO toma el color de su nivel (azul, amarillo o blanco) y va estrecho para no tapar la vista
-      rm.traverse((o) => { if (o.isMesh) o.material = (N.mat ||= Object.assign(new THREE.MeshBasicMaterial({ color: N.tinte, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), { userData: { shared: true } })); });
-      const h = s.lv === 'blanco' ? 11 : s.lv === 'amarillo' ? 8 : 6; rm.scale.set(h * 0.4, h, h * 0.4); rm.position.set(s.x, alcanza ? P.y + 2.2 : gy, s.z); const c = ctx.camera.position; rm.rotation.y = Math.atan2(c.x - s.x, c.z - s.z); s.bolt.add(rm); }
     if (ctx.storm) ctx.storm.flash(s.x, gy, s.z, N.luz);
     ctx.chase.shake(N.shake); this.snd('boom'); this.snd('blast');
     screenFlash(N.flash, N.peak, s.lv === 'blanco' ? 620 : 340);
